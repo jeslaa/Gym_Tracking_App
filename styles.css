@@ -2642,3 +2642,21 @@ html,body{max-width:100%;overflow-x:clip}
 }
 .category-row-main{display:flex;flex-direction:column;gap:2px;min-width:0;text-align:left}
 .category-week,.muscle-group-week{font-size:.75rem;color:#c3c9d4;white-space:nowrap}
+
+/* Stilrent minimalt: grå dropdown-pilar, ingen pil på övningskort */
+.muscle-tile-chevron,.category-tile-chevron,.category-list .category-chevron,
+.category-list .chevron,.tile-chevron,.category-chevron{
+  color:#9ca3af !important;background:rgb(255 255 255/.06) !important;
+}
+.muscle-tile-chevron svg,.category-tile-chevron svg,.category-list .category-chevron svg,
+.category-list .chevron svg,.tile-chevron svg,.category-chevron svg{
+  color:#9ca3af !important;stroke:#9ca3af !important;
+}
+[aria-expanded="true"] .muscle-tile-chevron,[aria-expanded="true"] .category-tile-chevron,
+[aria-expanded="true"] .category-chevron,.is-open .muscle-tile-chevron,.is-open .category-chevron{
+  color:#9ca3af !important;background:rgb(255 255 255/.08) !important;
+}
+.exercise-chevron,.exercise-card-chevron,.exercise-item .chevron{display:none !important}
+.category-panel .exercise-item,.exercise-item{
+  box-sizing:border-box;max-width:100%;overflow-x:clip;
+}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '32';
+  const APP_VERSION = '33';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -987,25 +987,15 @@
     const workouts = exerciseWorkouts(exercise.id);
     const latest = workouts[0] || null;
     const active = exercise.id === data.selectedExerciseId;
-    const lastText = latest
-      ? `Senast ${formatShortDate(latest.date)}: ${formatSets(latest)}`
-      : 'Inga pass ännu';
-    const meta = showMuscle
-      ? `${exercise.muscle || 'Övrigt'} · ${workouts.length} pass`
-      : `${workouts.length} pass`;
+    const lastText = latest ? formatSets(latest) : 'Inga pass ännu';
     return `
         <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}">
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
             <span class="exercise-main exercise-card-main">
               <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
-              <span class="exercise-meta truncate">${escapeHtml(meta)}</span>
               <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
-              <span class="exercise-trend truncate">${escapeHtml(trendText(exercise.id))}</span>
-              ${sparklineSvg(exercise.id)}
             </span>
             ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
-            ${active ? '<span class="selected-badge">Vald</span>' : ''}
-            <span class="exercise-chevron" aria-hidden="true">›</span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
           <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
