@@ -1806,7 +1806,7 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
    ============================================================ */
 :root{
   color-scheme:light;
-  --bg:#f4f6f8; --card:#ffffff; --card-2:#f8fafc; --inset:#f1f5f9;
+  --bg:#ffffff; --card:#ffffff; --card-2:#ffffff; --inset:#ffffff;
   --text:#0f172a; --muted:#475569; --faint:#64748b;
   --line:rgb(15 23 42/.10); --line-strong:rgb(15 23 42/.18);
   --lime:#059669; --lime-dim:rgb(5 150 105/.12); --lime-text:#ffffff;
@@ -2180,3 +2180,41 @@ input:focus,select:focus,textarea:focus{
 @media (max-width:360px){
   .bottom-nav-item svg{width:19px;height:19px}
 }
+
+/* Ren vit bakgrund — ingen grå ton eller bakgrundsgradient */
+:root{
+  color-scheme:light;
+  --bg:#ffffff; --card:#ffffff; --card-2:#ffffff; --inset:#ffffff;
+  --line:#e5e7eb; --line-strong:#d1d5db;
+  --shadow:0 8px 24px rgb(15 23 42/.07),0 1px 4px rgb(15 23 42/.05);
+}
+html,body,.app-shell,.app-header,main,.view,
+#viewGarmin,#viewGarmin .garmin-section{
+  background:#ffffff;
+  background-image:none;
+}
+body{background-color:#ffffff}
+.card,.compact-card,.data-card,.weekly-section,.categories-card,
+.category-section,.exercise-item,.template-card,.stopwatch-card,
+#garminGrid>.garmin-card,.modal-dialog,.bottom-sheet,
+#quickLogDialog,#editExerciseDialog,#editWorkoutDialog,#templateEditorDialog{
+  background:#ffffff;
+  background-image:none;
+  border:1px solid #e5e7eb;
+  box-shadow:var(--shadow);
+}
+.empty,.lap-item,#lapList>*,#garminStatus,.garmin-status,
+.template-count,.storage-info{
+  background:#ffffff;
+  background-image:none;
+  border-color:#e5e7eb;
+}
+input,select,textarea{background:#ffffff}
+.bottom-nav{
+  background:#ffffff;
+  background-image:none;
+  border-top:1px solid #e5e7eb;
+  box-shadow:0 -8px 24px rgb(15 23 42/.07);
+}
+.modal-actions,.sheet-actions,.quick-log-actions,.template-editor-actions,
+.update-banner{background:#ffffff;background-image:none}

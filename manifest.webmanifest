@@ -1,5 +1,5 @@
 {
-  "background_color": "#f4f6f8",
+  "background_color": "#ffffff",
   "description": "Tracka gymövningar med set, reps och vikt och följ din progression över tid.",
   "display": "standalone",
   "icons": [
@@ -28,5 +28,5 @@
   "scope": ".",
   "short_name": "Gymlogg",
   "start_url": ".",
-  "theme_color": "#f4f6f8"
+  "theme_color": "#ffffff"
 }
