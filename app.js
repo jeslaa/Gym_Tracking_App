@@ -2,7 +2,8 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '13';
+  const APP_VERSION = '14';
+  const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -122,6 +123,13 @@
     progressionChart: $('progressionChart'),
     historyList: $('historyList'),
     historyToggle: $('historyToggle'),
+    historyCount: $('historyCount'),
+    historyLatestSummary: $('historyLatestSummary'),
+    historyStatus: $('historyStatus'),
+    historySentinel: $('historySentinel'),
+    historyMoreBtn: $('historyMoreBtn'),
+    historyAllBtn: $('historyAllBtn'),
+    historyCollapseBtn: $('historyCollapseBtn'),
     demoBtn: $('demoBtn'),
     exportBtn: $('exportBtn'),
     importBtn: $('importBtn'),
@@ -142,6 +150,9 @@
   let deferredInstallPrompt = null;
   let metric = 'maxWeight';
   let historyExpanded = false;
+  let historyVisibleCount = HISTORY_BATCH_SIZE;
+  let historyExerciseId = null;
+  let historyObserver = null;
   let setRowCounter = 0;
   let swRegistration = null;
   let updateDismissed = false;
@@ -589,7 +600,7 @@
     data = JSON.parse(JSON.stringify(snapshot));
     data.templates = Array.isArray(data.templates) ? data.templates : [];
     data.activeTemplateSession = data.activeTemplateSession || null;
-    historyExpanded = false;
+    historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
     if (!await saveData()) return;
     render();
     prefillSetsForSelected();
@@ -1257,30 +1268,96 @@
     if (els.progressionChart) els.progressionChart.innerHTML = renderLineChart(points, exercise.id);
   }
 
+  function loadMoreHistory() {
+    const exercise = selectedExercise();
+    if (!exercise || !historyExpanded) return;
+    const total = exerciseWorkouts(exercise.id).length;
+    if (historyVisibleCount >= total) return;
+    historyVisibleCount = Math.min(total, historyVisibleCount + HISTORY_BATCH_SIZE);
+    renderHistory();
+  }
+
+  function observeHistorySentinel() {
+    if (historyObserver) historyObserver.disconnect();
+    const sentinel = els.historySentinel || $('historySentinel');
+    if (!sentinel || sentinel.hidden || !historyExpanded) return;
+    if (!('IntersectionObserver' in window)) return;
+    historyObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadMoreHistory();
+    }, { rootMargin: '240px 0px' });
+    historyObserver.observe(sentinel);
+  }
+
   function renderHistory() {
     const exercise = selectedExercise();
     const workouts = exercise ? exerciseWorkouts(exercise.id) : [];
+    const total = workouts.length;
+
+    if ((exercise?.id || null) !== historyExerciseId) {
+      historyExerciseId = exercise?.id || null;
+      historyExpanded = false;
+      historyVisibleCount = HISTORY_BATCH_SIZE;
+    }
+    historyVisibleCount = Math.max(
+      HISTORY_BATCH_SIZE,
+      Math.min(historyVisibleCount, Math.max(total, HISTORY_BATCH_SIZE)),
+    );
+    const visibleCount = historyExpanded ? Math.min(historyVisibleCount, total) : 0;
+    const hasMore = historyExpanded && visibleCount < total;
 
     if (els.historyToggle) {
-      els.historyToggle.hidden = workouts.length <= 5;
-      els.historyToggle.textContent = historyExpanded
-        ? 'Visa färre'
-        : `Visa alla (${workouts.length})`;
+      els.historyToggle.hidden = total === 0;
+      els.historyToggle.textContent = historyExpanded ? 'Dölj historik' : 'Visa historik';
       els.historyToggle.setAttribute('aria-expanded', String(historyExpanded));
     }
+    const countEl = els.historyCount || $('historyCount');
+    if (countEl) countEl.textContent = total === 1 ? '1 pass' : `${total} pass`;
+    const statusEl = els.historyStatus || $('historyStatus');
+    if (statusEl) {
+      statusEl.hidden = !historyExpanded || total === 0;
+      statusEl.textContent = historyExpanded && total
+        ? `Visar ${visibleCount} av ${total} pass`
+        : '';
+    }
+    const moreBtn = els.historyMoreBtn || $('historyMoreBtn');
+    if (moreBtn) moreBtn.hidden = !hasMore;
+    const allBtn = els.historyAllBtn || $('historyAllBtn');
+    if (allBtn) allBtn.hidden = !hasMore;
+    const collapseBtn = els.historyCollapseBtn || $('historyCollapseBtn');
+    if (collapseBtn) collapseBtn.hidden = !historyExpanded || total === 0;
+    const sentinel = els.historySentinel || $('historySentinel');
+    if (sentinel) sentinel.hidden = !hasMore;
 
-    if (!exercise) {
-      if (els.historyList) els.historyList.innerHTML = '<p class="muted">Välj en övning för att se historiken.</p>';
+    const summaryEl = els.historyLatestSummary || $('historyLatestSummary');
+    if (!exercise || !total) {
+      if (summaryEl) summaryEl.textContent = '';
+      if (els.historyList) {
+        els.historyList.innerHTML = exercise
+          ? `<p class="muted">Inga pass loggade för ${escapeHtml(exercise.name)} ännu.</p>`
+          : '<p class="muted">Välj en övning för att se historiken.</p>';
+      }
+      observeHistorySentinel();
       return;
     }
-    if (!workouts.length) {
-      if (els.historyList) els.historyList.innerHTML = `<p class="muted">Inga pass loggade för ${escapeHtml(exercise.name)} ännu.</p>`;
+
+    const latest = workouts[0];
+    const summary = `Senaste: ${formatDate(latest.date)} · ${formatSets(latest)} · Volym ${formatKg(workoutVolume(latest))}`;
+    if (summaryEl) {
+      summaryEl.hidden = historyExpanded;
+      summaryEl.textContent = historyExpanded ? '' : summary;
+    }
+
+    if (!els.historyList) { observeHistorySentinel(); return; }
+    if (!historyExpanded) {
+      els.historyList.innerHTML = summaryEl
+        ? ''
+        : `<p class="history-summary muted">${escapeHtml(summary)}</p>`;
+      observeHistorySentinel();
       return;
     }
 
-    const visible = historyExpanded ? workouts : workouts.slice(0, 5);
+    const visible = workouts.slice(0, visibleCount);
     const prEvents = prEventsByWorkout(exercise.id);
-    if (!els.historyList) return;
     els.historyList.innerHTML = visible.map((workout) => `
       <article class="history-item">
         <div class="history-main">
@@ -1292,7 +1369,9 @@
         </div>
         <button type="button" class="edit-workout-btn" data-edit-workout-id="${escapeHtml(workout.id)}" aria-label="Redigera pass ${escapeHtml(formatDate(workout.date))}">Redigera</button>
         <button type="button" class="delete-workout-btn" data-delete-workout-id="${escapeHtml(workout.id)}" aria-label="Ta bort pass ${escapeHtml(formatDate(workout.date))}">Ta bort</button>
-      </article>`).join('');
+      </article>`).join('')
+      + (statusEl ? '' : `<p class="history-status muted">Visar ${visibleCount} av ${total} pass</p>`);
+    observeHistorySentinel();
   }
 
   function render() {
@@ -1442,7 +1521,7 @@
       }
       if (data.selectedExerciseId !== id) {
         data.selectedExerciseId = id;
-        historyExpanded = false;
+        historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
         saveData();
       }
       render();
@@ -1516,7 +1595,7 @@
       else if (currentView === 'templates') templatesScrollY = window.scrollY;
     }
     data.selectedExerciseId = id;
-    historyExpanded = false;
+    historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
     pendingDetailFocus = focus;
     if (!await saveData()) return false;
     const target = `#/exercise/${encodeURIComponent(id)}`;
@@ -1642,7 +1721,7 @@
       }
       if (wasSelected) {
         data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
-        historyExpanded = false;
+        historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
       }
       if (!await saveData()) { data = snapshot; render(); return; }
       render();
@@ -2225,7 +2304,22 @@
 
   els.historyToggle?.addEventListener('click', () => {
     historyExpanded = !historyExpanded;
+    if (!historyExpanded) historyVisibleCount = HISTORY_BATCH_SIZE;
     renderHistory();
+  });
+  (els.historyMoreBtn || $('historyMoreBtn'))?.addEventListener('click', loadMoreHistory);
+  (els.historyAllBtn || $('historyAllBtn'))?.addEventListener('click', () => {
+    const exercise = selectedExercise();
+    if (!exercise) return;
+    historyExpanded = true;
+    historyVisibleCount = exerciseWorkouts(exercise.id).length;
+    renderHistory();
+  });
+  (els.historyCollapseBtn || $('historyCollapseBtn'))?.addEventListener('click', () => {
+    historyExpanded = false;
+    historyVisibleCount = HISTORY_BATCH_SIZE;
+    renderHistory();
+    els.historyToggle?.focus({ preventScroll: true });
   });
 
   els.historyList?.addEventListener('click', async (event) => {
@@ -2393,7 +2487,7 @@
       if (item.name === 'Bänkpress') data.selectedExerciseId = exercise.id;
     }
 
-    historyExpanded = false;
+    historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
     if (!await saveData()) return;
     render();
     prefillSetsForSelected();
@@ -2422,7 +2516,7 @@
       const imported = sanitizeData(JSON.parse(await file.text()));
       if (!window.confirm('Ersätta all nuvarande Gymlogg-data med den importerade filen?')) return;
       data = imported;
-      historyExpanded = false;
+      historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
       if (!await saveData()) return;
       if (els.workoutDate) els.workoutDate.value = localDateString();
       render();

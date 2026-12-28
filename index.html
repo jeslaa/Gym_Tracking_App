@@ -8,8 +8,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=13">
-  <script src="app.js?v=13" defer></script>
+  <link rel="stylesheet" href="styles.css?v=14">
+  <script src="app.js?v=14" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -232,11 +232,22 @@
         </form>
       </section>
       <section class="card compact-card history-card" aria-labelledby="historyHeading">
-        <div class="history-top">
-          <h2 id="historyHeading" class="history-heading">Historik</h2>
-          <button id="historyToggle" class="ghost small-btn" type="button" hidden>Visa alla</button>
+        <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false" aria-controls="historyContent">
+          <span id="historyHeading" class="history-heading">Historik</span>
+          <span id="historyCount" class="history-count"></span>
+          <span class="history-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <p id="historyLatestSummary" class="muted history-latest-summary"></p>
+        <div id="historyContent" class="history-content" hidden>
+          <div id="historyList" class="history-list"></div>
+          <p id="historyStatus" class="muted history-status" aria-live="polite"></p>
+          <div id="historySentinel" class="history-sentinel" aria-hidden="true"></div>
+          <div class="button-row wrap history-actions">
+            <button id="historyMoreBtn" class="ghost" type="button" hidden>Visa fler</button>
+            <button id="historyAllBtn" class="ghost" type="button" hidden>Visa alla</button>
+            <button id="historyCollapseBtn" class="ghost" type="button">Fäll ihop</button>
+          </div>
         </div>
-        <div id="historyList" class="history-list"></div>
       </section>
     </div>
   </main>
