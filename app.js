@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '31';
+  const APP_VERSION = '32';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1042,7 +1042,6 @@
     if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
     const weeklyTotals = weeklyGroupTotals();
-    const maxWeeklySets = Math.max(0, ...MUSCLE_GROUPS.map((group) => weeklyTotals.get(group)?.sets || 0));
     const groups = MUSCLE_GROUPS.map((group) => {
       const all = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
       const exercises = searching ? all.filter((exercise) => exerciseMatchesSearch(exercise, group)) : all;
@@ -1060,53 +1059,41 @@
     } else if (MUSCLE_GROUPS.includes(openCategoryGroup)) {
       openGroup = openCategoryGroup;
     }
-    const tiles = groups.map(({ group, all, exercises, weeklySets }) => {
+    const rows = groups.map(({ group, all, exercises, weeklySets }) => {
       const isOpen = group === openGroup;
       const [accent, accent2] = MUSCLE_TILE_STYLE[group] || MUSCLE_TILE_STYLE['Övrigt'];
+      const shown = searching ? exercises : all;
       const countText = searching
+        ? `${exercises.length} av ${all.length}`
+        : `${all.length}`;
+      const countLabel = searching
         ? `${exercises.length} av ${all.length} övningar`
         : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
-      const barWidth = maxWeeklySets ? Math.round((weeklySets / maxWeeklySets) * 100) : 0;
       const weekText = `${weeklySets} set denna vecka`;
-      return `
-        <button type="button" class="muscle-tile category-tile${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && exercises.length ? ' has-matches' : ''}"
-          data-category-toggle="${escapeHtml(group)}" data-category-tile="${escapeHtml(group)}"
-          aria-expanded="${isOpen}" aria-controls="categoryPanel"
-          aria-label="${escapeHtml(group)}, ${escapeHtml(countText)}, ${escapeHtml(weekText)}. ${isOpen ? 'Fäll ihop' : 'Visa övningar'}"
-          style="--tile-accent:${accent};--tile-accent-2:${accent2};--group-accent:${accent}">
-          <span class="muscle-tile-icon category-tile-icon" aria-hidden="true">${muscleTileIcon(group)}</span>
-          <span class="muscle-tile-name category-tile-name category-title">${escapeHtml(group)}</span>
-          <span class="muscle-tile-count category-tile-count category-count">${escapeHtml(countText)}</span>
-          <span class="muscle-tile-week category-tile-week">
-            <span class="muscle-tile-week-label category-tile-week-label">${escapeHtml(weekText)}</span>
-            <span class="muscle-tile-bar category-tile-bar" aria-hidden="true"><span class="muscle-tile-bar-fill category-tile-bar-fill" style="width:${barWidth}%"></span></span>
-          </span>
-          <span class="muscle-tile-chevron category-tile-chevron category-chevron" aria-hidden="true">⌄</span>
-        </button>`;
-    }).join('');
-    const openItem = groups.find((item) => item.group === openGroup) || null;
-    let panel = '';
-    if (openItem) {
-      const shown = searching ? openItem.exercises : openItem.all;
-      const countText = searching
-        ? `${shown.length} av ${openItem.all.length} övningar`
-        : (shown.length === 1 ? '1 övning' : `${shown.length} övningar`);
+      const panelId = `categoryPanel-${group}`;
       const body = shown.length
         ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
-      const [accent, accent2] = MUSCLE_TILE_STYLE[openItem.group] || MUSCLE_TILE_STYLE['Övrigt'];
-      panel = `
-        <section id="categoryPanel" class="category-panel muscle-group-panel category-section is-open"
-          aria-label="Övningar: ${escapeHtml(openItem.group)}"
+      return `
+        <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && exercises.length ? ' has-matches' : ''}"
+          data-muscle-group="${escapeHtml(group)}"
           style="--tile-accent:${accent};--tile-accent-2:${accent2};--group-accent:${accent}">
-          <div class="category-panel-header muscle-group-panel-header">
-            <h3 class="category-panel-title muscle-group-panel-title">${escapeHtml(openItem.group)}</h3>
-            <span class="category-panel-count category-count">${escapeHtml(countText)}</span>
-          </div>
-          <div class="category-body">${body}</div>
+          <button type="button" class="category-row muscle-group-toggle${isOpen ? ' is-open' : ''}"
+            data-category-toggle="${escapeHtml(group)}" data-category-tile="${escapeHtml(group)}"
+            aria-expanded="${isOpen}" aria-controls="${escapeHtml(panelId)}"
+            aria-label="${escapeHtml(group)}, ${escapeHtml(countLabel)}, ${escapeHtml(weekText)}. ${isOpen ? 'Fäll ihop' : 'Visa övningar'}">
+            <span class="category-dot muscle-group-dot" aria-hidden="true"></span>
+            <span class="category-row-main muscle-group-main">
+              <span class="category-title muscle-group-name">${escapeHtml(group)}</span>
+              <span class="category-week muscle-group-week">${escapeHtml(weekText)}</span>
+            </span>
+            <span class="category-count muscle-group-count" aria-hidden="true">${escapeHtml(countText)}</span>
+            <span class="category-chevron muscle-group-chevron" aria-hidden="true">⌄</span>
+          </button>
+          ${isOpen ? `<div id="${escapeHtml(panelId)}" class="category-body category-panel muscle-group-panel" aria-label="Övningar: ${escapeHtml(group)}">${body}</div>` : ''}
         </section>`;
-    }
-    categoryList.innerHTML = `<div class="muscle-tile-grid category-tile-grid">${tiles}</div>${panel}`;
+    }).join('');
+    categoryList.innerHTML = `<div class="category-dropdown-list muscle-group-list">${rows}</div>`;
     const noResults = els.categoryNoResults || $('categoryNoResults');
     if (noResults) noResults.hidden = !(searching && data.exercises.length && matchCount === 0);
     const clear = els.categorySearchClear || $('categorySearchClear');
