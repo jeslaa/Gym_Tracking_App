@@ -2,8 +2,8 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '12';
-  const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
+  const APP_VERSION = '13';
+  const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
   const $ = (id) => document.getElementById(id);
@@ -20,6 +20,8 @@
     categorySearchClear: $('categorySearchClear'),
     categorySearchStatus: $('categorySearchStatus'),
     categoryNoResults: $('categoryNoResults'),
+    weeklyToggle: $('weeklyToggle'),
+    weeklyContent: $('weeklyContent'),
     weeklySummary: $('weeklySummary'),
     weeklyList: $('weeklyList'),
     prSummary: $('prSummary'),
@@ -217,12 +219,12 @@
       ['Rygg', ['latsdrag', 'lat pulldown', 'pulldown', 'marklyft', 'deadlift', 'rodd', 'pull-up', 'pullup', 'pull up', 'chins', 'chin-up', 'ryggresning', 'back extension', 'hyperextension']],
       ['Axlar', ['axelpress', 'shoulder press', 'militärpress', 'sidolyft', 'lateral raise', 'face pull', 'shrugs', 'shrug', 'omvänd fly', 'omvända flyes', 'reverse fly', 'axel']],
       ['Bröst', ['bänkpress', 'bench press', 'lutande press', 'incline press', 'hantelpress', 'bröstpress', 'chest press', 'pec deck', 'flyes', 'armhävning', 'push-up', 'pushup']],
-      ['Armar', ['biceps', 'hammercurl', 'triceps', 'fransk press', 'pushdown', 'dips', 'underarm', 'curl']],
+      ['Triceps', ['triceps', 'fransk press', 'pushdown', 'skull crusher', 'skullcrusher', 'skull', 'dips', 'overhead extension', 'extension över huvud', 'triceps extension', 'kabel extension']],
+      ['Biceps', ['biceps', 'hammercurl', 'hammer curl', 'preacher', 'underarm', 'curl']],
       ['Mage', ['mage', 'core', 'abs', 'bål']],
       ['Ben', ['ben', 'lår', 'vad', 'rumpa', 'glute']],
       ['Rygg', ['rygg', 'lats']],
       ['Bröst', ['bröst']],
-      ['Armar', ['arm']],
     ];
     for (const [group, keywords] of rules) {
       if (keywords.some((keyword) => n.includes(keyword))) return group;
@@ -241,12 +243,14 @@
         ['Rygg', ['back', 'lats', 'latissimus', 'rygg']],
         ['Ben', ['legs', 'leg', 'quads', 'quadriceps', 'hamstrings', 'hamstring', 'lår', 'vader', 'vad', 'rumpa', 'glutes', 'glute', 'ben']],
         ['Axlar', ['shoulders', 'shoulder', 'delts', 'delt', 'axlar', 'axel']],
-        ['Armar', ['arms', 'underarmar', 'underarm', 'biceps', 'triceps', 'arm']],
+        ['Triceps', ['triceps']],
+        ['Biceps', ['biceps', 'underarmar', 'underarm', 'forearms', 'forearm']],
       ];
       for (const [group, keywords] of synonyms) {
         if (keywords.some((keyword) => key.includes(keyword))) return group;
       }
     }
+    // Legacy 'Armar'/'arms' migrates by exercise name; unknown stays visible under Övrigt.
     return inferMuscleFromName(exerciseName) || 'Övrigt';
   }
 
@@ -338,7 +342,7 @@
 
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
-    const record = { i: exercise.id, n: exercise.name, m: exercise.muscle || 'Övrigt' };
+    const record = { i: exercise.id, n: exercise.name, m: normalizeMuscle(exercise.muscle, exercise.name) };
     if (exercise.favorite) record.f = 1;
     if (Number.isFinite(created)) record.c = created;
     return record;
@@ -2349,6 +2353,20 @@
   });
   syncStopwatchTimer();
 
+
+  // Weekly volume lives on Ny övning, collapsed by default on every app start.
+  const weeklyToggle = els.weeklyToggle || $('weeklyToggle');
+  const weeklyContent = els.weeklyContent || $('weeklyContent');
+  if (weeklyContent) weeklyContent.hidden = true;
+  if (weeklyToggle) {
+    weeklyToggle.setAttribute('aria-expanded', 'false');
+    weeklyToggle.addEventListener('click', () => {
+      const content = els.weeklyContent || $('weeklyContent');
+      if (!content) return;
+      content.hidden = !content.hidden;
+      weeklyToggle.setAttribute('aria-expanded', String(!content.hidden));
+    });
+  }
 
   els.demoBtn?.addEventListener('click', async () => {
     const demo = [

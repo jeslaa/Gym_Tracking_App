@@ -8,8 +8,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=12">
-  <script src="app.js?v=12" defer></script>
+  <link rel="stylesheet" href="styles.css?v=13">
+  <script src="app.js?v=13" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -41,13 +41,26 @@
               <option value="Rygg">Rygg</option>
               <option value="Ben">Ben</option>
               <option value="Axlar">Axlar</option>
-              <option value="Armar">Armar</option>
+              <option value="Biceps">Biceps</option>
+              <option value="Triceps">Triceps</option>
               <option value="Mage">Mage</option>
               <option value="Övrigt">Övrigt</option>
             </select>
           </div>
           <button class="primary" type="submit">Lägg till</button>
         </form>
+      </section>
+
+      <section id="weeklySection" class="card compact-card weekly-section" aria-labelledby="weeklyHeading">
+        <button id="weeklyToggle" class="weekly-toggle" type="button" aria-expanded="false" aria-controls="weeklyContent">
+          <span id="weeklyHeading" class="weekly-heading">Volym</span>
+          <span class="weekly-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div id="weeklyContent" class="weekly-content" hidden>
+          <p class="muted weekly-note">Denna vecka · set och volym per muskelgrupp</p>
+          <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
+          <div id="weeklyList" class="weekly-list"></div>
+        </div>
       </section>
 
       <section class="card compact-card data-card" aria-labelledby="dataHeading">
@@ -72,13 +85,6 @@
         <div class="section-heading">
           <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
         </div>
-        <section id="weeklySection" class="weekly-section" aria-labelledby="weeklyHeading">
-          <div class="weekly-heading-row">
-            <h3 id="weeklyHeading">Denna vecka</h3>
-            <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
-          </div>
-          <div id="weeklyList" class="weekly-list"></div>
-        </section>
         <div class="category-search">
           <label class="visually-hidden" for="categorySearch">Sök övning eller muskelgrupp</label>
           <input id="categorySearch" name="categorySearch" type="search" placeholder="Sök övning eller muskelgrupp" autocomplete="off" enterkeyhint="search">
@@ -294,7 +300,8 @@
               <option value="Rygg">Rygg</option>
               <option value="Ben">Ben</option>
               <option value="Axlar">Axlar</option>
-              <option value="Armar">Armar</option>
+              <option value="Biceps">Biceps</option>
+              <option value="Triceps">Triceps</option>
               <option value="Mage">Mage</option>
               <option value="Övrigt">Övrigt</option>
           </select>

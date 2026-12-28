@@ -1227,3 +1227,98 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
     transition:none!important;animation:none!important;
   }
 }
+
+/* V13: foldable Volym på Ny övning; Biceps/Triceps använder ordinarie kategoristil */
+.overview-view #weeklySection,
+.overview-view .weekly-section{
+  gap:0;width:100%;min-width:0;max-width:100%;
+  margin:0;padding:0;overflow:hidden;
+}
+#weeklyToggle{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;min-width:0;max-width:100%;min-height:52px;
+  padding:14px 16px;border:0;border-radius:inherit;
+  background:transparent;color:var(--text);text-align:left;
+}
+#weeklyToggle:hover{background:rgb(255 255 255/.025)}
+#weeklyToggle:active{transform:none;background:rgb(255 255 255/.045)}
+#weeklyToggle:focus-visible{outline:2px solid var(--lime);outline-offset:-2px}
+#weeklyToggle .weekly-title,
+#weeklyToggle h2,
+#weeklyToggle h3{
+  min-width:0;margin:0;font-size:1rem;line-height:1.2;
+  letter-spacing:-.015em;font-weight:760;text-align:left;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#weeklyToggle .weekly-chevron,
+#weeklyToggle .chevron,
+#weeklyToggle svg{
+  flex:0 0 auto;width:22px;height:22px;margin-left:auto;
+  color:var(--muted);font-size:1.25rem;line-height:1;text-align:center;
+  transform:rotate(0deg);transform-origin:center;
+  transition:transform .2s ease,color .16s ease;
+}
+#weeklyToggle[aria-expanded="true"] .weekly-chevron,
+#weeklyToggle[aria-expanded="true"] .chevron,
+#weeklyToggle[aria-expanded="true"] svg{
+  color:var(--lime);transform:rotate(180deg);
+}
+#weeklyContent{
+  display:grid;gap:10px;width:100%;min-width:0;max-width:100%;
+  padding:12px 14px 14px;border-top:1px solid var(--line);
+}
+#weeklyContent[hidden]{display:none!important}
+#weeklyContent #weeklySummary,
+#weeklyContent .weekly-total,
+#weeklyContent .weekly-subtitle{
+  justify-self:start;min-width:0;max-width:100%;margin:0;
+  color:var(--muted);font-size:.8rem;line-height:1.35;text-align:left;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+#weeklyContent #weeklyList,
+#weeklyContent .weekly-list,
+#weeklyContent .weekly-groups{
+  display:grid;gap:8px;width:100%;min-width:0;max-width:100%;
+}
+#weeklyContent .weekly-row,
+#weeklyContent .weekly-item,
+#weeklyContent .weekly-group{
+  grid-template-columns:minmax(64px,auto) minmax(0,1fr);
+  column-gap:10px;row-gap:4px;min-width:0;max-width:100%;
+}
+#weeklyContent .weekly-label,
+#weeklyContent .weekly-name{
+  min-width:0;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+#weeklyContent .weekly-value,
+#weeklyContent .weekly-stats,
+#weeklyContent .weekly-meta{
+  min-width:0;max-width:100%;overflow-wrap:anywhere;
+}
+.category-section[data-muscle-group="Biceps"],
+.category-section[data-muscle-group="Triceps"],
+.category-section[aria-label="Biceps"],
+.category-section[aria-label="Triceps"]{
+  min-width:0;max-width:100%;
+}
+@media (max-width:430px){
+  .overview-view #weeklySection,
+  .overview-view .weekly-section{padding:0}
+  #weeklyToggle{min-height:50px;padding:13px 14px}
+  #weeklyContent{padding:11px 13px 13px}
+}
+@media (max-width:360px){
+  #weeklyToggle{min-height:48px;padding:12px 13px}
+  #weeklyContent{gap:9px;padding:10px 12px 12px}
+  #weeklyContent .weekly-row,
+  #weeklyContent .weekly-item,
+  #weeklyContent .weekly-group{
+    grid-template-columns:minmax(58px,auto) minmax(0,1fr);column-gap:8px;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  #weeklyToggle .weekly-chevron,
+  #weeklyToggle .chevron,
+  #weeklyToggle svg{transition:none!important;animation:none!important}
+}
