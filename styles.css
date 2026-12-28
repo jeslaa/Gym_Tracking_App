@@ -2971,3 +2971,37 @@ h1,h2,h3,.section-heading,.weekly-title,.templates-heading,.history-heading,
   transform:none;
 }
 .categories-card #categoryList [data-category-toggle]:active{transform:none}
+
+/* Ingen bakgrund bakom korten: ytterkort transparent, innerkort direkt på appbakgrunden */
+.view > .card,
+.view > section.card,
+.overview-view > .card,
+.overview-view .exercises-card,
+.overview-view .data-card,
+.categories-view > .categories-card,
+.templates-view > .templates-card,
+.template-run-view > .template-run-card,
+.stopwatch-view > .stopwatch-card,
+#viewGarmin > .card{
+  background:transparent !important;
+  background-image:none !important;
+  border:0 !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+  box-sizing:border-box;
+  max-width:100%;
+  overflow-x:clip;
+}
+/* Gruppkorten behåller svart premium-stil direkt på appbakgrunden */
+.categories-card #categoryList .category-section{
+  background:#0e0e10 !important;
+  background-image:none !important;
+  border:1px solid #26262b !important;
+  border-radius:20px !important;
+  box-shadow:none !important;
+}
+.categories-card #categoryList .category-row,
+.categories-card #categoryList [data-category-toggle]{
+  background:#0e0e10 !important;
+  background-image:none !important;
+}
