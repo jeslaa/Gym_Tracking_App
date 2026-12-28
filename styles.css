@@ -243,3 +243,33 @@ input.reps,input.weight{
 .history-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px}
 .history-top .history-heading{margin-top:0}
 .small-btn{min-height:44px;padding:9px 12px;font-size:.86rem}
+
+/* In-app update */
+.app-version{margin:12px 0 0;color:var(--faint);font-size:.8rem;line-height:1.4;font-variant-numeric:tabular-nums}
+.update-banner{
+  position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));z-index:15;
+  width:min(calc(100% - 32px),520px);transform:translateX(-50%);
+  display:grid;gap:14px;padding:16px;
+  background:rgb(26 31 27/.94);border:1px solid rgb(166 232 107/.42);border-radius:18px;
+  box-shadow:0 20px 48px rgb(0 0 0/.44);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  animation:update-banner-in .28s ease-out;
+}
+.update-banner-copy{display:grid;gap:4px;min-width:0}
+.update-banner-copy strong{font-size:1rem;line-height:1.25;letter-spacing:-.01em}
+.update-banner-copy p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.45}
+.update-banner-actions{display:flex;gap:8px}
+.update-banner-actions button{min-height:48px}
+.update-banner-actions .primary{flex:1}
+.update-banner-actions .ghost{flex:0 0 auto;background:transparent}
+@keyframes update-banner-in{
+  from{opacity:0;transform:translate(-50%,12px)}
+  to{opacity:1;transform:translate(-50%,0)}
+}
+@media (max-width:360px){
+  .update-banner{width:calc(100% - 24px);bottom:calc(152px + env(safe-area-inset-bottom));padding:14px}
+  .update-banner-actions button{padding-inline:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .update-banner{animation:none}
+}

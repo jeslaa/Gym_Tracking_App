@@ -2,6 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
+  const APP_VERSION = '3';
   const $ = (id) => document.getElementById(id);
 
   const els = {
@@ -41,6 +42,11 @@
     exportBtn: $('exportBtn'),
     importBtn: $('importBtn'),
     importInput: $('importInput'),
+    updateBanner: $('updateBanner'),
+    updateBtn: $('updateBtn'),
+    dismissUpdateBtn: $('dismissUpdateBtn'),
+    checkUpdateBtn: $('checkUpdateBtn'),
+    appVersion: $('appVersion'),
     toast: $('toast'),
   };
 
@@ -51,6 +57,12 @@
   let metric = 'maxWeight';
   let historyExpanded = false;
   let setRowCounter = 0;
+  let swRegistration = null;
+  let updateDismissed = false;
+  let updateRequested = false;
+  let reloadingForUpdate = false;
+
+  if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
 
   function uid() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -768,13 +780,92 @@
     els.installBtn.hidden = true;
   });
 
+  function showUpdateBanner() {
+    if (!updateDismissed && els.updateBanner) els.updateBanner.hidden = false;
+  }
+
+  function watchInstallingWorker(worker) {
+    if (!worker) return;
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+        showUpdateBanner();
+      }
+    });
+  }
+
+  async function checkForUpdate({ manual = false } = {}) {
+    if (!('serviceWorker' in navigator) || !swRegistration) {
+      if (manual) showToast('Uppdatering kräver den installerade HTTPS-versionen av appen.');
+      return;
+    }
+    try {
+      await swRegistration.update();
+      if (swRegistration.waiting && navigator.serviceWorker.controller) {
+        if (manual) updateDismissed = false;
+        showUpdateBanner();
+      } else if (swRegistration.installing) {
+        watchInstallingWorker(swRegistration.installing);
+        if (manual) showToast('En uppdatering laddas ned…');
+      } else if (manual) {
+        showToast('Du har senaste versionen.');
+      }
+    } catch {
+      if (manual) showToast('Kunde inte kontrollera uppdateringar just nu.');
+    }
+  }
+
+  els.updateBtn?.addEventListener('click', () => {
+    const waitingWorker = swRegistration?.waiting;
+    if (!waitingWorker) {
+      showToast('Ingen uppdatering väntar just nu.');
+      checkForUpdate({ manual: true });
+      return;
+    }
+    updateRequested = true;
+    els.updateBtn.disabled = true;
+    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+  });
+
+  els.dismissUpdateBtn?.addEventListener('click', () => {
+    updateDismissed = true;
+    if (els.updateBanner) els.updateBanner.hidden = true;
+  });
+
+  els.checkUpdateBtn?.addEventListener('click', () => checkForUpdate({ manual: true }));
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!updateRequested || reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      window.location.reload();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
+    window.setInterval(() => checkForUpdate(), 30 * 60 * 1000);
+  }
+
+  async function registerServiceWorker() {
+    try {
+      swRegistration = await navigator.serviceWorker.register('sw.js');
+      if (swRegistration.waiting && navigator.serviceWorker.controller) showUpdateBanner();
+      watchInstallingWorker(swRegistration.installing);
+      swRegistration.addEventListener('updatefound', () => {
+        watchInstallingWorker(swRegistration.installing);
+      });
+      await checkForUpdate();
+    } catch {
+      showToast('Uppdateringar kunde inte aktiveras just nu.');
+    }
+  }
+
   if ('serviceWorker' in navigator
       && (window.location.protocol === 'https:'
         || window.location.hostname === 'localhost'
         || window.location.hostname === '127.0.0.1')) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    });
+    if (document.readyState === 'complete') registerServiceWorker();
+    else window.addEventListener('load', registerServiceWorker, { once: true });
   }
 
   els.workoutDate.value = localDateString();

@@ -1,12 +1,18 @@
-const CACHE = 'gymlogg-v2';
+const CACHE = 'gymlogg-v3';
 const PRECACHE = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
+  // Kontrollerad uppdatering: vänta tills appen ber den nya versionen ta över.
   e.waitUntil(
     caches.open(CACHE)
       .then((c) => Promise.allSettled(PRECACHE.map((u) => c.add(u))))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (e) => {

@@ -164,14 +164,27 @@
         <button id="demoBtn" class="ghost" type="button">Demo-data</button>
         <button id="exportBtn" class="ghost" type="button">Exportera</button>
         <button id="importBtn" class="ghost" type="button">Importera</button>
+        <button id="checkUpdateBtn" class="ghost" type="button">Sök uppdatering</button>
         <input id="importInput" type="file" accept="application/json" hidden>
       </div>
+      <p id="appVersion" class="app-version" aria-live="polite">Version –</p>
     </section>
   </main>
 
   <footer>
     <p>Gymlogg fungerar offline efter första besöket.</p>
   </footer>
+
+  <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
+    <div class="update-banner-copy">
+      <strong>Ny version tillgänglig</strong>
+      <p>Uppdateringen laddar om appen. Din träningsdata försvinner inte.</p>
+    </div>
+    <div class="update-banner-actions">
+      <button id="updateBtn" class="primary" type="button">Uppdatera nu</button>
+      <button id="dismissUpdateBtn" class="ghost" type="button">Senare</button>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </body>

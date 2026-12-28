@@ -9,6 +9,7 @@ En PWA för Android/Chrome där du trackar dina gymövningar med set, reps och v
 - Se historik per övning
 - Progression över tid (graf/bar)
 - Fungerar offline efter första besöket
+- Uppdatering direkt i appen när en ny version finns
 - Export/import som backup
 
 ## Viktigt: hosting krävs för installation
@@ -26,6 +27,11 @@ Kontrollera att `index.html`, `manifest.webmanifest`, `sw.js` och ikonerna ligge
 1. Öppna den publicerade HTTPS-adressen i Chrome på mobilen.
 2. Tryck på menyn (⋮) och välj **Installera app** (eller **Lägg till på startskärmen**).
 3. Bekräfta — Gymlogg hamnar som egen app på hemskärmen.
+
+## Uppdatera appen
+Appen söker automatiskt efter nya versioner. När en uppdatering finns visas bannern **Ny version tillgänglig** — tryck på **Uppdatera nu** så laddas appen om med den nya versionen. Du kan också söka manuellt med **Sök uppdatering** under **Säkerhetskopiera**. Din träningsdata ligger kvar lokalt på mobilen vid uppdatering.
+
+Första övergången till den här versionshanteringen kan kräva en manuell omladdning eller att du stänger och öppnar appen en gång. Därefter sköts uppdateringar direkt i appen.
 
 ## Data och backup
 All data lagras lokalt på mobilen (i webbläsarens lagring), inte på någon server. Rensar du webbläsardata eller byter mobil försvinner loggen om du inte först exporterat en backup via appens export/import.
