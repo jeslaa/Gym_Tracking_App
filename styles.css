@@ -1686,11 +1686,12 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
   background:rgb(255 255 255/.10);overflow:hidden;flex:none
 }
 #garminStepsBar{
-  display:block;height:100%;max-width:100%;border-radius:inherit;
-  transition:width .7s cubic-bezier(.22,1,.36,1),background-color .45s ease,box-shadow .45s ease
+  display:block;height:100%;max-width:100%;border-radius:inherit;opacity:1;
+  background-image:none;box-shadow:none;
+  transition:width .7s cubic-bezier(.22,1,.36,1),background-color .45s ease
 }
-#garminStepsBar.steps-low{background:#f87171;box-shadow:0 0 12px rgb(248 113 113/.55)}
-#garminStepsBar.steps-mid{background:#fb923c;box-shadow:0 0 12px rgb(251 146 60/.55)}
-#garminStepsBar.steps-high{background:#facc15;box-shadow:0 0 12px rgb(250 204 21/.50)}
-#garminStepsBar.steps-done{background:#4ade80;box-shadow:0 0 12px rgb(74 222 128/.55)}
+#garminStepsBar.steps-low{background-color:#ef4444;background-image:none;box-shadow:none;opacity:1}
+#garminStepsBar.steps-mid{background-color:#f97316;background-image:none;box-shadow:none;opacity:1}
+#garminStepsBar.steps-high{background-color:#fde047;background-image:none;box-shadow:none;opacity:1}
+#garminStepsBar.steps-done{background-color:#22c55e;background-image:none;box-shadow:none;opacity:1}
 @media (prefers-reduced-motion:reduce){#garminStepsBar{transition:none}}
