@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '33';
+  const APP_VERSION = '34';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -999,7 +999,6 @@
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
           <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
-          <button type="button" class="delete-exercise-btn" data-delete-id="${escapeHtml(exercise.id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">Ta bort</button>
         </article>`;
   }
 
@@ -1108,6 +1107,24 @@
         : '';
     }
     if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
+    let deleteExerciseBtn = document.getElementById('deleteExerciseBtn');
+    if (!deleteExerciseBtn && els.editExerciseBtn) {
+      deleteExerciseBtn = document.createElement('button');
+      deleteExerciseBtn.id = 'deleteExerciseBtn';
+      deleteExerciseBtn.type = 'button';
+      deleteExerciseBtn.className = 'ghost delete-exercise-detail-btn';
+      deleteExerciseBtn.textContent = 'Ta bort övning';
+      els.editExerciseBtn.after(deleteExerciseBtn);
+    }
+    if (deleteExerciseBtn && !deleteExerciseBtn.dataset.bound) {
+      deleteExerciseBtn.dataset.bound = '1';
+      deleteExerciseBtn.addEventListener('click', () => deleteExerciseById(deleteExerciseBtn.dataset.deleteId));
+    }
+    if (deleteExerciseBtn) {
+      deleteExerciseBtn.disabled = !exercise;
+      deleteExerciseBtn.dataset.deleteId = exercise ? exercise.id : '';
+      deleteExerciseBtn.setAttribute('aria-label', exercise ? `Ta bort ${exercise.name}` : 'Ta bort övning');
+    }
     if (els.backBtn) {
       els.backBtn.innerHTML = '<span class="back-icon" aria-hidden="true">‹</span>';
       els.backBtn.setAttribute('aria-label', 'Tillbaka');
@@ -1779,6 +1796,37 @@
   });
 
 
+  async function deleteExerciseById(id) {
+    const exercise = data.exercises.find((item) => item.id === id);
+    if (!exercise || !window.confirm(`Ta bort ${exercise.name} och alla dess pass?`)) return;
+    const snapshot = snapshotData();
+    const wasSelected = data.selectedExerciseId === exercise.id;
+    data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
+    data.workouts = data.workouts.filter((workout) => workout.exerciseId !== exercise.id);
+    data.templates = (data.templates || []).map((template) => ({
+      ...template, exerciseIds: template.exerciseIds.filter((id) => id !== exercise.id),
+    })).filter((template) => template.exerciseIds.length);
+    if (data.activeTemplateSession) {
+      data.activeTemplateSession.completedExerciseIds =
+        (data.activeTemplateSession.completedExerciseIds || []).filter((id) => id !== exercise.id);
+      if (!templateById(data.activeTemplateSession.templateId)) data.activeTemplateSession = null;
+    }
+    if (wasSelected) {
+      data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
+      historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
+    }
+    if (!await saveData()) { data = snapshot; render(); return; }
+    render();
+    if (wasSelected) {
+      prefillSetsForSelected();
+      if (currentView === 'exercise') closeExercise();
+    }
+    showToast(`${exercise.name} togs bort.`, {
+      label: 'Ångra',
+      onClick: () => restoreSnapshot(snapshot, `${exercise.name} återställdes.`),
+    });
+  }
+
   async function handleExerciseListClick(event) {
     const categoryToggle = event.target.closest('[data-category-toggle]');
     if (categoryToggle) {
@@ -1808,37 +1856,7 @@
     const logButton = event.target.closest('[data-log-id]');
     if (logButton) { openQuickLog(logButton.dataset.logId, logButton); return; }
     const deleteButton = event.target.closest('[data-delete-id]');
-    if (deleteButton) {
-      const exercise = data.exercises.find((item) => item.id === deleteButton.dataset.deleteId);
-      if (!exercise || !window.confirm(`Ta bort ${exercise.name} och alla dess pass?`)) return;
-      const snapshot = snapshotData();
-      const wasSelected = data.selectedExerciseId === exercise.id;
-      data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
-      data.workouts = data.workouts.filter((workout) => workout.exerciseId !== exercise.id);
-      data.templates = (data.templates || []).map((template) => ({
-        ...template, exerciseIds: template.exerciseIds.filter((id) => id !== exercise.id),
-      })).filter((template) => template.exerciseIds.length);
-      if (data.activeTemplateSession) {
-        data.activeTemplateSession.completedExerciseIds =
-          (data.activeTemplateSession.completedExerciseIds || []).filter((id) => id !== exercise.id);
-        if (!templateById(data.activeTemplateSession.templateId)) data.activeTemplateSession = null;
-      }
-      if (wasSelected) {
-        data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
-        historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
-      }
-      if (!await saveData()) { data = snapshot; render(); return; }
-      render();
-      if (wasSelected) {
-        prefillSetsForSelected();
-        if (currentView === 'exercise') closeExercise();
-      }
-      showToast(`${exercise.name} togs bort.`, {
-        label: 'Ångra',
-        onClick: () => restoreSnapshot(snapshot, `${exercise.name} återställdes.`),
-      });
-      return;
-    }
+    if (deleteButton) { await deleteExerciseById(deleteButton.dataset.deleteId); return; }
 
     const selectButton = event.target.closest('[data-select-id]');
     if (selectButton) {
