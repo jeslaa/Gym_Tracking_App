@@ -26,7 +26,7 @@
   </header>
 
   <main class="app-shell">
-    <div id="categoriesView" class="view categories-view">
+    <div id="overviewView" class="view overview-view">
       <section class="stats" aria-label="Sammanfattning">
         <div class="stat-item">
           <strong id="statExercises">0</strong>
@@ -42,9 +42,9 @@
         </div>
       </section>
 
-      <section class="card compact-card add-exercise-card" aria-labelledby="addExerciseHeading">
+      <section id="exercisesSection" class="card compact-card exercises-card" aria-labelledby="exercisesHeading">
         <div class="section-heading">
-          <h2 id="addExerciseHeading">Lägg till övning</h2>
+          <h2 id="exercisesHeading" tabindex="-1">Översikt</h2>
         </div>
 
         <div id="quickAdd" class="quick-add" aria-label="Snabbval för övningar">
@@ -54,6 +54,9 @@
           <button class="quick-chip" type="button" data-quick-name="Axelpress" data-quick-muscle="Axlar">Axelpress</button>
           <button class="quick-chip" type="button" data-quick-name="Latsdrag" data-quick-muscle="Rygg">Latsdrag</button>
         </div>
+
+        <p id="exercisesEmpty" class="empty">Inga övningar ännu — välj snabbval eller lägg till egen.</p>
+        <div id="exerciseList" class="exercise-list" aria-label="Dina övningar"></div>
 
         <form id="exerciseForm" class="exercise-form">
           <div class="field grow">
@@ -77,14 +80,6 @@
         </form>
       </section>
 
-      <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
-        <div class="section-heading">
-          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
-        </div>
-        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — välj snabbval eller lägg till egen.</p>
-        <div id="categoryList" class="category-list"></div>
-      </section>
-
       <section class="card compact-card data-card" aria-labelledby="dataHeading">
         <div class="section-heading data-heading-row">
           <h2 id="dataHeading">Data &amp; uppdatering</h2>
@@ -102,9 +97,19 @@
       </section>
     </div>
 
+    <div id="categoriesView" class="view categories-view" hidden>
+      <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
+        <div class="section-heading">
+          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
+        </div>
+        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning i översikten.</p>
+        <div id="categoryList" class="category-list"></div>
+      </section>
+    </div>
+
     <div id="exerciseView" class="view exercise-view" hidden>
       <div class="detail-topbar">
-        <button id="backBtn" class="back-btn" type="button">‹ Muskelgrupper</button>
+        <button id="backBtn" class="back-btn" type="button">‹ Översikt</button>
         <div class="detail-title-wrap">
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
           <p id="detailMeta" class="detail-meta"></p>
@@ -160,6 +165,7 @@
           <p id="progressionText" class="progression-text"></p>
 
           <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass"></div>
+
         </div>
       </section>
 
@@ -168,7 +174,7 @@
           <h2 id="logHeading" tabindex="-1">Logga pass</h2>
         </div>
 
-        <p id="logEmpty" class="empty" hidden>Välj en övning under Muskelgrupper.</p>
+        <p id="logEmpty" class="empty" hidden>Välj en övning i översikten.</p>
 
         <form id="logForm" hidden>
           <div class="log-top">
@@ -192,7 +198,6 @@
           </div>
         </form>
       </section>
-
       <section class="card compact-card history-card" aria-labelledby="historyHeading">
         <div class="history-top">
           <h2 id="historyHeading" class="history-heading">Historik</h2>
@@ -203,34 +208,18 @@
     </div>
   </main>
 
-  <div id="quickLogBackdrop" class="quick-log-backdrop" hidden>
-    <div id="quickLogDialog" class="quick-log-dialog" role="dialog" aria-modal="true" aria-labelledby="quickLogTitle">
-      <div class="quick-log-head">
-        <h2 id="quickLogTitle">Logga pass</h2>
-        <p id="quickLogMeta" class="quick-log-meta" aria-live="polite"></p>
-      </div>
-
-      <form id="quickLogForm" class="quick-log-form">
-        <div class="field date-field">
-          <label for="quickLogDate">Datum</label>
-          <input id="quickLogDate" name="quickLogDate" type="date" required>
-        </div>
-
-        <div class="set-head" aria-hidden="true">
-          <span>Set</span><span>Reps</span><span>Vikt (kg)</span><span></span>
-        </div>
-        <div id="quickLogSets" class="sets-container quick-log-sets"></div>
-
-        <div class="button-row quick-log-actions">
-          <button id="quickAddSetBtn" class="ghost" type="button">+ Lägg till set</button>
-          <button id="quickLogCancel" class="ghost" type="button">Avbryt</button>
-          <button id="quickLogSave" class="primary grow-button" type="submit">Spara pass</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <footer class="app-footer"><p>Offline efter första besöket.</p></footer>
+
+  <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering">
+    <a id="navOverview" class="bottom-nav-item" href="#/">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 12h16M4 18.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Översikt</span>
+    </a>
+    <a id="navCategories" class="bottom-nav-item" href="#/categories">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>Muskelgrupper</span>
+    </a>
+  </nav>
 
   <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
     <div class="update-banner-copy">
