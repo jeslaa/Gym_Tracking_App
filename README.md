@@ -56,6 +56,6 @@ Gymlogg hämtar Garmin-data via en privat Cloudflare Worker-proxy, eftersom Garm
 2. Skapa en Cloudflare Worker och klistra in `garmin-worker.js`.
 3. Lägg till Worker-secrets: `GARMIN_API_KEY` (Garmin-nyckeln) och `APP_TOKEN` (en egen lång slumpsträng).
 4. Deploya workern och kopiera dess HTTPS-adress.
-5. I Gymlogg: öppna Garmin-sektionen, klistra in proxy-adressen och samma `APP_TOKEN`, spara och tryck Uppdatera Garmin.
+5. I Gymlogg: öppna Garmin-fliken, klistra in proxy-adressen och samma `APP_TOKEN`, spara och tryck Uppdatera Garmin.
 
 Data uppdateras efter att klockan synkat till Garmin Connect. Gymlogg cachar senaste översikten lokalt och auto-uppdaterar om den är äldre än 6 timmar.

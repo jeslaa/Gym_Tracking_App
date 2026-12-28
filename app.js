@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '16';
+  const APP_VERSION = '17';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -25,9 +25,8 @@
     weeklyContent: $('weeklyContent'),
     weeklySummary: $('weeklySummary'),
     weeklyList: $('weeklyList'),
-    garminToggle: $('garminToggle'),
-    garminContent: $('garminContent'),
-    garminSettingsForm: null,
+    garminView: $('viewGarmin'),
+    garminHeading: $('garminHeading'),
     garminProxyUrl: $('garminProxyUrl'),
     garminAppToken: $('garminAppToken'),
     garminSaveSettingsBtn: $('garminSaveSettings'),
@@ -65,6 +64,7 @@
     bottomNav: $('bottomNav'),
     navOverview: $('navOverview'),
     navCategories: $('navCategories'),
+    navGarmin: $('navGarmin'),
     navStopwatch: $('navStopwatch'),
     stopwatchView: $('stopwatchView'),
     stopwatchHeading: $('stopwatchHeading'),
@@ -1494,12 +1494,14 @@
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
     if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
     if (els.stopwatchView) els.stopwatchView.hidden = view !== 'stopwatch';
+    const garminView = els.garminView || $('viewGarmin');
+    if (garminView) garminView.hidden = view !== 'garmin';
     const templatesView = els.templatesView || $('templatesView');
     const templateRunView = els.templateRunView || $('templateRunView');
     if (templatesView) templatesView.hidden = view !== 'templates';
     if (templateRunView) templateRunView.hidden = view !== 'templateRun';
     const activeTab = view === 'exercise' ? returnView : view === 'templateRun' ? 'templates' : view;
-    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navStopwatch, 'stopwatch']]) {
+    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navGarmin || $('navGarmin'), 'garmin'], [els.navStopwatch, 'stopwatch']]) {
       if (!el) continue;
       const isActive = tab === activeTab;
       el.classList.toggle('active', isActive);
@@ -1572,6 +1574,16 @@
       window.requestAnimationFrame(() => {
         window.scrollTo({ left: 0, top: Math.max(0, templatesScrollY), behavior: 'instant' });
         (els.templatesHeading || $('templatesHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/garmin') {
+      showView('garmin');
+      render();
+      openGarminView();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        (els.garminHeading || $('garminHeading'))?.focus?.({ preventScroll: true });
       });
       return;
     }
@@ -2646,32 +2658,31 @@
     renderGarminOverview(null);
     setGarminStatus('Garmin-inställningar och sparad Garmin-data rensades.');
   }
-  function initGarminOverview() {
-    const toggle = garminEl('garminToggle');
-    const content = garminEl('garminContent');
-    if (content) content.hidden = true;
-    if (toggle) {
-      toggle.setAttribute('aria-expanded', 'false');
-      toggle.addEventListener('click', () => {
-        const current = garminEl('garminContent');
-        if (!current) return;
-        current.hidden = !current.hidden;
-        toggle.setAttribute('aria-expanded', String(!current.hidden));
-      });
+  function maybeAutoRefreshGarmin() {
+    const settings = loadGarminSettings();
+    const cache = loadGarminCache();
+    const fetchedAt = cache?.fetchedAt ? Date.parse(cache.fetchedAt) : NaN;
+    if (settings && (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > GARMIN_AUTO_REFRESH_MS)) {
+      window.setTimeout(() => { refreshGarminOverview({ automatic: true }); }, 0);
     }
+  }
+  function openGarminView() {
+    fillGarminSettings();
+    const cache = loadGarminCache();
+    renderGarminOverview(cache);
+    if (cache) setGarminStatus('Visar sparad Garmin-data.');
+    else if (loadGarminSettings()) setGarminStatus('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.');
+    maybeAutoRefreshGarmin();
+  }
+  function initGarminOverview() {
     const settings = fillGarminSettings();
     const cache = loadGarminCache();
     renderGarminOverview(cache);
     if (cache) setGarminStatus('Visar sparad Garmin-data.');
     else if (settings) setGarminStatus('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.');
-    
     garminEl('garminSaveSettings')?.addEventListener('click', saveGarminSettings);
     garminEl('garminRefresh')?.addEventListener('click', () => refreshGarminOverview());
     garminEl('garminClearSettings')?.addEventListener('click', clearGarminSettings);
-    const fetchedAt = cache?.fetchedAt ? Date.parse(cache.fetchedAt) : NaN;
-    if (settings && (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > GARMIN_AUTO_REFRESH_MS)) {
-      window.setTimeout(() => { refreshGarminOverview({ automatic: true }); }, 0);
-    }
   }
   initGarminOverview();
 

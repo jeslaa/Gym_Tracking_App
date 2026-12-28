@@ -1494,3 +1494,51 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
 @media (prefers-reduced-motion:reduce){
   #garminToggle .garmin-chevron,#garminToggle .chevron,#garminToggle svg,.garmin-toggle .garmin-chevron,.garmin-toggle .chevron,.garmin-toggle svg{transition:none!important;animation:none!important}
 }
+
+/* V17: Garmin som egen flik + 5-flikars navigation */
+.bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding-inline:6px}
+.bottom-nav-item{min-width:0;max-width:100%;padding-inline:2px;font-size:.68rem;letter-spacing:-.015em;overflow:hidden}
+.bottom-nav-item svg{width:21px;height:21px}
+.bottom-nav-item span{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:430px){
+  .bottom-nav{gap:1px;padding-inline:4px}
+  .bottom-nav-item{padding-inline:1px;font-size:.64rem}
+  .bottom-nav-item svg{width:20px;height:20px}
+}
+@media (max-width:360px){
+  .bottom-nav{padding-inline:3px}
+  .bottom-nav-item{font-size:.6rem}
+  .bottom-nav-item svg{width:19px;height:19px}
+}
+@media (max-width:330px){
+  .bottom-nav-item{font-size:.56rem;letter-spacing:-.03em}
+  .bottom-nav-item svg{width:18px;height:18px}
+}
+#garminView,.garmin-view{min-width:0;max-width:100%}
+#garminView:not([hidden]),.garmin-view:not([hidden]){display:grid;gap:12px;align-content:start}
+#garminView .garmin-page-heading,.garmin-view .garmin-page-heading{display:grid;gap:4px;min-width:0;padding:2px 2px 0}
+#garminView h1,#garminView h2,.garmin-view h1,.garmin-view h2{min-width:0;margin:0;overflow-wrap:anywhere}
+#garminView .garmin-page-heading p,.garmin-view .garmin-page-heading p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.45;overflow-wrap:anywhere}
+#garminView #garminSection,#garminView .garmin-section,.garmin-view #garminSection,.garmin-view .garmin-section{padding:14px;overflow:visible}
+#garminView #garminToggle,.garmin-view #garminToggle{display:none!important}
+#garminView #garminContent,.garmin-view #garminContent{display:grid!important;gap:12px;padding:0;border-top:0}
+#garminGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;min-width:0;max-width:100%}
+@media (min-width:560px){#garminGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#garminGrid>*{min-width:0;max-width:100%;padding:13px 12px;border:1px solid var(--line);border-radius:16px;background:var(--inset);overflow:hidden}
+#garminGrid span:first-child{display:block;margin:0 0 6px;color:var(--faint);font-size:.7rem;line-height:1.25;font-weight:760;letter-spacing:.08em;text-transform:uppercase;overflow-wrap:anywhere}
+#garminGrid strong,#garminGrid .garmin-value{display:block;color:var(--text);font-size:1.45rem;line-height:1.05;letter-spacing:-.03em;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#garminView input[type="url"],#garminView input[type="password"],#garminView input[type="text"]{width:100%;min-width:0;max-width:100%;min-height:50px;font-size:16px}
+#garminView .button-row,.garmin-view .button-row{display:flex;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
+#garminView .button-row>*,.garmin-view .button-row>*{flex:1 1 132px;min-width:0;max-width:100%}
+@media (max-width:430px){
+  #garminView:not([hidden]),.garmin-view:not([hidden]){gap:10px}
+  #garminView #garminSection,.garmin-view #garminSection{padding:13px}
+  #garminGrid strong{font-size:1.32rem}
+}
+@media (max-width:360px){
+  #garminView #garminSection,.garmin-view #garminSection{padding:12px}
+  #garminGrid{gap:7px}
+  #garminGrid>*{padding:11px 10px;border-radius:14px}
+  #garminGrid strong{font-size:1.22rem}
+  #garminView .button-row>*,.garmin-view .button-row>*{flex-basis:calc(50% - 4px)}
+}
