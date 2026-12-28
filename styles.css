@@ -3413,3 +3413,45 @@ html,body{overflow-x:clip !important}
   .bottom-nav-item:active svg,.bottom-nav-item.active svg,
   .bottom-nav-item.active:active svg{transform:none}
 }
+
+/* Tom toast dold, Volym klickbar, skarpare muskelgrupp-kort */
+.toast:not(.show),#toast:not(.show),
+.toast:has(> .toast-message:empty):not(.show),
+#toast[hidden]{
+  opacity:0 !important;visibility:hidden !important;pointer-events:none !important;
+}
+#toast[hidden]{display:none !important}
+.toast.show,#toast.show{opacity:1 !important;visibility:visible !important;pointer-events:auto !important}
+.toast{transition:opacity .2s ease,transform .2s ease,visibility .2s}
+
+#weeklyToggle,.weekly-toggle{
+  cursor:pointer !important;width:100%;
+  border-bottom:1px solid rgba(255,255,255,.16) !important;
+  background:linear-gradient(90deg,#a3e635 0 44px,transparent 44px) bottom left/100% 2px no-repeat !important;
+  padding-bottom:14px !important;
+}
+#weeklyToggle .weekly-chevron,.weekly-toggle .weekly-chevron{
+  display:grid !important;place-items:center;width:34px;height:34px;flex:0 0 auto;
+  border:1px solid rgba(255,255,255,.22) !important;border-radius:999px;
+  color:#d4d4d8 !important;font-size:1.25rem !important;line-height:1;
+  transition:transform .22s ease,color .22s ease,border-color .22s ease;
+}
+#weeklyToggle[aria-expanded="true"] .weekly-chevron{
+  transform:rotate(180deg);color:#a3e635 !important;border-color:rgba(163,230,53,.55) !important;
+}
+
+.categories-card #categoryList .category-section,
+#categoryList .category-section{
+  border-radius:12px !important;
+  border:1px solid rgba(255,255,255,.17) !important;
+  border-top-color:rgba(255,255,255,.28) !important;
+  box-shadow:0 8px 18px rgba(0,0,0,.55),0 1px 0 rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.07) !important;
+}
+.categories-card #categoryList .category-row,
+#categoryList [data-category-toggle]{border-radius:12px !important}
+.category-list .category-section.is-open .category-body,
+.category-list .category-section.open .category-body{border-radius:0 0 12px 12px !important}
+@media (prefers-reduced-motion:reduce){
+  .toast,#weeklyToggle .weekly-chevron{transition:none}
+}
+.exercise-card,.category-exercise-list .exercise-item{border-radius:12px !important;border-color:rgb(255 255 255/.17) !important}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='41';
+  const APP_VERSION='42';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -577,27 +577,38 @@
   }
 
   function hideToast() {
+    window.clearTimeout(toastTimer);
+    toastTimer = null;
     if (!els.toast) return;
     els.toast.classList.remove('show');
     els.toast.hidden = true;
+    els.toast.style.display = 'none';
+    els.toast.setAttribute('aria-hidden', 'true');
+    if (els.toastMessage) els.toastMessage.textContent = '';
     toastAction = null;
     if (els.toastActionBtn) els.toastActionBtn.hidden = true;
   }
 
   function showToast(message, action = null) {
     if (!els.toast) return;
+    const text = String(message ?? '').trim();
+    if (!text) { hideToast(); return; }
     toastAction = action?.onClick || null;
-    if (els.toastMessage) els.toastMessage.textContent = message;
-    else els.toast.textContent = message;
+    if (els.toastMessage) els.toastMessage.textContent = text;
+    else els.toast.textContent = text;
     if (els.toastActionBtn) {
       els.toastActionBtn.textContent = action?.label || 'Ångra';
       els.toastActionBtn.hidden = !toastAction;
     }
     els.toast.hidden = false;
+    els.toast.style.display = '';
+    els.toast.removeAttribute('aria-hidden');
     els.toast.classList.add('show');
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(hideToast, action ? 8000 : 3200);
   }
+
+  hideToast();
 
   els.toastActionBtn?.addEventListener('click', async () => {
     const action = toastAction;
