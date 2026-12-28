@@ -29,29 +29,45 @@ function localDate(env, offsetDays = 0) {
   }).format(date);
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try { return await fetch(url, { ...options, signal: controller.signal }); }
+  finally { clearTimeout(timer); }
+}
+
 async function garminToken(env) {
-  const response = await fetch(`${GARMIN_BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
-    method: 'POST',
-    headers: { Authorization: `ApiKey ${env.GARMIN_API_KEY}` },
-  });
-  if (!response.ok) throw new Error(`Garmin token failed (${response.status})`);
+  let response;
+  try {
+    response = await fetchWithTimeout(`${GARMIN_BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
+      method: 'POST',
+      headers: { Authorization: `ApiKey ${env.GARMIN_API_KEY.trim()}` },
+    }, 15000);
+  } catch (error) {
+    return { token: null, status: 0, error: `Garmin token timeout/nätverksfel: ${error.name}` };
+  }
   const text = (await response.text()).trim();
+  if (!response.ok) return { token: null, status: response.status, error: `Garmin nekade API-nyckeln (${response.status})` };
   try {
     const parsed = JSON.parse(text);
-    return parsed.access_token || parsed.accessToken || parsed.token || text;
+    return { token: parsed.access_token || parsed.accessToken || parsed.token || text, status: response.status };
   } catch {
-    return text.replace(/^"|"$/g, '');
+    return { token: text.replace(/^"|"$/g, ''), status: response.status };
   }
 }
 
 async function garminGet(token, path) {
-  const response = await fetch(`${GARMIN_BASE}${path}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-  });
-  if (!response.ok) return null;
-  const text = await response.text();
-  if (!text) return null;
-  try { return JSON.parse(text); } catch { return null; }
+  try {
+    const response = await fetchWithTimeout(`${GARMIN_BASE}${path}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    }, 12000);
+    const text = await response.text();
+    if (!response.ok || !text) return { data: null, status: response.status };
+    try { return { data: JSON.parse(text), status: response.status }; }
+    catch { return { data: null, status: response.status }; }
+  } catch {
+    return { data: null, status: 0 };
+  }
 }
 
 function firstNumber(...values) {
@@ -96,14 +112,17 @@ export default {
 
     const today = localDate(env);
     const yesterday = localDate(env, -1);
-    const token = await garminToken(env);
-    const [daily, sleep, hrv, bodyBattery, activities] = await Promise.all([
+    const tokenResult = await garminToken(env);
+    if (!tokenResult.token) return json(env, { error: tokenResult.error, garminStatus: tokenResult.status }, 502);
+    const token = tokenResult.token;
+    const [dailyR, sleepR, hrvR, bodyBatteryR, activitiesR] = await Promise.all([
       garminGet(token, `/usersummary-service/usersummary/daily?calendarDate=${today}`),
       garminGet(token, `/sleep-service/sleep/dailySleep?date=${today}`),
       garminGet(token, `/hrv-service/hrv/${today}`),
       garminGet(token, `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${yesterday}&endDate=${today}`),
       garminGet(token, '/activitylist-service/activities/search/activities?start=0&limit=5'),
     ]);
+    const daily = dailyR.data, sleep = sleepR.data, hrv = hrvR.data, bodyBattery = bodyBatteryR.data, activities = activitiesR.data;
 
     const sleepSeconds = firstNumber(
       deepFind(sleep, ['sleepTimeSeconds', 'totalSleepSeconds', 'durationInSeconds']),
@@ -126,6 +145,7 @@ export default {
       steps: firstNumber(deepFind(daily, ['totalSteps', 'steps'])),
       restingHr: firstNumber(deepFind(daily, ['restingHeartRate', 'restingHr'])),
       calories: firstNumber(deepFind(daily, ['totalKilocalories', 'totalCalories', 'calories'])),
+      diagnostics: { daily: dailyR.status, sleep: sleepR.status, hrv: hrvR.status, bodyBattery: bodyBatteryR.status, activities: activitiesR.status },
       latestActivity: latest ? {
         name: latest.activityName || latest.name || 'Aktivitet',
         date: latest.startTimeLocal || latest.startTimeGMT || null,

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '17';
+  const APP_VERSION = '18';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2609,7 +2609,7 @@
     if (refreshBtn) refreshBtn.disabled = true;
     setGarminStatus('Hämtar Garmin-data…');
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
-    const timeout = controller ? window.setTimeout(() => controller.abort(), 15000) : null;
+    const timeout = controller ? window.setTimeout(() => controller.abort(), 35000) : null;
     try {
       const response = await fetch(`${settings.proxyUrl}/overview`, {
         method: 'GET',
@@ -2617,13 +2617,18 @@
         signal: controller?.signal,
       });
       if (!response.ok) {
+        let serverError = '';
+        try {
+          const errorData = await response.json();
+          if (isPlainObject(errorData) && typeof errorData.error === 'string') serverError = errorData.error.trim();
+        } catch { /* fall through to HTTP status below */ }
         const messages = {
           401: 'Garmin-proxyn nekade app-token. Kontrollera token och försök igen.',
           403: 'Garmin-proxyn nekade åtkomst. Kontrollera inställningarna.',
           404: 'Garmin-proxyn hittades inte. Kontrollera proxyadressen.',
           429: 'Garmin-proxyn har fått för många förfrågningar. Vänta en stund och försök igen.',
         };
-        throw new Error(messages[response.status] || `Garmin-proxyn svarade med fel ${response.status}.`);
+        throw new Error(serverError || messages[response.status] || `Garmin-proxyn svarade med fel ${response.status}.`);
       }
       const data = await response.json();
       if (!isPlainObject(data)) throw new Error('Garmin-proxyn returnerade ogiltig data.');
