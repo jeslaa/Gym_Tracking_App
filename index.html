@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101410">
+  <meta name="description" content="Gymlogg – tracka gymövningar i set, reps och vikt och följ din progression över tid.">
+  <title>Gymlogg</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Träning · Progression</p>
+      <h1>Gymlogg</h1>
+      <p class="subtitle">Logga set, reps och vikt. Se hur du blir starkare.</p>
+    </div>
+    <button id="installBtn" class="primary install-btn" type="button" hidden>Installera appen</button>
+  </header>
+
+  <main>
+    <section class="stats" aria-label="Sammanfattning">
+      <article class="stat-card">
+        <strong id="statExercises">0</strong>
+        <span>Övningar</span>
+      </article>
+      <article class="stat-card">
+        <strong id="statWorkouts">0</strong>
+        <span>Loggade pass</span>
+      </article>
+      <article class="stat-card">
+        <strong id="statVolume">0 kg</strong>
+        <span>Total volym</span>
+      </article>
+    </section>
+
+    <section class="card" aria-labelledby="exercisesHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Steg 1</p>
+          <h2 id="exercisesHeading">Övningar</h2>
+        </div>
+      </div>
+
+      <form id="exerciseForm" class="exercise-form">
+        <div class="field grow">
+          <label for="exerciseName">Övningens namn</label>
+          <input id="exerciseName" name="exerciseName" type="text" placeholder="T.ex. Bänkpress" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="exerciseMuscle">Muskelgrupp</label>
+          <select id="exerciseMuscle" name="exerciseMuscle">
+            <option value="">Valfritt</option>
+            <option value="Bröst">Bröst</option>
+            <option value="Rygg">Rygg</option>
+            <option value="Ben">Ben</option>
+            <option value="Axlar">Axlar</option>
+            <option value="Armar">Armar</option>
+            <option value="Bål">Bål</option>
+            <option value="Övrigt">Övrigt</option>
+          </select>
+        </div>
+        <button class="primary" type="submit">Lägg till övning</button>
+      </form>
+
+      <p id="exercisesEmpty" class="empty">Inga övningar ännu. Lägg till din första övning ovan.</p>
+      <div id="exerciseList" class="exercise-list" aria-label="Dina övningar"></div>
+    </section>
+
+    <section class="card" aria-labelledby="logHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Steg 2</p>
+          <h2 id="logHeading">Logga pass</h2>
+        </div>
+      </div>
+
+      <p id="logEmpty" class="empty">Välj en övning ovan för att logga set, reps och vikt.</p>
+
+      <form id="logForm" hidden>
+        <h3 id="selectedExerciseName" class="selected-exercise"></h3>
+
+        <div class="field date-field">
+          <label for="workoutDate">Datum</label>
+          <input id="workoutDate" name="workoutDate" type="date" required>
+        </div>
+
+        <div class="set-head" aria-hidden="true">
+          <span>Set</span><span>Reps</span><span>Vikt (kg)</span><span></span>
+        </div>
+        <div id="setsContainer" class="sets-container"></div>
+
+        <div class="button-row">
+          <button id="addSetBtn" class="ghost" type="button">+ Lägg till set</button>
+          <button id="saveWorkoutBtn" class="primary grow-button" type="submit">Spara pass</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="progressHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Steg 3</p>
+          <h2 id="progressHeading">Progression</h2>
+        </div>
+      </div>
+
+      <p id="progressEmpty" class="empty">Logga minst ett pass för den valda övningen så visas progressionen här.</p>
+
+      <div id="progressContent" hidden>
+        <div class="progress-top">
+          <h3 id="progressExerciseName" class="selected-exercise"></h3>
+          <div class="field metric-field">
+            <label for="metricSelect">Visa</label>
+            <select id="metricSelect" name="metricSelect">
+              <option value="maxWeight">Maxvikt (kg)</option>
+              <option value="volume">Total volym (kg)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="progression-track" aria-hidden="true">
+          <div id="progressionFill" class="progression-fill"></div>
+        </div>
+        <p id="progressionText" class="progression-text"></p>
+
+        <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass"></div>
+
+        <h3 class="history-heading">Historik</h3>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </section>
+
+    <section class="card data-card" aria-labelledby="dataHeading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Din data</p>
+          <h2 id="dataHeading">Säkerhetskopiera</h2>
+        </div>
+      </div>
+      <p class="muted">Data sparas lokalt i mobilen. Exportera regelbundet om du vill ha en backup.</p>
+      <div class="button-row wrap">
+        <button id="demoBtn" class="ghost" type="button">Ladda demo-data</button>
+        <button id="exportBtn" class="ghost" type="button">Exportera JSON</button>
+        <label class="ghost file-label" for="importInput">Importera JSON</label>
+        <input id="importInput" class="visually-hidden" type="file" accept="application/json">
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Gymlogg fungerar offline efter första besöket.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
