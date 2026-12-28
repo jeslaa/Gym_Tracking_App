@@ -756,3 +756,87 @@ body.keyboard-open .toast{bottom:calc(16px + env(safe-area-inset-bottom))}
   .overview-view .exercise-form button,
   .categories-view .data-card button{transition:none!important;animation:none!important}
 }
+
+/* V10: uppdatering på Ny övning + säkerställ synliga muskelgrupper */
+.view[hidden]{display:none!important}
+.view:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr);
+  width:100%;max-width:100%;min-width:0;min-height:0;height:auto;
+  visibility:visible;opacity:1;overflow:visible;
+}
+.overview-view{gap:12px}
+.overview-view .data-card{
+  width:100%;min-width:0;margin:0;padding:14px;
+  background:transparent;border-color:var(--line);box-shadow:none;
+}
+.overview-view .data-card .section-heading{margin-bottom:8px}
+.overview-view .data-card h2{font-size:.98rem;color:var(--muted)}
+.overview-view .data-card .app-version{margin:0;color:var(--faint);font-size:.76rem}
+.overview-view .data-card .muted{margin-bottom:10px;color:var(--faint);font-size:.84rem}
+.overview-view .data-card .button-row{gap:7px}
+.overview-view .data-card button{min-height:44px;padding:9px 12px;font-size:.86rem}
+.overview-view .data-card #storageInfo{margin-top:10px;font-size:.76rem}
+
+.categories-view:not([hidden]),
+.categories-card,
+.category-list,
+.category-section,
+.category-heading,
+.category-title,
+.category-exercise-list{
+  visibility:visible;opacity:1;min-height:0;height:auto;max-height:none;
+}
+.categories-view:not([hidden]){display:grid;overflow:visible}
+.categories-card{display:block;width:100%;min-width:0;max-width:100%;overflow:visible}
+.category-list{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:18px;
+  width:100%;min-width:0;max-width:100%;overflow:visible;
+}
+.category-section{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;
+  width:100%;min-width:0;max-width:100%;overflow:visible;
+}
+.category-heading{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  width:100%;min-width:0;max-width:100%;overflow:visible;
+}
+.category-title{
+  display:block;flex:1 1 auto;min-width:0;max-width:100%;
+  color:var(--text);font-size:1.08rem;font-weight:800;line-height:1.25;
+  overflow:visible;overflow-wrap:anywhere;
+}
+.category-empty{opacity:.78}
+.category-exercise-list{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;
+  width:100%;min-width:0;max-width:100%;overflow:visible;
+}
+.category-exercise-list .exercise-item{
+  display:flex;flex-wrap:wrap;width:100%;min-width:0;max-width:100%;
+  min-height:0;height:auto;visibility:visible;opacity:1;
+}
+.category-exercise-list .log-workout-btn{
+  display:block;flex:1 0 100%;width:100%;min-height:44px;
+  visibility:visible;opacity:1;
+}
+
+/* Bottennavigationen ska alltid vara åtkomlig, även med tangentbord öppet. */
+.bottom-nav{display:grid;visibility:visible;opacity:1}
+body.keyboard-open .bottom-nav{display:grid}
+body.keyboard-open .log-actions{
+  bottom:calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 8px);
+}
+body.keyboard-open .toast{
+  bottom:calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px);
+}
+
+@media (max-width:430px){
+  .overview-view .data-card{padding:13px}
+  .category-list{gap:15px}
+}
+@media (max-width:360px){
+  .overview-view .data-card .button-row>*{flex-basis:calc(50% - 4px)}
+  .category-title{font-size:1.02rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .overview-view .data-card button{transition:none!important;animation:none!important}
+}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '9';
+  const APP_VERSION = '10';
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -610,10 +610,12 @@
 
 
   function renderCategories() {
-    if (!els.categoryList) return;
-    if (els.categoriesEmpty) els.categoriesEmpty.hidden = data.exercises.length > 0;
+    const categoryList = els.categoryList || $('categoryList');
+    if (!categoryList) return;
+    const categoriesEmpty = els.categoriesEmpty || $('categoriesEmpty');
+    if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
-    els.categoryList.innerHTML = MUSCLE_GROUPS.map((group) => {
+    categoryList.innerHTML = MUSCLE_GROUPS.map((group) => {
       const exercises = sorted.filter(
         (exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group,
       );
@@ -648,17 +650,16 @@
     }
     if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
+      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Ny övning';
     }
   }
 
   function renderLog() {
     const exercise = selectedExercise();
-    els.logEmpty.hidden = Boolean(exercise);
-    els.logForm.hidden = !exercise;
-    els.selectedExerciseName.textContent = exercise ? exercise.name : '';
-    els.selectedExerciseName.classList.add('truncate');
-    if (!els.workoutDate.value) els.workoutDate.value = localDateString();
+    if (els.logEmpty) els.logEmpty.hidden = Boolean(exercise);
+    if (els.logForm) els.logForm.hidden = !exercise;
+    if (els.selectedExerciseName) { els.selectedExerciseName.textContent = exercise ? exercise.name : ''; els.selectedExerciseName.classList.add('truncate'); }
+    if (els.workoutDate && !els.workoutDate.value) els.workoutDate.value = localDateString();
 
     if (els.previousResult) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
@@ -820,22 +821,19 @@
     const hasData = Boolean(exercise && points.length);
     const metricLabel = metric === 'volume' ? 'Total volym' : 'Maxvikt';
 
-    els.progressEmpty.hidden = hasData;
-    els.progressContent.hidden = !hasData;
+    if (els.progressEmpty) els.progressEmpty.hidden = hasData;
+    if (els.progressContent) els.progressContent.hidden = !hasData;
     if (!hasData) {
-      els.progressionChart.innerHTML = '';
-      els.progressionChart.setAttribute('role', 'img');
-      els.progressionChart.setAttribute('aria-label', 'Ingen progression att visa ännu.');
-      els.progressionFill.style.width = '0%';
-      els.progressionText.textContent = '';
+      if (els.progressionChart) { els.progressionChart.innerHTML = ''; els.progressionChart.setAttribute('role', 'img'); els.progressionChart.setAttribute('aria-label', 'Ingen progression att visa ännu.'); }
+      if (els.progressionFill) els.progressionFill.style.width = '0%';
+      if (els.progressionText) els.progressionText.textContent = '';
       if (els.kpiLatest) els.kpiLatest.textContent = '–';
       if (els.kpiChange) els.kpiChange.textContent = '–';
       if (els.kpiBest) els.kpiBest.textContent = '–';
       return;
     }
 
-    els.progressExerciseName.textContent = exercise.name;
-    els.progressExerciseName.classList.add('truncate');
+    if (els.progressExerciseName) { els.progressExerciseName.textContent = exercise.name; els.progressExerciseName.classList.add('truncate'); }
     const first = points[0].value;
     const latest = points[points.length - 1].value;
     const best = Math.max(...points.map((point) => point.value));
@@ -849,13 +847,13 @@
     if (els.kpiChange) els.kpiChange.textContent = `${changeText} (${percentText})`;
     if (els.kpiBest) els.kpiBest.textContent = formatKg(best);
 
-    els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
-    els.progressionText.textContent =
+    if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
+    if (els.progressionText) els.progressionText.textContent =
       `${metricLabel} för ${exercise.name}: senaste ${formatKg(latest)}, ` +
       `förändring sedan första ${changeText} (${percentText}), bästa ${formatKg(best)}.`;
 
-    els.progressionChart.setAttribute('role', 'img');
-    els.progressionChart.setAttribute(
+    els.progressionChart?.setAttribute('role', 'img');
+    els.progressionChart?.setAttribute(
       'aria-label',
       `Progression för ${exercise.name}, ${metricLabel.toLocaleLowerCase('sv-SE')}: ` +
       `${points.length} ${points.length === 1 ? 'mätpunkt' : 'mätpunkter'}, ` +
@@ -863,7 +861,7 @@
       `${formatDate(points[points.length - 1].date)}. Bästa är ${formatKg(best)}.`,
     );
 
-    els.progressionChart.innerHTML = renderLineChart(points, exercise.id);
+    if (els.progressionChart) els.progressionChart.innerHTML = renderLineChart(points, exercise.id);
   }
 
   function renderHistory() {
@@ -879,15 +877,16 @@
     }
 
     if (!exercise) {
-      els.historyList.innerHTML = '<p class="muted">Välj en övning för att se historiken.</p>';
+      if (els.historyList) els.historyList.innerHTML = '<p class="muted">Välj en övning för att se historiken.</p>';
       return;
     }
     if (!workouts.length) {
-      els.historyList.innerHTML = `<p class="muted">Inga pass loggade för ${escapeHtml(exercise.name)} ännu.</p>`;
+      if (els.historyList) els.historyList.innerHTML = `<p class="muted">Inga pass loggade för ${escapeHtml(exercise.name)} ännu.</p>`;
       return;
     }
 
     const visible = historyExpanded ? workouts : workouts.slice(0, 5);
+    if (!els.historyList) return;
     els.historyList.innerHTML = visible.map((workout) => `
       <article class="history-item">
         <div class="history-main">
@@ -901,11 +900,9 @@
   }
 
   function render() {
-    renderCategories();
-    renderDetail();
-    renderLog();
-    renderProgression();
-    renderHistory();
+    for (const renderPart of [renderCategories, renderDetail, renderLog, renderProgression, renderHistory]) {
+      try { renderPart(); } catch { /* keep other views rendering */ }
+    }
   }
 
   function renumberSets(container = els.setsContainer) {
@@ -1018,7 +1015,7 @@
       else el.removeAttribute('aria-current');
     }
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
+      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Ny övning';
     }
   }
 
@@ -1112,24 +1109,49 @@
     ) || null;
   }
 
-  async function addOrSelectExercise(name, muscle, { focus = 'heading' } = {}) {
+  async function addOrSelectExercise(name, muscle) {
     const resolvedMuscle = muscle
       ? normalizeMuscle(muscle, name)
       : (inferMuscleFromName(name) || 'Övrigt');
     const existing = findExerciseByName(name);
+    const goToCategories = () => {
+      categoriesScrollY = 0;
+      renderCategories();
+      if (window.location.hash === '#/categories') handleRoute();
+      else window.location.hash = '#/categories';
+      renderCategories();
+    };
     if (existing) {
       const previousMuscle = existing.muscle;
+      const previousSelected = data.selectedExerciseId;
       if (existing.muscle === 'Övrigt' && resolvedMuscle !== 'Övrigt') {
         existing.muscle = resolvedMuscle;
       }
-      const opened = await openExercise(existing.id, { focus });
-      if (opened) showToast(`${existing.name} vald.`);
-      else existing.muscle = previousMuscle;
+      data.selectedExerciseId = existing.id;
+      if (!await saveData()) {
+        existing.muscle = previousMuscle;
+        data.selectedExerciseId = previousSelected;
+        render();
+        return existing;
+      }
+      render();
+      goToCategories();
+      showToast(`${existing.name} finns under ${normalizeMuscle(existing.muscle, existing.name)}.`);
       return existing;
     }
     const exercise = { id: uid(), name, muscle: resolvedMuscle, createdAt: new Date().toISOString() };
+    const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
-    if (await openExercise(exercise.id, { focus })) showToast(`${name} lades till.`);
+    data.selectedExerciseId = exercise.id;
+    if (!await saveData()) {
+      data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
+      data.selectedExerciseId = previousSelected;
+      render();
+      return exercise;
+    }
+    render();
+    goToCategories();
+    showToast(`${name} lades till under ${resolvedMuscle}.`);
     return exercise;
   }
 
@@ -1139,7 +1161,7 @@
     showToast(message);
   }
 
-  els.exerciseForm.addEventListener('submit', async (event) => {
+  els.exerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
     const muscle = els.exerciseMuscle.value.trim();
@@ -1148,7 +1170,7 @@
       return;
     }
     els.exerciseName.removeAttribute('aria-invalid');
-    await addOrSelectExercise(name, muscle, { focus: 'heading' });
+    await addOrSelectExercise(name, muscle);
     els.exerciseForm.reset();
   });
 
@@ -1703,7 +1725,7 @@
       data = imported;
       historyExpanded = false;
       if (!await saveData()) return;
-      els.workoutDate.value = localDateString();
+      if (els.workoutDate) els.workoutDate.value = localDateString();
       render();
       prefillSetsForSelected();
       if (currentView === 'exercise') closeExercise();
@@ -1824,7 +1846,7 @@
 
   window.addEventListener('hashchange', handleRoute);
 
-  els.workoutDate.value = localDateString();
+  if (els.workoutDate) els.workoutDate.value = localDateString();
   (async () => {
     await initData();
     if (mainEl) { mainEl.inert = false; mainEl.removeAttribute('aria-busy'); }
