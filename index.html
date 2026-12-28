@@ -25,8 +25,8 @@
     <button id="installBtn" class="primary install-btn" type="button" hidden>Installera</button>
   </header>
 
-  <main>
-    <div id="overviewView" class="view">
+  <main class="app-shell">
+    <div id="overviewView" class="view overview-view">
       <section class="stats" aria-label="Sammanfattning">
         <div class="stat-item">
           <strong id="statExercises">0</strong>
@@ -42,7 +42,7 @@
         </div>
       </section>
 
-      <section id="exercisesSection" class="card" aria-labelledby="exercisesHeading">
+      <section id="exercisesSection" class="card compact-card exercises-card" aria-labelledby="exercisesHeading">
         <div class="section-heading">
           <h2 id="exercisesHeading" tabindex="-1">Översikt</h2>
         </div>
@@ -55,7 +55,7 @@
           <button class="quick-chip" type="button" data-quick-name="Latsdrag" data-quick-muscle="Rygg">Latsdrag</button>
         </div>
 
-        <p id="exercisesEmpty" class="empty">Inga övningar ännu. Välj ett snabbval eller lägg till en egen.</p>
+        <p id="exercisesEmpty" class="empty">Inga övningar ännu — välj snabbval eller lägg till egen.</p>
         <div id="exerciseList" class="exercise-list" aria-label="Dina övningar"></div>
 
         <form id="exerciseForm" class="exercise-form">
@@ -80,11 +80,12 @@
         </form>
       </section>
 
-      <section class="card data-card" aria-labelledby="dataHeading">
-        <div class="section-heading">
-          <h2 id="dataHeading">Säkerhetskopiera</h2>
+      <section class="card compact-card data-card" aria-labelledby="dataHeading">
+        <div class="section-heading data-heading-row">
+          <h2 id="dataHeading">Data &amp; uppdatering</h2>
+          <p id="appVersion" class="app-version" aria-live="polite">Version –</p>
         </div>
-        <p class="muted">Data sparas lokalt på mobilen. Exportera regelbundet om du vill ha en backup.</p>
+        <p class="muted data-note">Sparas lokalt på mobilen — exportera för backup.</p>
         <div class="button-row wrap">
           <button id="demoBtn" class="ghost" type="button">Demo-data</button>
           <button id="exportBtn" class="ghost" type="button">Exportera</button>
@@ -93,11 +94,10 @@
           <input id="importInput" type="file" accept="application/json" hidden>
         </div>
         <p id="storageInfo" class="storage-info" aria-live="polite"></p>
-        <p id="appVersion" class="app-version" aria-live="polite">Version –</p>
       </section>
     </div>
 
-    <div id="exerciseView" class="view" hidden>
+    <div id="exerciseView" class="view exercise-view" hidden>
       <div class="detail-topbar">
         <button id="backBtn" class="back-btn" type="button">‹ Översikt</button>
         <div class="detail-title-wrap">
@@ -106,12 +106,12 @@
         </div>
       </div>
 
-      <section id="progressSection" class="card" aria-labelledby="progressHeading">
+      <section id="progressSection" class="card compact-card progress-card" aria-labelledby="progressHeading">
         <div class="section-heading">
           <h2 id="progressHeading" tabindex="-1">Progression</h2>
         </div>
 
-        <p id="progressEmpty" class="empty">Logga minst ett pass för den valda övningen så visas progressionen här.</p>
+        <p id="progressEmpty" class="empty">Logga ett pass så visas progressionen.</p>
 
         <div id="progressContent" hidden>
           <div class="progress-top">
@@ -144,20 +144,15 @@
 
           <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass"></div>
 
-          <div class="history-top">
-            <h3 class="history-heading">Historik</h3>
-            <button id="historyToggle" class="ghost small-btn" type="button" hidden>Visa alla</button>
-          </div>
-          <div id="historyList" class="history-list"></div>
         </div>
       </section>
 
-      <section id="logSection" class="card" aria-labelledby="logHeading">
+      <section id="logSection" class="card compact-card log-card" aria-labelledby="logHeading">
         <div class="section-heading">
           <h2 id="logHeading" tabindex="-1">Logga pass</h2>
         </div>
 
-        <p id="logEmpty" class="empty" hidden>Välj en övning i översikten för att logga set, reps och vikt.</p>
+        <p id="logEmpty" class="empty" hidden>Välj en övning i översikten.</p>
 
         <form id="logForm" hidden>
           <div class="log-top">
@@ -181,12 +176,17 @@
           </div>
         </form>
       </section>
+      <section class="card compact-card history-card" aria-labelledby="historyHeading">
+        <div class="history-top">
+          <h2 id="historyHeading" class="history-heading">Historik</h2>
+          <button id="historyToggle" class="ghost small-btn" type="button" hidden>Visa alla</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
     </div>
   </main>
 
-  <footer>
-    <p>Gymlogg fungerar offline efter första besöket.</p>
-  </footer>
+  <footer class="app-footer"><p>Offline efter första besöket.</p></footer>
 
   <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
     <div class="update-banner-copy">

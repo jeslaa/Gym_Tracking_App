@@ -379,3 +379,112 @@ input.reps,input.weight{
 .chart-unit{fill:var(--faint);font-size:10px;font-weight:700}
 .sparkline-latest{fill:var(--lime);stroke:var(--bg);stroke-width:1.5}
 .storage-info{color:var(--faint);font-size:.82rem;line-height:1.4}
+
+/* V5: mobilanpassning — ingen horisontell skroll, allt ryms i viewporten */
+html,body{max-width:100%;overflow-x:clip}
+body{min-height:100svh;min-height:100dvh}
+img,svg,video,canvas{max-width:100%}
+.app-header,main,footer{width:100%;max-width:720px;min-width:0}
+main{grid-template-columns:minmax(0,1fr);padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+main>*,.view>*,.card,.stats{min-width:0;max-width:100%}
+.view{grid-template-columns:minmax(0,1fr)}
+h1,h2,h3,p,strong,span,button,.file-label{overflow-wrap:anywhere}
+button,input,select,.file-label{max-width:100%;min-width:0}
+input,select{font-size:16px}
+.stats,.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.segmented{grid-auto-columns:minmax(0,1fr)}
+.segmented button{min-width:0;padding-inline:8px}
+.button-row{flex-wrap:wrap}
+.button-row>*{min-width:0}
+.data-card .button-row>*{flex:1 1 132px}
+.exercise-form{grid-template-columns:minmax(0,1fr)}
+.quick-add{flex-wrap:wrap;overflow:visible;margin-inline:0;padding-inline:0}
+.quick-add button,.quick-add .chip{flex:0 1 auto;max-width:100%}
+.exercise-item,.exercise-select,.history-item{min-width:0;max-width:100%}
+.exercise-select{overflow:hidden}
+.exercise-sparkline{flex:0 1 84px}
+.set-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field-control{--step:44px;grid-template-columns:var(--step) minmax(0,1fr) var(--step)}
+.stepper-btn{min-width:0;width:100%}
+input.reps,input.weight{min-width:0;padding-inline:2px}
+.progression-chart{overflow:hidden}
+.chart-svg{width:100%;height:auto;overflow:hidden}
+.exercise-sparkline svg{width:100%;height:100%}
+.log-actions{max-width:100%}
+.log-actions>*{min-width:0}
+.update-banner,.toast{width:min(calc(100% - 24px),520px);max-width:calc(100vw - 24px)}
+.update-banner-actions{flex-wrap:wrap}
+.update-banner-actions>*{min-width:0}
+
+@media (max-width:430px){
+  .app-header,main,footer{padding-inline:12px}
+  .app-header{gap:10px;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:10px}
+  h1{font-size:1.42rem}
+  .subtitle{font-size:.84rem}
+  .brand{gap:9px}
+  .brand-mark{width:40px;height:40px;border-radius:12px}
+  .install-btn{padding-inline:12px}
+  main,.view{gap:10px}
+  .card{padding:14px;border-radius:17px}
+  .section-heading{gap:10px;margin-bottom:12px}
+  .stats{border-radius:17px}
+  .stat-item{padding:10px 4px}
+  .stat-item strong{font-size:1.12rem}
+  .stat-item span{font-size:.68rem}
+  .field-control{--step:40px}
+  .set-row{padding:11px}
+  .set-fields{gap:9px}
+  .kpi-row{gap:6px;margin:12px 0}
+  .kpi-row>*{padding:9px 4px}
+  .kpi-row strong{font-size:.96rem}
+  .progression-chart{margin-top:14px;padding:10px 4px 2px}
+  .exercise-select{padding:9px 8px;gap:8px}
+  .delete-exercise-btn,.delete-workout-btn{padding-inline:6px}
+  .history-item{padding:10px 4px 10px 12px}
+  .log-actions{bottom:calc(8px + env(safe-area-inset-bottom));padding:6px}
+  .update-banner{bottom:calc(92px + env(safe-area-inset-bottom));padding:14px}
+}
+@media (max-width:360px){
+  .app-header,main,footer{padding-inline:10px}
+  .card{padding:12px}
+  .field-control{--step:34px;gap:3px}
+  .stepper-btn{min-height:48px;font-size:1.05rem}
+  input.reps,input.weight{font-size:16px}
+  .set-fields{gap:7px}
+  .set-row{padding:9px}
+  .log-actions{flex-direction:row}
+  .log-actions button{padding-inline:10px}
+  .update-banner{bottom:calc(92px + env(safe-area-inset-bottom))}
+  .selected-badge{padding:4px 7px}
+}
+@media (max-height:740px){
+  .app-header{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:8px}
+  h1{font-size:1.3rem}
+  .eyebrow{display:none}
+  .subtitle{margin-top:2px;font-size:.82rem}
+  .brand-mark{width:36px;height:36px}
+  main,.view{gap:8px}
+  .card{padding-block:12px}
+  .section-heading{margin-bottom:10px}
+  .stat-item{padding-block:8px}
+  .exercise-select{min-height:50px}
+  .exercise-list,.history-list{gap:6px;margin-top:8px}
+  .detail-title-wrap h2,.detail-title-wrap .selected-exercise{font-size:1.25rem}
+  .chart-svg{height:min(46dvh,176px)}
+  .progression-text{margin-top:6px;font-size:.83rem}
+  .kpi-row{margin:9px 0}
+  .previous-result{padding:9px 11px}
+  .sets-container{gap:8px}
+  .set-row{padding-block:9px}
+  .set-row-head{margin-bottom:7px}
+  .date-field{margin-bottom:10px}
+  .log-top{gap:7px;margin-bottom:10px}
+}
+
+/* Integration utilities v5 */
+.app-shell,.overview-view,.exercise-view{min-width:0;max-width:100%}
+.truncate{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.break-words{min-width:0;overflow-wrap:anywhere}
+.exercise-name,.exercise-meta,.history-date,.history-sets{min-width:0}
+.data-heading-row{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;min-width:0}
+.data-note{color:var(--muted)}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '4';
+  const APP_VERSION = '5';
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
   const $ = (id) => document.getElementById(id);
@@ -76,6 +76,17 @@
   let pendingDetailFocus = 'heading';
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
+  document.documentElement.style.overflowX = 'clip';
+  if (document.body) document.body.style.overflowX = 'clip';
+  const syncVisualViewport = () => {
+    const vv = window.visualViewport;
+    const height = vv ? vv.height : window.innerHeight;
+    document.documentElement.style.setProperty('--visual-height', `${Math.round(height)}px`);
+    document.body?.classList.toggle('keyboard-open', Boolean(vv && vv.height < window.innerHeight * 0.75));
+  };
+  syncVisualViewport();
+  window.visualViewport?.addEventListener('resize', syncVisualViewport);
+  window.addEventListener('orientationchange', syncVisualViewport);
   const mainEl = document.querySelector('main');
   if (mainEl) { mainEl.inert = true; mainEl.setAttribute('aria-busy', 'true'); }
 
@@ -431,7 +442,7 @@
     const line = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
     const area = `${pad},${height - pad} ${line} ${width - pad},${height - pad}`;
     const [lastX, lastY] = coords[coords.length - 1];
-    return `<svg class="exercise-sparkline" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false">
+    return `<svg class="exercise-sparkline" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" style="display:block;max-width:100%;height:auto" aria-hidden="true" focusable="false">
       <polygon class="sparkline-area" points="${area}"></polygon>
       <polyline class="sparkline-line" points="${line}"></polyline>
       <circle class="sparkline-latest" cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3"></circle>
@@ -460,10 +471,10 @@
         <article class="exercise-item exercise-card${active ? ' active' : ''}">
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
             <span class="exercise-main exercise-card-main">
-              <strong>${escapeHtml(exercise.name)}</strong>
-              <span>${escapeHtml(exercise.muscle || 'Ingen muskelgrupp')} · ${workouts.length} pass</span>
-              <span class="exercise-last">${escapeHtml(lastText)}</span>
-              <span class="exercise-trend">${escapeHtml(trendText(exercise.id))}</span>
+              <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
+              <span class="exercise-meta truncate">${escapeHtml(exercise.muscle || 'Ingen muskelgrupp')} · ${workouts.length} pass</span>
+              <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
+              <span class="exercise-trend truncate">${escapeHtml(trendText(exercise.id))}</span>
               ${sparklineSvg(exercise.id)}
             </span>
             ${active ? '<span class="selected-badge">Vald</span>' : ''}
@@ -478,6 +489,8 @@
     const exercise = selectedExercise();
     if (els.detailTitle) {
       els.detailTitle.textContent = exercise ? exercise.name : 'Övning';
+      els.detailTitle.classList.add('truncate');
+      els.detailTitle.title = exercise ? exercise.name : '';
       if (els.detailTitle.tabIndex < 0) els.detailTitle.tabIndex = -1;
     }
     if (els.detailMeta) {
@@ -493,6 +506,7 @@
     els.logEmpty.hidden = Boolean(exercise);
     els.logForm.hidden = !exercise;
     els.selectedExerciseName.textContent = exercise ? exercise.name : '';
+    els.selectedExerciseName.classList.add('truncate');
     if (!els.workoutDate.value) els.workoutDate.value = localDateString();
 
     if (els.previousResult) {
@@ -634,7 +648,7 @@
     const pointRadius = points.length > 24 ? 2.5 : 3;
     const dots = coords.map(([x, y], index) => index === latestIndex ? '' :
       `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}"></circle>`).join('');
-    return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:100%;height:auto" aria-hidden="true" focusable="false">
       <defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#A6E86B" stop-opacity="0.28"></stop>
         <stop offset="100%" stop-color="#A6E86B" stop-opacity="0"></stop>
@@ -670,6 +684,7 @@
     }
 
     els.progressExerciseName.textContent = exercise.name;
+    els.progressExerciseName.classList.add('truncate');
     const first = points[0].value;
     const latest = points[points.length - 1].value;
     const best = Math.max(...points.map((point) => point.value));
@@ -725,8 +740,8 @@
     els.historyList.innerHTML = visible.map((workout) => `
       <article class="history-item">
         <div class="history-main">
-          <strong>${escapeHtml(formatDate(workout.date))}</strong>
-          <span>${escapeHtml(formatSets(workout))}</span>
+          <strong class="history-date truncate">${escapeHtml(formatDate(workout.date))}</strong>
+          <span class="history-sets break-words">${escapeHtml(formatSets(workout))}</span>
           <span>Volym: ${escapeHtml(formatKg(workoutVolume(workout)))}</span>
         </div>
         <button type="button" class="delete-workout-btn" data-delete-workout-id="${escapeHtml(workout.id)}" aria-label="Ta bort pass ${escapeHtml(formatDate(workout.date))}">Ta bort</button>
@@ -842,13 +857,13 @@
       render();
       prefillSetsForSelected();
       showView('exercise');
-      window.scrollTo(0, 0);
+      window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
       window.requestAnimationFrame(focusDetail);
       return;
     }
     showView('overview');
     render();
-    window.requestAnimationFrame(() => window.scrollTo(0, overviewScrollY));
+    window.requestAnimationFrame(() => window.scrollTo({ left: 0, top: Math.max(0, overviewScrollY), behavior: 'instant' }));
   }
 
   async function openExercise(id, { focus = 'heading' } = {}) {
@@ -893,7 +908,7 @@
 
   function markInvalid(input, message) {
     input.setAttribute('aria-invalid', 'true');
-    input.focus();
+    input.focus({ preventScroll: true });
     showToast(message);
   }
 
