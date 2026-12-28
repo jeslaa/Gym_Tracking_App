@@ -2,7 +2,8 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '5';
+  const APP_VERSION = '6';
+  const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
   const $ = (id) => document.getElementById(id);
@@ -11,6 +12,14 @@
     installBtn: $('installBtn'),
     overviewView: $('overviewView'),
     exerciseView: $('exerciseView'),
+    categoriesView: $('categoriesView'),
+    categoriesHeading: $('categoriesHeading'),
+    categoriesEmpty: $('categoriesEmpty'),
+    categoryList: $('categoryList'),
+    bottomNav: $('bottomNav'),
+    navOverview: $('navOverview'),
+    navCategories: $('navCategories'),
+    detailMuscleSelect: $('detailMuscleSelect'),
     backBtn: $('backBtn'),
     detailTitle: $('detailTitle'),
     detailMeta: $('detailMeta'),
@@ -73,6 +82,8 @@
   let usingIndexedDb = false;
   let currentView = 'overview';
   let overviewScrollY = 0;
+  let categoriesScrollY = 0;
+  let returnView = 'overview';
   let pendingDetailFocus = 'heading';
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
@@ -111,6 +122,52 @@
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
   }
 
+  function muscleKey(value) {
+    return String(value ?? '').toLocaleLowerCase('sv-SE').trim().replace(/\s+/g, ' ');
+  }
+
+  function inferMuscleFromName(name) {
+    const n = muscleKey(name);
+    if (!n) return null;
+    const rules = [
+      ['Mage', ['benlyft', 'planka', 'crunch', 'situp', 'sit-up', 'russian twist', 'maghjul', 'dead bug']],
+      ['Ben', ['rumänsk', 'romanian deadlift', 'hip thrust', 'benpress', 'leg press', 'benspark', 'leg extension', 'lårcurl', 'leg curl', 'vadpress', 'calf raise', 'hack squat', 'utfall', 'lunge', 'knäböj', 'squat', 'benböj', 'glute bridge']],
+      ['Rygg', ['latsdrag', 'lat pulldown', 'pulldown', 'marklyft', 'deadlift', 'rodd', 'pull-up', 'pullup', 'pull up', 'chins', 'chin-up', 'ryggresning', 'back extension', 'hyperextension']],
+      ['Axlar', ['axelpress', 'shoulder press', 'militärpress', 'sidolyft', 'lateral raise', 'face pull', 'shrugs', 'shrug', 'omvänd fly', 'omvända flyes', 'reverse fly', 'axel']],
+      ['Bröst', ['bänkpress', 'bench press', 'lutande press', 'incline press', 'hantelpress', 'bröstpress', 'chest press', 'pec deck', 'flyes', 'armhävning', 'push-up', 'pushup']],
+      ['Armar', ['biceps', 'hammercurl', 'triceps', 'fransk press', 'pushdown', 'dips', 'underarm', 'curl']],
+      ['Mage', ['mage', 'core', 'abs', 'bål']],
+      ['Ben', ['ben', 'lår', 'vad', 'rumpa', 'glute']],
+      ['Rygg', ['rygg', 'lats']],
+      ['Bröst', ['bröst']],
+      ['Armar', ['arm']],
+    ];
+    for (const [group, keywords] of rules) {
+      if (keywords.some((keyword) => n.includes(keyword))) return group;
+    }
+    return null;
+  }
+
+  function normalizeMuscle(value, exerciseName = '') {
+    const key = muscleKey(value);
+    const canonical = MUSCLE_GROUPS.find((group) => muscleKey(group) === key);
+    if (canonical) return canonical;
+    if (key) {
+      const synonyms = [
+        ['Mage', ['bål', 'core', 'abs', 'mage', 'buk', 'abdominal']],
+        ['Bröst', ['chest', 'pectoral', 'bröst']],
+        ['Rygg', ['back', 'lats', 'latissimus', 'rygg']],
+        ['Ben', ['legs', 'leg', 'quads', 'quadriceps', 'hamstrings', 'hamstring', 'lår', 'vader', 'vad', 'rumpa', 'glutes', 'glute', 'ben']],
+        ['Axlar', ['shoulders', 'shoulder', 'delts', 'delt', 'axlar', 'axel']],
+        ['Armar', ['arms', 'underarmar', 'underarm', 'biceps', 'triceps', 'arm']],
+      ];
+      for (const [group, keywords] of synonyms) {
+        if (keywords.some((keyword) => key.includes(keyword))) return group;
+      }
+    }
+    return inferMuscleFromName(exerciseName) || 'Övrigt';
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error('Ogiltig data');
@@ -128,7 +185,7 @@
       exercises.push({
         id,
         name,
-        muscle: String(item.muscle ?? '').trim(),
+        muscle: normalizeMuscle(item.muscle, name),
         createdAt: String(item.createdAt || new Date().toISOString()),
       });
     }
@@ -157,7 +214,7 @@
 
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
-    const record = { i: exercise.id, n: exercise.name, m: exercise.muscle || '' };
+    const record = { i: exercise.id, n: exercise.name, m: exercise.muscle || 'Övrigt' };
     if (Number.isFinite(created)) record.c = created;
     return record;
   }
@@ -458,21 +515,22 @@
     return `${sign}${numberFormat.format(change)} kg sedan start`;
   }
 
-  function renderExercises() {
-    els.exercisesEmpty.hidden = data.exercises.length > 0;
-    els.exerciseList.innerHTML = sortedExercises().map((exercise) => {
-      const workouts = exerciseWorkouts(exercise.id);
-      const latest = workouts[0] || null;
-      const active = exercise.id === data.selectedExerciseId;
-      const lastText = latest
-        ? `Senast ${formatShortDate(latest.date)}: ${formatSets(latest)}`
-        : 'Inga pass ännu';
-      return `
+  function exerciseCardHtml(exercise, { showMuscle = true } = {}) {
+    const workouts = exerciseWorkouts(exercise.id);
+    const latest = workouts[0] || null;
+    const active = exercise.id === data.selectedExerciseId;
+    const lastText = latest
+      ? `Senast ${formatShortDate(latest.date)}: ${formatSets(latest)}`
+      : 'Inga pass ännu';
+    const meta = showMuscle
+      ? `${exercise.muscle || 'Övrigt'} · ${workouts.length} pass`
+      : `${workouts.length} pass`;
+    return `
         <article class="exercise-item exercise-card${active ? ' active' : ''}">
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
             <span class="exercise-main exercise-card-main">
               <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
-              <span class="exercise-meta truncate">${escapeHtml(exercise.muscle || 'Ingen muskelgrupp')} · ${workouts.length} pass</span>
+              <span class="exercise-meta truncate">${escapeHtml(meta)}</span>
               <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
               <span class="exercise-trend truncate">${escapeHtml(trendText(exercise.id))}</span>
               ${sparklineSvg(exercise.id)}
@@ -482,6 +540,33 @@
           </button>
           <button type="button" class="delete-exercise-btn" data-delete-id="${escapeHtml(exercise.id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">Ta bort</button>
         </article>`;
+  }
+
+  function renderExercises() {
+    els.exercisesEmpty.hidden = data.exercises.length > 0;
+    els.exerciseList.innerHTML = sortedExercises().map((exercise) => exerciseCardHtml(exercise)).join('');
+  }
+
+  function renderCategories() {
+    if (!els.categoryList) return;
+    if (els.categoriesEmpty) els.categoriesEmpty.hidden = data.exercises.length > 0;
+    const sorted = sortedExercises();
+    els.categoryList.innerHTML = MUSCLE_GROUPS.map((group) => {
+      const exercises = sorted.filter(
+        (exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group,
+      );
+      const countText = exercises.length === 1 ? '1 övning' : `${exercises.length} övningar`;
+      const body = exercises.length
+        ? `<div class="exercise-list category-exercise-list">${exercises.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
+        : '<p class="category-empty muted">Inga övningar ännu</p>';
+      return `
+        <section class="category-section" aria-label="${escapeHtml(group)}">
+          <div class="category-heading">
+            <h3 class="category-title">${escapeHtml(group)}</h3>
+            <span class="category-count">${escapeHtml(countText)}</span>
+          </div>
+          ${body}
+        </section>`;
     }).join('');
   }
 
@@ -496,8 +581,15 @@
     if (els.detailMeta) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
       els.detailMeta.textContent = exercise
-        ? `${exercise.muscle || 'Ingen muskelgrupp'} · ${latest ? `Senast ${formatDate(latest.date)}: ${formatSets(latest)}` : 'Inga pass ännu'}`
+        ? `${exercise.muscle || 'Övrigt'} · ${latest ? `Senast ${formatDate(latest.date)}: ${formatSets(latest)}` : 'Inga pass ännu'}`
         : '';
+    }
+    if (els.detailMuscleSelect) {
+      els.detailMuscleSelect.disabled = !exercise;
+      if (exercise) els.detailMuscleSelect.value = normalizeMuscle(exercise.muscle, exercise.name);
+    }
+    if (els.backBtn) {
+      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
     }
   }
 
@@ -751,6 +843,7 @@
   function render() {
     renderStats();
     renderExercises();
+    renderCategories();
     renderDetail();
     renderLog();
     renderProgression();
@@ -825,7 +918,19 @@
   function showView(view) {
     currentView = view;
     if (els.overviewView) els.overviewView.hidden = view !== 'overview';
+    if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
     if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
+    const activeTab = view === 'exercise' ? returnView : view;
+    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories']]) {
+      if (!el) continue;
+      const isActive = tab === activeTab;
+      el.classList.toggle('active', isActive);
+      if (isActive) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    }
+    if (els.backBtn) {
+      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
+    }
   }
 
   function focusDetail() {
@@ -861,6 +966,15 @@
       window.requestAnimationFrame(focusDetail);
       return;
     }
+    if (window.location.hash === '#/categories') {
+      showView('categories');
+      render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: Math.max(0, categoriesScrollY), behavior: 'instant' });
+        els.categoriesHeading?.focus({ preventScroll: true });
+      });
+      return;
+    }
     showView('overview');
     render();
     window.requestAnimationFrame(() => window.scrollTo({ left: 0, top: Math.max(0, overviewScrollY), behavior: 'instant' }));
@@ -868,7 +982,11 @@
 
   async function openExercise(id, { focus = 'heading' } = {}) {
     if (!data.exercises.some((exercise) => exercise.id === id)) return false;
-    if (currentView === 'overview') overviewScrollY = window.scrollY;
+    if (currentView === 'overview' || currentView === 'categories') {
+      returnView = currentView;
+      if (currentView === 'overview') overviewScrollY = window.scrollY;
+      else categoriesScrollY = window.scrollY;
+    }
     data.selectedExerciseId = id;
     historyExpanded = false;
     pendingDetailFocus = focus;
@@ -880,8 +998,9 @@
   }
 
   function closeExercise() {
-    if (window.location.hash.startsWith('#/exercise/')) window.location.hash = '#/';
-    else handleRoute();
+    if (window.location.hash.startsWith('#/exercise/')) {
+      window.location.hash = returnView === 'categories' ? '#/categories' : '#/';
+    } else handleRoute();
   }
 
   async function selectExercise(id, options = {}) {
@@ -895,12 +1014,21 @@
   }
 
   async function addOrSelectExercise(name, muscle, { focus = 'heading' } = {}) {
+    const resolvedMuscle = muscle
+      ? normalizeMuscle(muscle, name)
+      : (inferMuscleFromName(name) || 'Övrigt');
     const existing = findExerciseByName(name);
     if (existing) {
-      if (await openExercise(existing.id, { focus })) showToast(`${existing.name} vald.`);
+      const previousMuscle = existing.muscle;
+      if (existing.muscle === 'Övrigt' && resolvedMuscle !== 'Övrigt') {
+        existing.muscle = resolvedMuscle;
+      }
+      const opened = await openExercise(existing.id, { focus });
+      if (opened) showToast(`${existing.name} vald.`);
+      else existing.muscle = previousMuscle;
       return existing;
     }
-    const exercise = { id: uid(), name, muscle, createdAt: new Date().toISOString() };
+    const exercise = { id: uid(), name, muscle: resolvedMuscle, createdAt: new Date().toISOString() };
     data.exercises.push(exercise);
     if (await openExercise(exercise.id, { focus })) showToast(`${name} lades till.`);
     return exercise;
@@ -935,7 +1063,7 @@
     await addOrSelectExercise(name, (button.dataset.quickMuscle || button.dataset.muscle || '').trim(), { focus: 'reps' });
   });
 
-  els.exerciseList.addEventListener('click', async (event) => {
+  async function handleExerciseListClick(event) {
     const deleteButton = event.target.closest('[data-delete-id]');
     if (deleteButton) {
       const exercise = data.exercises.find((item) => item.id === deleteButton.dataset.deleteId);
@@ -960,6 +1088,29 @@
     const selectButton = event.target.closest('[data-select-id]');
     if (selectButton) {
       await openExercise(selectButton.dataset.selectId, { focus: 'heading' });
+    }
+  }
+
+  els.exerciseList.addEventListener('click', handleExerciseListClick);
+  els.categoryList?.addEventListener('click', handleExerciseListClick);
+
+  els.detailMuscleSelect?.addEventListener('change', async () => {
+    const exercise = selectedExercise();
+    if (!exercise) return;
+    const nextMuscle = normalizeMuscle(els.detailMuscleSelect.value, exercise.name);
+    const previousMuscle = exercise.muscle;
+    if (nextMuscle === previousMuscle) {
+      els.detailMuscleSelect.value = previousMuscle;
+      return;
+    }
+    exercise.muscle = nextMuscle;
+    if (await saveData()) {
+      render();
+      showToast(`${exercise.name} flyttades till ${nextMuscle}.`);
+    } else {
+      exercise.muscle = previousMuscle;
+      els.detailMuscleSelect.value = previousMuscle;
+      renderDetail();
     }
   });
 

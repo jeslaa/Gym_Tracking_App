@@ -66,13 +66,13 @@
           <div class="field">
             <label for="exerciseMuscle">Muskelgrupp</label>
             <select id="exerciseMuscle" name="exerciseMuscle">
-              <option value="">Valfritt</option>
+              <option value="">Automatiskt</option>
               <option value="Bröst">Bröst</option>
               <option value="Rygg">Rygg</option>
               <option value="Ben">Ben</option>
               <option value="Axlar">Axlar</option>
               <option value="Armar">Armar</option>
-              <option value="Bål">Bål</option>
+              <option value="Mage">Mage</option>
               <option value="Övrigt">Övrigt</option>
             </select>
           </div>
@@ -97,12 +97,34 @@
       </section>
     </div>
 
+    <div id="categoriesView" class="view categories-view" hidden>
+      <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
+        <div class="section-heading">
+          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
+        </div>
+        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning i översikten.</p>
+        <div id="categoryList" class="category-list"></div>
+      </section>
+    </div>
+
     <div id="exerciseView" class="view exercise-view" hidden>
       <div class="detail-topbar">
         <button id="backBtn" class="back-btn" type="button">‹ Översikt</button>
         <div class="detail-title-wrap">
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
           <p id="detailMeta" class="detail-meta"></p>
+        </div>
+        <div class="field detail-muscle-field">
+          <label for="detailMuscleSelect">Muskelgrupp</label>
+          <select id="detailMuscleSelect" name="detailMuscleSelect">
+            <option value="Bröst">Bröst</option>
+            <option value="Rygg">Rygg</option>
+            <option value="Ben">Ben</option>
+            <option value="Axlar">Axlar</option>
+            <option value="Armar">Armar</option>
+            <option value="Mage">Mage</option>
+            <option value="Övrigt">Övrigt</option>
+          </select>
         </div>
       </div>
 
@@ -187,6 +209,17 @@
   </main>
 
   <footer class="app-footer"><p>Offline efter första besöket.</p></footer>
+
+  <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering">
+    <a id="navOverview" class="bottom-nav-item" href="#/">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 12h16M4 18.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Översikt</span>
+    </a>
+    <a id="navCategories" class="bottom-nav-item" href="#/categories">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>Muskelgrupper</span>
+    </a>
+  </nav>
 
   <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
     <div class="update-banner-copy">
