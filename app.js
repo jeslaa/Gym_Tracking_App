@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '30';
+  const APP_VERSION = '31';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -182,7 +182,8 @@
   let quickLogSaving = false;
   let quickLogOnSaved = null;
   let categorySearchQuery = '';
-  const categoryOpenState = new Map();
+  let openCategoryGroup = null;
+  let searchCategoryGroup; // undefined = auto-open first hit, null = closed by user
   let editingTemplateId = null;
   let templateDraftExerciseIds = [];
   let templateEditorReturnFocus = null;
@@ -796,11 +797,7 @@
     return query.split(/\s+/).every((word) => haystack.includes(word));
   }
 
-  function renderWeeklySummary() {
-    const list = els.weeklyList || $('weeklyList');
-    const summary = els.weeklySummary || $('weeklySummary');
-    const target = list;
-    if (!target) return;
+  function weeklyGroupTotals() {
     const now = new Date();
     const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -816,6 +813,15 @@
       total.sets += workout.sets.length;
       total.volume += workoutVolume(workout);
     }
+    return totals;
+  }
+
+  function renderWeeklySummary() {
+    const list = els.weeklyList || $('weeklyList');
+    const summary = els.weeklySummary || $('weeklySummary');
+    const target = list;
+    if (!target) return;
+    const totals = weeklyGroupTotals();
     const maxSets = Math.max(0, ...[...totals.values()].map((item) => item.sets));
     target.innerHTML = MUSCLE_GROUPS.map((group) => {
       const total = totals.get(group);
@@ -1008,43 +1014,99 @@
   }
 
 
+  const MUSCLE_TILE_STYLE = {
+    'Bröst': ['#fb7185', '#f97316', 'M4 15c3-5 13-5 16 0M12 5v4'],
+    'Rygg': ['#38bdf8', '#6366f1', 'M12 4v16M6 7l6 3 6-3M6 17l6-3 6 3'],
+    'Ben': ['#a3e635', '#14b8a6', 'M8 4v7l-2 9M16 4v7l2 9M8 11h8'],
+    'Axlar': ['#fbbf24', '#fb7185', 'M4 16c1-6 4-9 8-9s7 3 8 9M12 7V4'],
+    'Biceps': ['#a78bfa', '#ec4899', 'M6 20v-6a6 6 0 1 1 6-6h6M18 8l2-3'],
+    'Triceps': ['#22d3ee', '#3b82f6', 'M6 4v6a6 6 0 0 0 6 6h6M18 16l2 4'],
+    'Mage': ['#2dd4bf', '#84cc16', 'M7 5h10v14H7zM7 12h10M12 5v14'],
+    'Övrigt': ['#94a3b8', '#64748b', 'M6 12h.01M12 12h.01M18 12h.01'],
+  };
+
+  function muscleTileIcon(group) {
+    const path = (MUSCLE_TILE_STYLE[group] || MUSCLE_TILE_STYLE['Övrigt'])[2];
+    return `<svg class="muscle-tile-icon-svg category-tile-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${path}"></path></svg>`;
+  }
+
   function renderCategories() {
     const categoryList = els.categoryList || $('categoryList');
     if (!categoryList) return;
     if (els.categorySearch && els.categorySearch.value !== categorySearchQuery) {
       categorySearchQuery = els.categorySearch.value;
+      searchCategoryGroup = undefined;
     }
     const searching = Boolean(searchKey(categorySearchQuery));
     const categoriesEmpty = els.categoriesEmpty || $('categoriesEmpty');
     if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
-    let matchCount = 0;
-    const sections = MUSCLE_GROUPS.map((group) => {
+    const weeklyTotals = weeklyGroupTotals();
+    const maxWeeklySets = Math.max(0, ...MUSCLE_GROUPS.map((group) => weeklyTotals.get(group)?.sets || 0));
+    const groups = MUSCLE_GROUPS.map((group) => {
       const all = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
       const exercises = searching ? all.filter((exercise) => exerciseMatchesSearch(exercise, group)) : all;
-      matchCount += exercises.length;
-      if (searching && !exercises.length) return '';
+      return { group, all, exercises, weeklySets: weeklyTotals.get(group)?.sets || 0 };
+    });
+    const matchCount = groups.reduce((sum, item) => sum + item.exercises.length, 0);
+    let openGroup = null;
+    if (searching) {
+      if (searchCategoryGroup === undefined) {
+        openGroup = groups.find((item) => item.exercises.length > 0)?.group || null;
+      } else if (searchCategoryGroup
+        && groups.some((item) => item.group === searchCategoryGroup && item.exercises.length > 0)) {
+        openGroup = searchCategoryGroup;
+      }
+    } else if (MUSCLE_GROUPS.includes(openCategoryGroup)) {
+      openGroup = openCategoryGroup;
+    }
+    const tiles = groups.map(({ group, all, exercises, weeklySets }) => {
+      const isOpen = group === openGroup;
+      const [accent, accent2] = MUSCLE_TILE_STYLE[group] || MUSCLE_TILE_STYLE['Övrigt'];
       const countText = searching
         ? `${exercises.length} av ${all.length} övningar`
-        : (exercises.length === 1 ? '1 övning' : `${exercises.length} övningar`);
-      const body = exercises.length
-        ? `<div class="exercise-list category-exercise-list">${exercises.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
-        : '<p class="category-empty muted">Inga övningar ännu</p>';
-      const isOpen = searching ? exercises.length > 0
-        : (categoryOpenState.has(group) ? categoryOpenState.get(group) : all.length > 0);
+        : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
+      const barWidth = maxWeeklySets ? Math.round((weeklySets / maxWeeklySets) * 100) : 0;
+      const weekText = `${weeklySets} set denna vecka`;
       return `
-        <section class="category-section${isOpen ? ' is-open' : ''}" aria-label="${escapeHtml(group)}">
-          <h3 class="category-heading-wrap">
-            <button type="button" class="category-heading category-toggle" data-category-toggle="${escapeHtml(group)}" aria-expanded="${isOpen}">
-              <span class="category-title">${escapeHtml(group)}</span>
-              <span class="category-count">${escapeHtml(countText)}</span>
-              <span class="category-chevron" aria-hidden="true">⌄</span>
-            </button>
-          </h3>
-          <div class="category-body"${isOpen ? '' : ' hidden'}>${body}</div>
-        </section>`;
+        <button type="button" class="muscle-tile category-tile${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && exercises.length ? ' has-matches' : ''}"
+          data-category-toggle="${escapeHtml(group)}" data-category-tile="${escapeHtml(group)}"
+          aria-expanded="${isOpen}" aria-controls="categoryPanel"
+          aria-label="${escapeHtml(group)}, ${escapeHtml(countText)}, ${escapeHtml(weekText)}. ${isOpen ? 'Fäll ihop' : 'Visa övningar'}"
+          style="--tile-accent:${accent};--tile-accent-2:${accent2};--group-accent:${accent}">
+          <span class="muscle-tile-icon category-tile-icon" aria-hidden="true">${muscleTileIcon(group)}</span>
+          <span class="muscle-tile-name category-tile-name category-title">${escapeHtml(group)}</span>
+          <span class="muscle-tile-count category-tile-count category-count">${escapeHtml(countText)}</span>
+          <span class="muscle-tile-week category-tile-week">
+            <span class="muscle-tile-week-label category-tile-week-label">${escapeHtml(weekText)}</span>
+            <span class="muscle-tile-bar category-tile-bar" aria-hidden="true"><span class="muscle-tile-bar-fill category-tile-bar-fill" style="width:${barWidth}%"></span></span>
+          </span>
+          <span class="muscle-tile-chevron category-tile-chevron category-chevron" aria-hidden="true">⌄</span>
+        </button>`;
     }).join('');
-    categoryList.innerHTML = sections;
+    const openItem = groups.find((item) => item.group === openGroup) || null;
+    let panel = '';
+    if (openItem) {
+      const shown = searching ? openItem.exercises : openItem.all;
+      const countText = searching
+        ? `${shown.length} av ${openItem.all.length} övningar`
+        : (shown.length === 1 ? '1 övning' : `${shown.length} övningar`);
+      const body = shown.length
+        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
+        : '<p class="category-empty muted">Inga övningar ännu</p>';
+      const [accent, accent2] = MUSCLE_TILE_STYLE[openItem.group] || MUSCLE_TILE_STYLE['Övrigt'];
+      panel = `
+        <section id="categoryPanel" class="category-panel muscle-group-panel category-section is-open"
+          aria-label="Övningar: ${escapeHtml(openItem.group)}"
+          style="--tile-accent:${accent};--tile-accent-2:${accent2};--group-accent:${accent}">
+          <div class="category-panel-header muscle-group-panel-header">
+            <h3 class="category-panel-title muscle-group-panel-title">${escapeHtml(openItem.group)}</h3>
+            <span class="category-panel-count category-count">${escapeHtml(countText)}</span>
+          </div>
+          <div class="category-body">${body}</div>
+        </section>`;
+    }
+    categoryList.innerHTML = `<div class="muscle-tile-grid category-tile-grid">${tiles}</div>${panel}`;
     const noResults = els.categoryNoResults || $('categoryNoResults');
     if (noResults) noResults.hidden = !(searching && data.exercises.length && matchCount === 0);
     const clear = els.categorySearchClear || $('categorySearchClear');
@@ -1691,6 +1753,7 @@
         existing.muscle = resolvedMuscle;
       }
       data.selectedExerciseId = existing.id;
+      openCategoryGroup = normalizeMuscle(existing.muscle, existing.name);
       if (!await saveData()) {
         existing.muscle = previousMuscle;
         data.selectedExerciseId = previousSelected;
@@ -1706,6 +1769,7 @@
     const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
     data.selectedExerciseId = exercise.id;
+    openCategoryGroup = resolvedMuscle;
     if (!await saveData()) {
       data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
       data.selectedExerciseId = previousSelected;
@@ -1742,13 +1806,15 @@
     const categoryToggle = event.target.closest('[data-category-toggle]');
     if (categoryToggle) {
       const group = categoryToggle.dataset.categoryToggle;
-      const section = categoryToggle.closest('.category-section');
-      const body = section?.querySelector('.category-body');
       const nextOpen = categoryToggle.getAttribute('aria-expanded') !== 'true';
-      categoryOpenState.set(group, nextOpen);
-      categoryToggle.setAttribute('aria-expanded', String(nextOpen));
-      section?.classList.toggle('is-open', nextOpen);
-      if (body) body.hidden = !nextOpen;
+      if (searchKey(categorySearchQuery)) {
+        searchCategoryGroup = nextOpen ? group : null;
+      } else {
+        openCategoryGroup = nextOpen ? group : null;
+      }
+      renderCategories();
+      document.querySelector(`[data-category-tile="${CSS.escape(group)}"]`)
+        ?.focus({ preventScroll: true });
       return;
     }
     const favoriteButton = event.target.closest('[data-favorite-id]');
@@ -2015,12 +2081,14 @@
 
   function clearCategorySearch() {
     categorySearchQuery = '';
+    searchCategoryGroup = undefined;
     if (els.categorySearch) els.categorySearch.value = '';
     renderCategories();
     els.categorySearch?.focus({ preventScroll: true });
   }
   els.categorySearch?.addEventListener('input', () => {
     categorySearchQuery = els.categorySearch.value;
+    searchCategoryGroup = undefined;
     renderCategories();
   });
   els.categorySearch?.addEventListener('keydown', (event) => {
