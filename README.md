@@ -3,6 +3,8 @@
 En PWA för Android/Chrome där du trackar dina gymövningar med set, reps och vikt och följer progressionen över tid.
 
 ## Funktioner
+- Modernt, stilrent mobil-UI med snabb loggning
+- Snabbval för vanliga övningar, set förifyllda från förra passet och +/- för reps/vikt
 - Logga övning, set, reps och vikt
 - Se historik per övning
 - Progression över tid (graf/bar)
@@ -10,7 +12,7 @@ En PWA för Android/Chrome där du trackar dina gymövningar med set, reps och v
 - Export/import som backup
 
 ## Viktigt: hosting krävs för installation
-Appen är **inte hostad ännu**. För att kunna installera den som PWA på mobilen måste mappen ligga på en HTTPS-adress (service workers och installation kräver HTTPS, utom på `localhost`).
+Den hostade versionen finns på https://jeslaa.github.io/Gym_Tracking_App/. För att installera en egen kopia som PWA på mobilen måste mappen ligga på en HTTPS-adress (service workers och installation kräver HTTPS, utom på `localhost`).
 
 ## Deploya mappen
 Lägg upp hela den här mappen (`gym-pwa/`) hos valfri statisk host, t.ex.:
