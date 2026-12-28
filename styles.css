@@ -1805,7 +1805,7 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
    färger, ytor, skuggor och kontraster byggs om.
    ============================================================ */
 :root{
-  color-scheme:light;
+  color-scheme:only light;
   --bg:#ffffff; --card:#ffffff; --card-2:#ffffff; --inset:#ffffff;
   --text:#0f172a; --muted:#475569; --faint:#64748b;
   --line:rgb(15 23 42/.10); --line-strong:rgb(15 23 42/.18);
@@ -2180,7 +2180,7 @@ input:focus,select:focus,textarea:focus{
 
 /* Ren vit bakgrund — ingen grå ton eller bakgrundsgradient */
 :root{
-  color-scheme:light;
+  color-scheme:only light;
   --bg:#ffffff; --card:#ffffff; --card-2:#ffffff; --inset:#ffffff;
   --line:#e5e7eb; --line-strong:#d1d5db;
   --shadow:0 8px 24px rgb(15 23 42/.07),0 1px 4px rgb(15 23 42/.05);
@@ -2218,3 +2218,5 @@ input,select,textarea{background:#ffffff}
 
 /* Tvinga ren vit bakgrund */
 html,body{background:#FFFFFF !important;background-image:none !important}
+
+:root{color-scheme:only light}
