@@ -2220,3 +2220,147 @@ input,select,textarea{background:#ffffff}
 html,body{background:#FFFFFF !important;background-image:none !important}
 
 :root{color-scheme:only light}
+
+/* ===== Svart premium (mörk design 1) — för telefonens dark mode ===== */
+:root{
+  color-scheme:dark;
+  --bg:#000000; --card:#14161a; --card-2:#1a1d22; --inset:#101216;
+  --text:#ffffff; --muted:#c3c9d4; --faint:#9aa3b2;
+  --line:rgb(255 255 255/.10); --line-strong:rgb(255 255 255/.20);
+  --lime:#a6e86b; --lime-dim:rgb(166 232 107/.14); --lime-text:#0b1405;
+  --danger:#fb7185; --danger-line:rgb(251 113 133/.50);
+  --emerald:#34d399; --blue:#60a5fa; --violet:#a78bfa; --coral:#fb923c;
+  --amber:#fbbf24; --teal:#2dd4bf; --pink:#f472b6; --sky:#38bdf8; --cyan:#22d3ee;
+  --shadow:0 12px 32px rgb(0 0 0/.55),0 2px 8px rgb(0 0 0/.40);
+}
+html,body,.app-shell,.app-header,main,footer,.view,
+#viewGarmin,#viewGarmin .garmin-section,#garminSection,.garmin-section{
+  background:#000000 !important;background-image:none !important;color:var(--text);
+}
+body{background-color:#000000 !important}
+h1,h2,h3{color:#ffffff}
+.subtitle,.muted,.data-note,.detail-meta,.exercise-last,.exercise-trend,
+.garmin-card-sub,.garmin-sub,.garmin-meta,.history-note,.storage-info{color:var(--muted)}
+.eyebrow{color:var(--lime)}
+
+/* Kort: kolgrå på äkta svart */
+.card,.compact-card,.data-card,.weekly-section,.categories-card,.templates-card,
+.category-section,.exercise-item,.exercise-card,.template-card,.stopwatch-card,
+#garminGrid>.garmin-card,.modal-dialog,.bottom-sheet,.history-item,.set-row,
+.kpi-row>*,.pr-item,.previous-result,.template-run-item,.template-picker-item,
+.template-selected-item,.lap-item,#lapList>*,
+#quickLogDialog,#editExerciseDialog,#editWorkoutDialog,#templateEditorDialog{
+  background:#14161a;background-image:none;
+  border:1px solid var(--line);box-shadow:var(--shadow);color:var(--text);
+}
+.empty,#garminStatus,.garmin-status,.template-count,.storage-info,
+.segmented,.category-search,.weekly-row,.progression-track{
+  background:#1a1d22;background-image:none;border-color:var(--line);color:var(--muted);
+}
+.brand-mark{background:linear-gradient(135deg,var(--lime),var(--teal));color:#06130a;border:0;
+  box-shadow:0 8px 22px rgb(166 232 107/.28)}
+
+/* Inputs & knappar */
+input,select,textarea{
+  background:#101216;color:#ffffff;border:1px solid var(--line-strong);color-scheme:dark;
+}
+input::placeholder,textarea::placeholder{color:#7d8696}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--cyan);outline-offset:1px;border-color:transparent}
+.primary{background:linear-gradient(135deg,var(--lime),var(--teal));color:#06130a;border:0;font-weight:750}
+.ghost{background:#1a1d22;color:#ffffff;border:1px solid var(--line-strong)}
+.danger{background:transparent;color:var(--danger);border:1px solid var(--danger-line)}
+.stepper-btn,.small-btn,.back-btn{background:#1a1d22;color:#ffffff;border:1px solid var(--line-strong)}
+.segmented button{color:var(--muted);background:transparent}
+.segmented button[aria-pressed="true"]{background:linear-gradient(135deg,var(--blue),var(--violet));color:#ffffff}
+.selected-badge{background:linear-gradient(135deg,var(--lime),var(--teal));color:#06130a}
+.favorite-exercise-btn{color:var(--amber)}
+.pr-badge{color:#0b1405}
+
+/* Muskelgrupper: en accentfärg per grupp */
+.category-list .category-section:nth-child(1){--group-accent:#f472b6}
+.category-list .category-section:nth-child(2){--group-accent:#60a5fa}
+.category-list .category-section:nth-child(3){--group-accent:#a6e86b}
+.category-list .category-section:nth-child(4){--group-accent:#fbbf24}
+.category-list .category-section:nth-child(5){--group-accent:#a78bfa}
+.category-list .category-section:nth-child(6){--group-accent:#22d3ee}
+.category-list .category-section:nth-child(7){--group-accent:#2dd4bf}
+.category-list .category-section:nth-child(8){--group-accent:#fb923c}
+.category-count{color:#ffffff}
+
+/* Veckovolym & progression */
+.weekly-fill{background:linear-gradient(90deg,var(--cyan),var(--violet))}
+.weekly-row:nth-child(2) .weekly-fill{background:linear-gradient(90deg,var(--pink),var(--coral))}
+.weekly-row:nth-child(3) .weekly-fill{background:linear-gradient(90deg,var(--lime),var(--teal))}
+.weekly-row:nth-child(4) .weekly-fill{background:linear-gradient(90deg,var(--amber),var(--coral))}
+.progression-fill{background:linear-gradient(90deg,var(--blue),var(--violet),var(--pink))}
+.chart-gridline{stroke:rgb(255 255 255/.10)}
+.chart-axis-label,.chart-x-label,.chart-y-label,.chart-unit,.chart-empty-text,.chart-single-text{fill:#9aa3b2}
+.chart-point{fill:#14161a;stroke:var(--cyan)}
+.chart-point-latest-dot{fill:var(--violet);stroke:#000000}
+.chart-pr-label{fill:var(--coral)}
+.sparkline-point{fill:#14161a}
+
+/* Mallar: färg per kort */
+.template-card:nth-child(3n+1){box-shadow:inset 3px 0 0 var(--lime),var(--shadow)}
+.template-card:nth-child(3n+2){box-shadow:inset 3px 0 0 var(--violet),var(--shadow)}
+.template-card:nth-child(3n){box-shadow:inset 3px 0 0 var(--coral),var(--shadow)}
+#templateProgressFill,.template-progress-fill{background:linear-gradient(90deg,var(--lime),var(--teal))}
+
+/* Stoppur */
+.stopwatch-time{background:linear-gradient(90deg,var(--cyan),var(--violet),var(--pink));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.stopwatch-actions .primary{background:linear-gradient(135deg,var(--lime),var(--teal));color:#06130a}
+
+/* Garmin: färg per kort, bars kvar */
+#garminGrid>.garmin-card:nth-child(1){--bar:#a78bfa}
+#garminGrid>.garmin-card:nth-child(2){--bar:#a6e86b}
+#garminGrid>.garmin-card:nth-child(3){--bar:#2dd4bf}
+#garminGrid>.garmin-card:nth-child(4){--bar:#fb923c}
+#garminGrid>.garmin-card:nth-child(5){--bar:#38bdf8}
+#garminGrid>.garmin-card:nth-child(6){--bar:#f472b6}
+#garminGrid>.garmin-card--wide,#garminGrid>.garmin-card--calories{--bar:#fbbf24}
+#garminGrid .garmin-card-label,#garminGrid .garmin-label{color:var(--muted)}
+#garminGrid>.garmin-card>strong,#garminGrid .garmin-value{color:#ffffff}
+#garminGrid .garmin-bar-track,#garminGrid .garmin-track{background:rgb(255 255 255/.10)}
+
+/* Bottennav, modaler, toast, banner */
+.bottom-nav{background:rgb(10 11 13/.96) !important;background-image:none !important;
+  border-top:1px solid var(--line);box-shadow:0 -10px 30px rgb(0 0 0/.60)}
+.bottom-nav-item{color:#8b94a5}
+.bottom-nav-item:nth-child(1).active{color:var(--lime);background:rgb(166 232 107/.12)}
+.bottom-nav-item:nth-child(1).active::before{background:var(--lime)}
+.bottom-nav-item:nth-child(2).active{color:var(--cyan);background:rgb(34 211 238/.12)}
+.bottom-nav-item:nth-child(2).active::before{background:var(--cyan)}
+.bottom-nav-item:nth-child(3).active{color:var(--violet);background:rgb(167 139 250/.13)}
+.bottom-nav-item:nth-child(3).active::before{background:var(--violet)}
+.bottom-nav-item:nth-child(4).active{color:var(--coral);background:rgb(251 146 60/.12)}
+.bottom-nav-item:nth-child(4).active::before{background:var(--coral)}
+.bottom-nav-item:nth-child(5).active{color:var(--teal);background:rgb(45 212 191/.12)}
+.bottom-nav-item:nth-child(5).active::before{background:var(--teal)}
+.modal-backdrop{background:rgb(0 0 0/.72)}
+.modal-actions,.sheet-actions,.quick-log-actions,.template-editor-actions,
+.update-banner,.toast{background:#1a1d22;background-image:none;color:#ffffff;
+  border:1px solid var(--line-strong)}
+.log-actions{background:rgb(10 11 13/.94);border-top:1px solid var(--line)}
+
+/* Ikoner: samma storlek, ingen sidscroll */
+.bottom-nav-item svg{width:21px;height:21px;flex:none}
+#garminGrid .garmin-metric-icon,#garminGrid .garmin-icon,#garminGrid .garmin-card-icon{
+  flex:0 0 20px;width:20px;height:20px;min-width:20px;min-height:20px;
+  max-width:20px;max-height:20px}
+.back-btn svg,.back-btn-icon{width:22px;height:22px}
+html,body{max-width:100%;overflow-x:clip}
+@media (max-width:430px){.bottom-nav-item svg{width:20px;height:20px}}
+@media (max-width:360px){.bottom-nav-item svg{width:19px;height:19px}}
+
+/* Svart premium: mörka ytor även där äldre vita regler har högre specificitet */
+.overview-view .exercises-card,.overview-view .data-card,
+.category-list .category-section,.template-run-item.done .template-log-btn{
+  background:#14161a !important;background-image:none !important;color:#f8fafc;
+}
+.exercise-item.active{background:linear-gradient(90deg,rgb(166 232 107/.16),#14161a 58%) !important}
+#quickLogNote,#workoutNote,#editWorkoutNote,#categorySearch,#editExerciseBtn,
+#historyMoreBtn,#historyAllBtn,#historyCollapseBtn,
+#viewGarmin .garmin-settings input{
+  background:#101216 !important;color:#f8fafc !important;border-color:rgb(255 255 255/.14) !important;
+}

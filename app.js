@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '29';
+  const APP_VERSION = '30';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -958,13 +958,13 @@
     const sparkGradientId = `sparklineGradient-${String(exerciseId).replace(/[^A-Za-z0-9_-]/g, '')}`;
     return `<svg class="exercise-sparkline" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" style="display:block;max-width:100%;height:auto" aria-hidden="true" focusable="false">
       <defs><linearGradient id="${sparkGradientId}" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#10B981"></stop>
-        <stop offset="55%" stop-color="#3B82F6"></stop>
-        <stop offset="100%" stop-color="#8B5CF6"></stop>
+        <stop offset="0%" stop-color="#A3E635"></stop>
+        <stop offset="55%" stop-color="#22D3EE"></stop>
+        <stop offset="100%" stop-color="#A78BFA"></stop>
       </linearGradient></defs>
-      <polygon class="sparkline-area" points="${area}" fill="#3B82F6" fill-opacity="0.10"></polygon>
+      <polygon class="sparkline-area" points="${area}" fill="#22D3EE" fill-opacity="0.14"></polygon>
       <polyline class="sparkline-line" points="${line}" fill="none" stroke="url(#${sparkGradientId})" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
-      <circle class="sparkline-latest" cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="2"></circle>
+      <circle class="sparkline-latest" cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3" fill="#111113" stroke="#A78BFA" stroke-width="2"></circle>
     </svg>`;
   }
 
@@ -1196,8 +1196,8 @@
     const gradientId = `progressionGradient-${String(exerciseId).replace(/[^A-Za-z0-9_-]/g, '')}`;
     const grid = domain.ticks.map((tick) => {
       const y = margin.top + (1 - (tick - domain.min) / (domain.max - domain.min)) * plotHeight;
-      return `<line class="chart-gridline" x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}" stroke="#E5E7EB" stroke-width="1"></line>
-        <text class="chart-axis-label chart-y-label" x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle" fill="#9CA3AF">${escapeHtml(formatAxisValue(tick))}</text>`;
+      return `<line class="chart-gridline" x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}" stroke="#2A2A2E" stroke-width="1"></line>
+        <text class="chart-axis-label chart-y-label" x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle" fill="#A1A1AA">${escapeHtml(formatAxisValue(tick))}</text>`;
     }).join('');
     const labelIndexes = [...new Set(
       Array.from({ length: Math.min(5, points.length) }, (_, i) =>
@@ -1205,14 +1205,14 @@
     )];
     const xLabels = labelIndexes.map((index) => {
       const anchor = index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle';
-      return `<text class="chart-axis-label chart-x-label" x="${coords[index][0].toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="#9CA3AF">${escapeHtml(formatDayMonth(points[index].date))}</text>`;
+      return `<text class="chart-axis-label chart-x-label" x="${coords[index][0].toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="#A1A1AA">${escapeHtml(formatDayMonth(points[index].date))}</text>`;
     }).join('');
     const latestIndex = points.length - 1;
     const [latestX, latestY] = coords[latestIndex];
     const latestLabelY = latestY < margin.top + 24 ? latestY + 24 : latestY - 14;
     let body = '';
     if (points.length === 1) {
-      body = `<text class="chart-single-text" x="${width / 2}" y="${margin.top + 18}" text-anchor="middle" fill="#9CA3AF">Logga ett pass till för att se progressionen</text>`;
+      body = `<text class="chart-single-text" x="${width / 2}" y="${margin.top + 18}" text-anchor="middle" fill="#A1A1AA">Logga ett pass till för att se progressionen</text>`;
     } else {
       const line = smoothPath(coords, margin.top, baseline);
       const area = `${line} L${coords[latestIndex][0].toFixed(1)},${baseline} L${coords[0][0].toFixed(1)},${baseline} Z`;
@@ -1223,29 +1223,29 @@
     const recordItem = record ? (metric === 'volume' ? record.volume : record.maxWeight) : null;
     const prIndex = recordItem && points.length > 1
       ? points.findIndex((point) => point.date === recordItem.date) : -1;
-    const prMarker = prIndex >= 0 ? `<circle class="chart-point-pr" cx="${coords[prIndex][0].toFixed(1)}" cy="${coords[prIndex][1].toFixed(1)}" r="8" fill="#FF6B57" fill-opacity="0.16" stroke="#FF6B57" stroke-width="2"></circle>
-      <text class="chart-pr-label" x="${coords[prIndex][0].toFixed(1)}" y="${(coords[prIndex][1] < margin.top + 26 ? coords[prIndex][1] + 26 : coords[prIndex][1] - 14).toFixed(1)}" text-anchor="${coords[prIndex][0] > width - 40 ? 'end' : coords[prIndex][0] < 44 ? 'start' : 'middle'}" fill="#FF6B57" font-weight="700">PR</text>` : '';
+    const prMarker = prIndex >= 0 ? `<circle class="chart-point-pr" cx="${coords[prIndex][0].toFixed(1)}" cy="${coords[prIndex][1].toFixed(1)}" r="8" fill="#FB923C" fill-opacity="0.16" stroke="#FB923C" stroke-width="2"></circle>
+      <text class="chart-pr-label" x="${coords[prIndex][0].toFixed(1)}" y="${(coords[prIndex][1] < margin.top + 26 ? coords[prIndex][1] + 26 : coords[prIndex][1] - 14).toFixed(1)}" text-anchor="${coords[prIndex][0] > width - 40 ? 'end' : coords[prIndex][0] < 44 ? 'start' : 'middle'}" fill="#FB923C" font-weight="700">PR</text>` : '';
     const pointRadius = points.length > 24 ? 2.5 : 3;
     const dots = coords.map(([x, y], index) => index === latestIndex ? '' :
-      `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}" fill="#FFFFFF" stroke="#3B82F6" stroke-width="2"></circle>`).join('');
+      `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}" fill="#111113" stroke="#22D3EE" stroke-width="2"></circle>`).join('');
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:100%;height:auto" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="${gradientId}-line" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#10B981"></stop>
-          <stop offset="55%" stop-color="#3B82F6"></stop>
-          <stop offset="100%" stop-color="#8B5CF6"></stop>
+          <stop offset="0%" stop-color="#A3E635"></stop>
+          <stop offset="55%" stop-color="#22D3EE"></stop>
+          <stop offset="100%" stop-color="#A78BFA"></stop>
         </linearGradient>
         <linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#10B981" stop-opacity="0.20"></stop>
-          <stop offset="55%" stop-color="#3B82F6" stop-opacity="0.16"></stop>
-          <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.05"></stop>
+          <stop offset="0%" stop-color="#A3E635" stop-opacity="0.28"></stop>
+          <stop offset="55%" stop-color="#22D3EE" stop-opacity="0.20"></stop>
+          <stop offset="100%" stop-color="#A78BFA" stop-opacity="0.08"></stop>
         </linearGradient>
       </defs>
-      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#9CA3AF">kg</text>
+      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A1A1AA">kg</text>
       ${grid}${body}${dots}${prMarker}
-      <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="2.5"></circle>
-      <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5" fill="#8B5CF6"></circle>
-      <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 44 ? 'end' : 'middle'}" fill="#374151" font-weight="700">${escapeHtml(formatKg(points[latestIndex].value))}</text>
+      <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7" fill="#111113" stroke="#A78BFA" stroke-width="2.5"></circle>
+      <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5" fill="#A78BFA"></circle>
+      <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 44 ? 'end' : 'middle'}" fill="#F4F4F5" font-weight="700">${escapeHtml(formatKg(points[latestIndex].value))}</text>
       ${xLabels}
     </svg>`;
   }
