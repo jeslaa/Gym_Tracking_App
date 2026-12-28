@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '21';
+  const APP_VERSION = '22';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2546,7 +2546,7 @@
     const bodyBattery = garminNumber(data?.bodyBattery);
     const stress = garminNumber(data?.stress);
     const steps = garminNumber(data?.steps);
-    const stepGoal = garminNumber(data?.stepGoal ?? data?.dailyStepGoal ?? data?.stepsGoal) || 10000;
+    const stepGoal = garminNumber(data?.stepGoal ?? data?.dailyStepGoal ?? data?.stepsGoal) || 12000;
     const restingHr = garminNumber(data?.restingHr);
     const calories = garminNumber(data?.calories);
     const hrvStatusMap = { BALANCED: 'Balanserad', UNBALANCED: 'Obalanserad', LOW: 'Låg', POOR: 'Dålig' };
@@ -2581,7 +2581,7 @@
     setGarminBar('garminBodyBatteryBar', bodyBattery);
     setGarminBar('garminHrvBar', hrv);
     setGarminBar('garminStressBar', stress);
-    setGarminStepsBar(steps === null ? null : (steps / (stepGoal || 10000)) * 100);
+    setGarminStepsBar(steps === null ? null : (steps / (stepGoal || 12000)) * 100);
     setGarminBar('garminRestingHrBar', restingHr);
     const overview = garminEl('garminGrid');
     if (overview && !renderedField) {
@@ -2708,7 +2708,8 @@
     const settings = loadGarminSettings();
     const cache = loadGarminCache();
     const fetchedAt = cache?.fetchedAt ? Date.parse(cache.fetchedAt) : NaN;
-    if (settings && (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > GARMIN_AUTO_REFRESH_MS)) {
+    const cachedStepGoal = garminNumber(cache?.data?.stepGoal ?? cache?.data?.dailyStepGoal ?? cache?.data?.stepsGoal);
+    if (settings && (!cachedStepGoal || !Number.isFinite(fetchedAt) || Date.now() - fetchedAt > GARMIN_AUTO_REFRESH_MS)) {
       window.setTimeout(() => { refreshGarminOverview({ automatic: true }); }, 0);
     }
   }
