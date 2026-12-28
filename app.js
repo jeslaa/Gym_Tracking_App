@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '18';
+  const APP_VERSION = '19';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2511,6 +2511,27 @@
       ? integerFormat.format(number) : String(value);
     return `${text}${suffix}`;
   }
+  function garminNumber(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+  function setGarminText(ids, value) {
+    for (const id of ids) { const el = $(id); if (el) el.textContent = value; }
+  }
+  function setGarminRing(id, fraction) {
+    const ring = $(id);
+    if (!ring) return;
+    const pathLength = Number(ring.getAttribute('pathLength'));
+    const radius = Number(ring.getAttribute('r'));
+    const circumference = Number.isFinite(pathLength) && pathLength > 0
+      ? pathLength : (Number.isFinite(radius) && radius > 0 ? 2 * Math.PI * radius : 100);
+    const clamped = fraction === null ? 0 : Math.min(1, Math.max(0, fraction));
+    ring.style.strokeDasharray = `${circumference}`;
+    ring.style.strokeDashoffset = `${circumference * (1 - clamped)}`;
+    ring.setAttribute('stroke-dasharray', `${circumference}`);
+    ring.setAttribute('stroke-dashoffset', `${circumference * (1 - clamped)}`);
+  }
   function renderGarminOverview(cache = loadGarminCache()) {
     const data = cache?.data || null;
     const updated = garminEl('garminStatus');
@@ -2519,9 +2540,17 @@
       updated.textContent = fetchedAt && !Number.isNaN(fetchedAt.getTime())
         ? `Uppdaterad ${fetchedAt.toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}` : '';
     }
-    const sleep = data
-      ? [data.sleepText, data.sleepScore != null && data.sleepScore !== '' ? `Poäng ${garminValue(data.sleepScore)}` : '']
-        .filter(Boolean).join(' · ') || '–' : '–';
+    const sleepScore = garminNumber(data?.sleepScore);
+    const hrv = garminNumber(data?.hrv);
+    const bodyBattery = garminNumber(data?.bodyBattery);
+    const stress = garminNumber(data?.stress);
+    const steps = garminNumber(data?.steps);
+    const stepGoal = garminNumber(data?.stepGoal ?? data?.dailyStepGoal ?? data?.stepsGoal) || 10000;
+    const restingHr = garminNumber(data?.restingHr);
+    const calories = garminNumber(data?.calories);
+    const hrvStatusMap = { BALANCED: 'Balanserad', UNBALANCED: 'Obalanserad', LOW: 'Låg', POOR: 'Dålig' };
+    const hrvStatus = data?.hrvStatus ? (hrvStatusMap[String(data.hrvStatus).toUpperCase()] || String(data.hrvStatus)) : '–';
+    const stressLevel = stress === null ? '–' : stress <= 25 ? 'Vila' : stress <= 50 ? 'Låg stress' : stress <= 75 ? 'Medel stress' : 'Hög stress';
     const activity = isPlainObject(data?.latestActivity) ? data.latestActivity : null;
     const activityText = activity
       ? [activity.name, activity.date, activity.durationText,
@@ -2529,13 +2558,13 @@
           activity.averageHr != null && activity.averageHr !== '' ? `Snittpuls ${garminValue(activity.averageHr)} bpm` : '']
         .filter(Boolean).join(' · ') || '–' : '–';
     const fields = {
-      garminSleep: sleep,
-      garminSleepScore: garminValue(data?.sleepScore),
-      garminHrv: garminValue(data?.hrv, data?.hrv != null && data?.hrv !== '' ? ' ms' : ''),
-      garminBodyBattery: garminValue(data?.bodyBattery),
-      garminStress: garminValue(data?.stress),
-      garminSteps: garminValue(data?.steps),
-      garminRestingHr: garminValue(data?.restingHr, data?.restingHr != null && data?.restingHr !== '' ? ' bpm' : ''),
+      garminSleep: garminValue(sleepScore),
+      garminHrv: garminValue(hrv),
+      garminBodyBattery: garminValue(bodyBattery),
+      garminStress: garminValue(stress),
+      garminSteps: garminValue(steps),
+      garminRestingHr: garminValue(restingHr),
+      garminCalories: garminValue(calories),
       garminLatestActivity: activityText,
     };
     let renderedField = false;
@@ -2543,16 +2572,34 @@
       const el = $(id);
       if (el) { el.textContent = value; renderedField = true; }
     }
+    setGarminText(['garminSleepSub', 'garminSleepSubtitle', 'garminSleepText'], data?.sleepText || '–');
+    setGarminText(['garminHrvSub', 'garminHrvSubtitle', 'garminHrvStatus'], hrvStatus);
+    setGarminText(['garminBodyBatterySub', 'garminBodyBatterySubtitle'], bodyBattery === null ? '–' : '/100');
+    setGarminText(['garminStressSub', 'garminStressSubtitle'], stressLevel);
+    setGarminText(['garminStepsSub', 'garminStepsSubtitle', 'garminStepGoal'], steps === null ? '–' : `av ${garminValue(stepGoal)}`);
+    setGarminText(['garminRestingHrSub', 'garminRestingHrSubtitle'], restingHr === null ? '–' : 'bpm vilo');
+    const activeCalories = garminNumber(data?.activeCalories ?? data?.caloriesActive);
+    const restingCalories = garminNumber(data?.restingCalories ?? data?.caloriesResting);
+    setGarminText(['garminCaloriesSub', 'garminCaloriesSubtitle'],
+      calories === null ? '–' : (activeCalories !== null || restingCalories !== null
+        ? `${garminValue(activeCalories)} aktiv · ${garminValue(restingCalories)} vilande` : 'kcal idag'));
+    setGarminRing('garminSleepRing', sleepScore === null ? null : sleepScore / 100);
+    setGarminRing('garminBodyBatteryRing', bodyBattery === null ? null : bodyBattery / 100);
+    setGarminRing('garminHrvRing', hrv === null ? null : hrv / 100);
+    setGarminRing('garminStressRing', stress === null ? null : stress / 100);
+    setGarminRing('garminStepsRing', steps === null ? null : steps / stepGoal);
+    setGarminRing('garminRestingHrRing', restingHr === null ? null : restingHr / 100);
     const overview = garminEl('garminGrid');
     if (overview && !renderedField) {
       overview.innerHTML = data ? `
         <div class="garmin-grid">
-          <div class="garmin-metric"><span>Sömn</span><strong>${escapeHtml(sleep)}</strong></div>
+          <div class="garmin-metric"><span>Sömn</span><strong>${escapeHtml(fields.garminSleep)}</strong></div>
           <div class="garmin-metric"><span>HRV</span><strong>${escapeHtml(fields.garminHrv)}</strong></div>
           <div class="garmin-metric"><span>Body Battery</span><strong>${escapeHtml(fields.garminBodyBattery)}</strong></div>
           <div class="garmin-metric"><span>Stress</span><strong>${escapeHtml(fields.garminStress)}</strong></div>
           <div class="garmin-metric"><span>Steg</span><strong>${escapeHtml(fields.garminSteps)}</strong></div>
           <div class="garmin-metric"><span>Vilopuls</span><strong>${escapeHtml(fields.garminRestingHr)}</strong></div>
+          <div class="garmin-metric"><span>Kalorier</span><strong>${escapeHtml(fields.garminCalories)}</strong></div>
         </div>
         <p class="garmin-latest-activity"><span>Senaste aktivitet</span><strong>${escapeHtml(activityText)}</strong></p>`
         : '<p class="muted">Ingen Garmin-data hämtad ännu.</p>';

@@ -41,7 +41,7 @@ async function garminToken(env) {
   try {
     response = await fetchWithTimeout(`${GARMIN_BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
       method: 'POST',
-      headers: { Authorization: `ApiKey ${env.GARMIN_API_KEY.trim()}` },
+      headers: { Authorization: `ApiKey ${env.GARMIN_API_KEY.replace(/\s+/g, '')}` },
     }, 15000);
   } catch (error) {
     return { token: null, status: 0, error: `Garmin token timeout/nätverksfel: ${error.name}` };
@@ -113,7 +113,7 @@ export default {
     const today = localDate(env);
     const yesterday = localDate(env, -1);
     const tokenResult = await garminToken(env);
-    if (!tokenResult.token) return json(env, { error: tokenResult.error, garminStatus: tokenResult.status }, 502);
+    if (!tokenResult.token) return json(env, { error: tokenResult.error, garminStatus: tokenResult.status, keyLength: env.GARMIN_API_KEY.replace(/\s+/g, '').length }, 502);
     const token = tokenResult.token;
     const [dailyR, sleepR, hrvR, bodyBatteryR, activitiesR] = await Promise.all([
       garminGet(token, `/usersummary-service/usersummary/daily?calendarDate=${today}`),
@@ -145,6 +145,8 @@ export default {
       steps: firstNumber(deepFind(daily, ['totalSteps', 'steps'])),
       restingHr: firstNumber(deepFind(daily, ['restingHeartRate', 'restingHr'])),
       calories: firstNumber(deepFind(daily, ['totalKilocalories', 'totalCalories', 'calories'])),
+      stepGoal: firstNumber(deepFind(daily, ['dailyStepGoal', 'stepGoal'])),
+      intensityMinutes: firstNumber(deepFind(daily, ['moderateIntensityMinutes'])),
       diagnostics: { daily: dailyR.status, sleep: sleepR.status, hrv: hrvR.status, bodyBattery: bodyBatteryR.status, activities: activitiesR.status },
       latestActivity: latest ? {
         name: latest.activityName || latest.name || 'Aktivitet',
