@@ -2,11 +2,19 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '3';
+  const APP_VERSION = '4';
+  const DB_NAME = 'gymlogg-db';
+  const DB_VERSION = 1;
   const $ = (id) => document.getElementById(id);
 
   const els = {
     installBtn: $('installBtn'),
+    overviewView: $('overviewView'),
+    exerciseView: $('exerciseView'),
+    backBtn: $('backBtn'),
+    detailTitle: $('detailTitle'),
+    detailMeta: $('detailMeta'),
+    storageInfo: $('storageInfo'),
     statExercises: $('statExercises'),
     statWorkouts: $('statWorkouts'),
     statVolume: $('statVolume'),
@@ -61,8 +69,15 @@
   let updateDismissed = false;
   let updateRequested = false;
   let reloadingForUpdate = false;
+  let db = null;
+  let usingIndexedDb = false;
+  let currentView = 'overview';
+  let overviewScrollY = 0;
+  let pendingDetailFocus = 'heading';
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
+  const mainEl = document.querySelector('main');
+  if (mainEl) { mainEl.inert = true; mainEl.setAttribute('aria-busy', 'true'); }
 
   function uid() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -127,26 +142,186 @@
     return { exercises, workouts, selectedExerciseId };
   }
 
-  function loadData() {
+  let data = { exercises: [], workouts: [], selectedExerciseId: null };
+
+  function compactExercise(exercise) {
+    const created = Date.parse(exercise.createdAt);
+    const record = { i: exercise.id, n: exercise.name, m: exercise.muscle || '' };
+    if (Number.isFinite(created)) record.c = created;
+    return record;
+  }
+
+  function compactWorkout(workout) {
+    return {
+      i: workout.id,
+      x: workout.exerciseId,
+      d: workout.date,
+      s: workout.sets.map((set) => [set.reps, set.weight]),
+    };
+  }
+
+  function expandData(exercises, workouts, selectedExerciseId) {
+    return sanitizeData({
+      exercises: exercises.map((item) => ({
+        id: item.i,
+        name: item.n,
+        muscle: item.m || '',
+        createdAt: item.c ? new Date(item.c).toISOString() : new Date().toISOString(),
+      })),
+      workouts: workouts.map((item) => ({
+        id: item.i,
+        exerciseId: item.x,
+        date: item.d,
+        sets: Array.isArray(item.s)
+          ? item.s.map((set) => Array.isArray(set)
+            ? { reps: set[0], weight: set[1] }
+            : set)
+          : [],
+      })),
+      selectedExerciseId,
+    });
+  }
+
+  function parseLegacyData() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { exercises: [], workouts: [], selectedExerciseId: null };
+      raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
       return sanitizeData(JSON.parse(raw));
     } catch {
+      if (raw) {
+        try {
+          localStorage.setItem(`${STORAGE_KEY}-corrupt-${Date.now()}`, raw);
+          localStorage.removeItem(STORAGE_KEY);
+        } catch { /* backup is best effort */ }
+      }
       return { exercises: [], workouts: [], selectedExerciseId: null };
     }
   }
 
-  let data = loadData();
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) {
+        reject(new Error('IndexedDB saknas'));
+        return;
+      }
+      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains('exercises')) {
+          database.createObjectStore('exercises', { keyPath: 'i' });
+        }
+        if (!database.objectStoreNames.contains('workouts')) {
+          const workouts = database.createObjectStore('workouts', { keyPath: 'i' });
+          workouts.createIndex('x', 'x', { unique: false });
+          workouts.createIndex('d', 'd', { unique: false });
+        }
+        if (!database.objectStoreNames.contains('meta')) {
+          database.createObjectStore('meta', { keyPath: 'k' });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('IndexedDB-fel'));
+      request.onblocked = () => reject(new Error('IndexedDB blockerad'));
+    });
+  }
 
-  function saveData() {
+  function idbRequest(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('IndexedDB-fel'));
+    });
+  }
+
+  async function readDatabase() {
+    const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
+    const [exercises, workouts, selected] = await Promise.all([
+      idbRequest(tx.objectStore('exercises').getAll()),
+      idbRequest(tx.objectStore('workouts').getAll()),
+      idbRequest(tx.objectStore('meta').get('selected')),
+    ]);
+    return { exercises, workouts, selectedExerciseId: selected?.v ?? null };
+  }
+
+  function writeDatabase() {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readwrite');
+      const exercises = tx.objectStore('exercises');
+      const workouts = tx.objectStore('workouts');
+      const meta = tx.objectStore('meta');
+      exercises.clear();
+      workouts.clear();
+      meta.clear();
+      data.exercises.forEach((exercise) => exercises.put(compactExercise(exercise)));
+      data.workouts.forEach((workout) => workouts.put(compactWorkout(workout)));
+      meta.put({ k: 'selected', v: data.selectedExerciseId });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('IndexedDB-fel'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB avbruten'));
+    });
+  }
+
+  async function updateStorageInfo() {
+    if (!els.storageInfo) return;
+    const compact = {
+      e: data.exercises.map(compactExercise),
+      w: data.workouts.map(compactWorkout),
+      s: data.selectedExerciseId,
+    };
+    const bytes = new Blob([JSON.stringify(compact)]).size;
+    const kb = bytes / 1024;
+    let text = `Data: ca ${numberFormat.format(kb)} KB lokalt i ${usingIndexedDb ? 'databasen' : 'webbläsaren'}`;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const estimate = await navigator.storage?.estimate?.();
+      if (estimate?.usage) {
+        text += ` · totalt ca ${numberFormat.format(estimate.usage / 1024)} KB använt av appen`;
+      }
+    } catch { /* estimate is optional */ }
+    els.storageInfo.textContent = text;
+  }
+
+  async function saveData() {
+    try {
+      if (usingIndexedDb && db) {
+        await writeDatabase();
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      }
+      updateStorageInfo();
       return true;
     } catch {
       showToast('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.');
       return false;
     }
+  }
+
+  async function initData() {
+    try { await navigator.storage?.persist?.(); } catch { /* best effort */ }
+    try {
+      db = await openDatabase();
+      usingIndexedDb = true;
+      const stored = await readDatabase();
+      if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId) {
+        data = expandData(stored.exercises, stored.workouts, stored.selectedExerciseId);
+      } else {
+        const legacy = parseLegacyData();
+        if (legacy) {
+          data = legacy;
+          await writeDatabase();
+          const verified = await readDatabase();
+          if (verified.exercises.length !== data.exercises.length
+              || verified.workouts.length !== data.workouts.length) {
+            throw new Error('Migreringen kunde inte verifieras');
+          }
+          try { localStorage.removeItem(STORAGE_KEY); } catch { /* migrated data is in IndexedDB */ }
+        }
+      }
+    } catch {
+      usingIndexedDb = false;
+      db = null;
+      data = parseLegacyData() || { exercises: [], workouts: [], selectedExerciseId: null };
+    }
+    updateStorageInfo();
   }
 
   function showToast(message) {
@@ -238,6 +413,40 @@
     els.statVolume.textContent = `${integerFormat.format(Math.round(totalVolume))} kg`;
   }
 
+  function sparklineSvg(exerciseId) {
+    const points = progressionPoints(exerciseId, 'maxWeight');
+    if (points.length < 2) return '';
+    const width = 96;
+    const height = 32;
+    const pad = 3;
+    const values = points.map((point) => point.value);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    const coords = points.map((point, index) => {
+      const x = pad + (index / (points.length - 1)) * (width - pad * 2);
+      const y = height - pad - ((point.value - min) / span) * (height - pad * 2);
+      return [x, y];
+    });
+    const line = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    const area = `${pad},${height - pad} ${line} ${width - pad},${height - pad}`;
+    const [lastX, lastY] = coords[coords.length - 1];
+    return `<svg class="exercise-sparkline" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false">
+      <polygon class="sparkline-area" points="${area}"></polygon>
+      <polyline class="sparkline-line" points="${line}"></polyline>
+      <circle class="sparkline-latest" cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3"></circle>
+    </svg>`;
+  }
+
+  function trendText(exerciseId) {
+    const points = progressionPoints(exerciseId, 'maxWeight');
+    if (!points.length) return 'Ingen progression ännu';
+    if (points.length === 1) return `Start ${formatKg(points[0].value)}`;
+    const change = points[points.length - 1].value - points[0].value;
+    const sign = change > 0 ? '+' : '';
+    return `${sign}${numberFormat.format(change)} kg sedan start`;
+  }
+
   function renderExercises() {
     els.exercisesEmpty.hidden = data.exercises.length > 0;
     els.exerciseList.innerHTML = sortedExercises().map((exercise) => {
@@ -248,18 +457,35 @@
         ? `Senast ${formatShortDate(latest.date)}: ${formatSets(latest)}`
         : 'Inga pass ännu';
       return `
-        <article class="exercise-item${active ? ' active' : ''}">
-          <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}">
-            <span class="exercise-main">
+        <article class="exercise-item exercise-card${active ? ' active' : ''}">
+          <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
+            <span class="exercise-main exercise-card-main">
               <strong>${escapeHtml(exercise.name)}</strong>
               <span>${escapeHtml(exercise.muscle || 'Ingen muskelgrupp')} · ${workouts.length} pass</span>
               <span class="exercise-last">${escapeHtml(lastText)}</span>
+              <span class="exercise-trend">${escapeHtml(trendText(exercise.id))}</span>
+              ${sparklineSvg(exercise.id)}
             </span>
             ${active ? '<span class="selected-badge">Vald</span>' : ''}
+            <span class="exercise-chevron" aria-hidden="true">›</span>
           </button>
           <button type="button" class="delete-exercise-btn" data-delete-id="${escapeHtml(exercise.id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">Ta bort</button>
         </article>`;
     }).join('');
+  }
+
+  function renderDetail() {
+    const exercise = selectedExercise();
+    if (els.detailTitle) {
+      els.detailTitle.textContent = exercise ? exercise.name : 'Övning';
+      if (els.detailTitle.tabIndex < 0) els.detailTitle.tabIndex = -1;
+    }
+    if (els.detailMeta) {
+      const latest = exercise ? latestWorkout(exercise.id) : null;
+      els.detailMeta.textContent = exercise
+        ? `${exercise.muscle || 'Ingen muskelgrupp'} · ${latest ? `Senast ${formatDate(latest.date)}: ${formatSets(latest)}` : 'Inga pass ännu'}`
+        : '';
+    }
   }
 
   function renderLog() {
@@ -299,6 +525,127 @@
     els.metricVolumeBtn?.setAttribute('aria-pressed', String(metric === 'volume'));
     els.metricMaxBtn?.classList.toggle('active', metric === 'maxWeight');
     els.metricVolumeBtn?.classList.toggle('active', metric === 'volume');
+  }
+
+
+  function niceStep(rawStep) {
+    const power = 10 ** Math.floor(Math.log10(rawStep || 1));
+    const normalized = rawStep / power;
+    const nice = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10;
+    return nice * power;
+  }
+
+  function chartDomain(points) {
+    const values = points.map((point) => point.value);
+    let min = Math.min(...values);
+    let max = Math.max(...values);
+    if (min === max) {
+      const pad = Math.max(2.5, Math.abs(max) * 0.1);
+      min -= pad;
+      max += pad;
+    } else {
+      const pad = (max - min) * 0.15;
+      min -= pad;
+      max += pad;
+    }
+    min = Math.max(0, min);
+    const step = niceStep((max - min) / 3 || 1);
+    const domainMin = Math.max(0, Math.floor(min / step) * step);
+    const domainMax = Math.ceil(max / step) * step;
+    const ticks = [];
+    for (let value = domainMin; value <= domainMax + step / 100; value += step) {
+      ticks.push(Math.round(value * 1000) / 1000);
+    }
+    return { min: domainMin, max: domainMax === domainMin ? domainMin + step : domainMax, ticks };
+  }
+
+  function formatAxisValue(value) {
+    if (value >= 1000) return `${numberFormat.format(value / 1000)}k`;
+    return numberFormat.format(value);
+  }
+
+  function formatDayMonth(dateString) {
+    const [, month, day] = dateString.split('-').map(Number);
+    return `${day}/${month}`;
+  }
+
+  function smoothPath(coords, minY, maxY) {
+    if (coords.length < 3) {
+      return coords.map(([x, y], index) => `${index ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    }
+    const clampY = (y) => Math.min(maxY, Math.max(minY, y));
+    let path = `M${coords[0][0].toFixed(1)},${coords[0][1].toFixed(1)}`;
+    for (let i = 0; i < coords.length - 1; i += 1) {
+      const p0 = coords[i - 1] || coords[i];
+      const p1 = coords[i];
+      const p2 = coords[i + 1];
+      const p3 = coords[i + 2] || p2;
+      const cp1 = [p1[0] + (p2[0] - p0[0]) / 6, clampY(p1[1] + (p2[1] - p0[1]) / 6)];
+      const cp2 = [p2[0] - (p3[0] - p1[0]) / 6, clampY(p2[1] - (p3[1] - p1[1]) / 6)];
+      path += ` C${cp1[0].toFixed(1)},${cp1[1].toFixed(1)} ${cp2[0].toFixed(1)},${cp2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return path;
+  }
+
+  function renderLineChart(points, exerciseId) {
+    const width = 360;
+    const height = 220;
+    const margin = { left: 38, right: 14, top: 16, bottom: 30 };
+    const plotWidth = width - margin.left - margin.right;
+    const plotHeight = height - margin.top - margin.bottom;
+    const baseline = margin.top + plotHeight;
+    const domain = chartDomain(points);
+    const times = points.map((point) => Date.parse(`${point.date}T00:00:00Z`));
+    const minTime = Math.min(...times);
+    const maxTime = Math.max(...times);
+    const coords = points.map((point, index) => {
+      const x = points.length === 1 || minTime === maxTime
+        ? margin.left + plotWidth / 2
+        : margin.left + ((times[index] - minTime) / (maxTime - minTime)) * plotWidth;
+      const y = margin.top + (1 - (point.value - domain.min) / (domain.max - domain.min)) * plotHeight;
+      return [x, y];
+    });
+    const gradientId = `progressionGradient-${String(exerciseId).replace(/[^A-Za-z0-9_-]/g, '')}`;
+    const grid = domain.ticks.map((tick) => {
+      const y = margin.top + (1 - (tick - domain.min) / (domain.max - domain.min)) * plotHeight;
+      return `<line class="chart-gridline" x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}"></line>
+        <text class="chart-axis-label chart-y-label" x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle">${escapeHtml(formatAxisValue(tick))}</text>`;
+    }).join('');
+    const labelIndexes = [...new Set(
+      Array.from({ length: Math.min(5, points.length) }, (_, i) =>
+        Math.round(i * (points.length - 1) / Math.max(1, Math.min(5, points.length) - 1))),
+    )];
+    const xLabels = labelIndexes.map((index) => {
+      const anchor = index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle';
+      return `<text class="chart-axis-label chart-x-label" x="${coords[index][0].toFixed(1)}" y="${height - 8}" text-anchor="${anchor}">${escapeHtml(formatDayMonth(points[index].date))}</text>`;
+    }).join('');
+    const latestIndex = points.length - 1;
+    const [latestX, latestY] = coords[latestIndex];
+    const latestLabelY = latestY < margin.top + 24 ? latestY + 24 : latestY - 14;
+    let body = '';
+    if (points.length === 1) {
+      body = `<text class="chart-single-text" x="${width / 2}" y="${margin.top + 18}" text-anchor="middle">Logga ett pass till för att se progressionen</text>`;
+    } else {
+      const line = smoothPath(coords, margin.top, baseline);
+      const area = `${line} L${coords[latestIndex][0].toFixed(1)},${baseline} L${coords[0][0].toFixed(1)},${baseline} Z`;
+      body = `<path class="chart-area" d="${area}" fill="url(#${gradientId})"></path>
+        <path class="chart-line" d="${line}"></path>`;
+    }
+    const pointRadius = points.length > 24 ? 2.5 : 3;
+    const dots = coords.map(([x, y], index) => index === latestIndex ? '' :
+      `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}"></circle>`).join('');
+    return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#A6E86B" stop-opacity="0.28"></stop>
+        <stop offset="100%" stop-color="#A6E86B" stop-opacity="0"></stop>
+      </linearGradient></defs>
+      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end">kg</text>
+      ${grid}${body}${dots}
+      <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7"></circle>
+      <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5"></circle>
+      <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 44 ? 'end' : 'middle'}">${escapeHtml(formatKg(points[latestIndex].value))}</text>
+      ${xLabels}
+    </svg>`;
   }
 
   function renderProgression() {
@@ -350,21 +697,7 @@
       `${formatDate(points[points.length - 1].date)}. Bästa är ${formatKg(best)}.`,
     );
 
-    els.progressionChart.innerHTML = points.map((point, index) => {
-      const height = best > 0 ? (point.value / best) * 100 : 0;
-      const isLatest = index === points.length - 1;
-      const title = `${formatDate(point.date)}: ${formatKg(point.value)}`;
-      return `
-        <div class="chart-bar-wrap${isLatest ? ' latest' : ''}" title="${escapeHtml(title)}">
-          <div class="chart-value">${escapeHtml(formatKg(point.value))}</div>
-          <div class="chart-bar${isLatest ? ' latest' : ''}" style="height: ${height}%" title="${escapeHtml(title)}"></div>
-          <div class="chart-label">${escapeHtml(formatShortDate(point.date))}</div>
-        </div>`;
-    }).join('');
-
-    window.requestAnimationFrame(() => {
-      els.progressionChart.scrollLeft = els.progressionChart.scrollWidth;
-    });
+    els.progressionChart.innerHTML = renderLineChart(points, exercise.id);
   }
 
   function renderHistory() {
@@ -403,6 +736,7 @@
   function render() {
     renderStats();
     renderExercises();
+    renderDetail();
     renderLog();
     renderProgression();
     renderHistory();
@@ -473,25 +807,70 @@
     resetSets(latest?.sets || null);
   }
 
-  function scrollToLog(focusTarget = 'heading') {
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    els.logSection?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-    if (focusTarget === 'reps') {
-      els.setsContainer.querySelector('.reps')?.focus({ preventScroll: true });
-    } else if (els.logHeading) {
-      if (els.logHeading.tabIndex < 0) els.logHeading.tabIndex = -1;
-      els.logHeading.focus({ preventScroll: true });
-    }
+  function showView(view) {
+    currentView = view;
+    if (els.overviewView) els.overviewView.hidden = view !== 'overview';
+    if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
   }
 
-  function selectExercise(id, { scroll = false, focus = 'heading' } = {}) {
-    if (!data.exercises.some((exercise) => exercise.id === id)) return;
+  function focusDetail() {
+    if (pendingDetailFocus === 'reps') {
+      els.setsContainer.querySelector('.reps')?.focus({ preventScroll: true });
+    } else if (els.detailTitle) {
+      if (els.detailTitle.tabIndex < 0) els.detailTitle.tabIndex = -1;
+      els.detailTitle.focus({ preventScroll: true });
+    }
+    pendingDetailFocus = 'heading';
+  }
+
+  function handleRoute() {
+    const match = window.location.hash.match(/^#\/exercise\/(.+)$/);
+    if (match) {
+      let id = match[1];
+      try { id = decodeURIComponent(id); } catch { /* keep raw id */ }
+      if (!data.exercises.some((exercise) => exercise.id === id)) {
+        window.history.replaceState(null, '', '#/');
+        showView('overview');
+        render();
+        return;
+      }
+      if (data.selectedExerciseId !== id) {
+        data.selectedExerciseId = id;
+        historyExpanded = false;
+        saveData();
+      }
+      render();
+      prefillSetsForSelected();
+      showView('exercise');
+      window.scrollTo(0, 0);
+      window.requestAnimationFrame(focusDetail);
+      return;
+    }
+    showView('overview');
+    render();
+    window.requestAnimationFrame(() => window.scrollTo(0, overviewScrollY));
+  }
+
+  async function openExercise(id, { focus = 'heading' } = {}) {
+    if (!data.exercises.some((exercise) => exercise.id === id)) return false;
+    if (currentView === 'overview') overviewScrollY = window.scrollY;
     data.selectedExerciseId = id;
     historyExpanded = false;
-    saveData();
-    render();
-    prefillSetsForSelected();
-    if (scroll) scrollToLog(focus);
+    pendingDetailFocus = focus;
+    if (!await saveData()) return false;
+    const target = `#/exercise/${encodeURIComponent(id)}`;
+    if (window.location.hash === target) handleRoute();
+    else window.location.hash = target;
+    return true;
+  }
+
+  function closeExercise() {
+    if (window.location.hash.startsWith('#/exercise/')) window.location.hash = '#/';
+    else handleRoute();
+  }
+
+  async function selectExercise(id, options = {}) {
+    return openExercise(id, options);
   }
 
   function findExerciseByName(name) {
@@ -500,17 +879,15 @@
     ) || null;
   }
 
-  function addOrSelectExercise(name, muscle, { focus = 'heading' } = {}) {
+  async function addOrSelectExercise(name, muscle, { focus = 'heading' } = {}) {
     const existing = findExerciseByName(name);
     if (existing) {
-      selectExercise(existing.id, { scroll: true, focus });
-      showToast(`${existing.name} vald.`);
+      if (await openExercise(existing.id, { focus })) showToast(`${existing.name} vald.`);
       return existing;
     }
     const exercise = { id: uid(), name, muscle, createdAt: new Date().toISOString() };
     data.exercises.push(exercise);
-    selectExercise(exercise.id, { scroll: true, focus });
-    showToast(`${name} lades till.`);
+    if (await openExercise(exercise.id, { focus })) showToast(`${name} lades till.`);
     return exercise;
   }
 
@@ -520,7 +897,7 @@
     showToast(message);
   }
 
-  els.exerciseForm.addEventListener('submit', (event) => {
+  els.exerciseForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
     const muscle = els.exerciseMuscle.value.trim();
@@ -529,21 +906,21 @@
       return;
     }
     els.exerciseName.removeAttribute('aria-invalid');
-    addOrSelectExercise(name, muscle, { focus: 'heading' });
+    await addOrSelectExercise(name, muscle, { focus: 'heading' });
     els.exerciseForm.reset();
   });
 
-  els.quickAdd?.addEventListener('click', (event) => {
+  els.quickAdd?.addEventListener('click', async (event) => {
     const button = event.target.closest('button');
     if (!button || !els.quickAdd.contains(button)) return;
-    const name = (button.dataset.name || button.dataset.exercise || button.textContent)
+    const name = (button.dataset.quickName || button.dataset.name || button.dataset.exercise || button.textContent)
       .trim()
       .replace(/^\+\s*/, '');
     if (!name) return;
-    addOrSelectExercise(name, (button.dataset.muscle || '').trim(), { focus: 'reps' });
+    await addOrSelectExercise(name, (button.dataset.quickMuscle || button.dataset.muscle || '').trim(), { focus: 'reps' });
   });
 
-  els.exerciseList.addEventListener('click', (event) => {
+  els.exerciseList.addEventListener('click', async (event) => {
     const deleteButton = event.target.closest('[data-delete-id]');
     if (deleteButton) {
       const exercise = data.exercises.find((item) => item.id === deleteButton.dataset.deleteId);
@@ -555,18 +932,23 @@
         data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
         historyExpanded = false;
       }
-      saveData();
+      if (!await saveData()) return;
       render();
-      if (wasSelected) prefillSetsForSelected();
+      if (wasSelected) {
+        prefillSetsForSelected();
+        closeExercise();
+      }
       showToast(`${exercise.name} togs bort.`);
       return;
     }
 
     const selectButton = event.target.closest('[data-select-id]');
     if (selectButton) {
-      selectExercise(selectButton.dataset.selectId, { scroll: true, focus: 'heading' });
+      await openExercise(selectButton.dataset.selectId, { focus: 'heading' });
     }
   });
+
+  els.backBtn?.addEventListener('click', closeExercise);
 
   els.setsContainer.addEventListener('click', (event) => {
     const removeButton = event.target.closest('.remove-set-btn');
@@ -617,7 +999,7 @@
     row.querySelector('.reps').select?.();
   });
 
-  els.logForm.addEventListener('submit', (event) => {
+  els.logForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const exercise = selectedExercise();
     if (!exercise) {
@@ -663,8 +1045,13 @@
       return;
     }
 
-    data.workouts.push({ id: uid(), exerciseId: exercise.id, date, sets });
-    saveData();
+    const workout = { id: uid(), exerciseId: exercise.id, date, sets };
+    data.workouts.push(workout);
+    if (!await saveData()) {
+      data.workouts = data.workouts.filter((item) => item.id !== workout.id);
+      render();
+      return;
+    }
     render();
     els.workoutDate.value = date;
     resetSets(sets);
@@ -685,16 +1072,17 @@
     renderHistory();
   });
 
-  els.historyList.addEventListener('click', (event) => {
+  els.historyList.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete-workout-id]');
     if (!button || !window.confirm('Ta bort det här passet?')) return;
     data.workouts = data.workouts.filter((workout) => workout.id !== button.dataset.deleteWorkoutId);
-    saveData();
+    if (!await saveData()) return;
     render();
+    prefillSetsForSelected();
     showToast('Passet togs bort.');
   });
 
-  els.demoBtn.addEventListener('click', () => {
+  els.demoBtn.addEventListener('click', async () => {
     const demo = [
       { name: 'Bänkpress', muscle: 'Bröst', entries: [[21, [[8, 50], [8, 50], [6, 55]]], [14, [[8, 55], [7, 57.5], [6, 60]]], [7, [[8, 60], [8, 60], [6, 62.5]]], [0, [[8, 62.5], [7, 65], [6, 65]]]] },
       { name: 'Knäböj', muscle: 'Ben', entries: [[20, [[8, 60], [8, 60], [6, 65]]], [13, [[8, 65], [7, 70], [6, 70]]], [6, [[8, 70], [8, 72.5], [6, 75]]], [0, [[8, 75], [7, 77.5], [6, 80]]]] },
@@ -720,7 +1108,7 @@
     }
 
     historyExpanded = false;
-    saveData();
+    if (!await saveData()) return;
     render();
     prefillSetsForSelected();
     showToast('Exempeldata lades till.');
@@ -749,10 +1137,11 @@
       if (!window.confirm('Ersätta all nuvarande Gymlogg-data med den importerade filen?')) return;
       data = imported;
       historyExpanded = false;
-      saveData();
+      if (!await saveData()) return;
       els.workoutDate.value = localDateString();
       render();
       prefillSetsForSelected();
+      if (currentView === 'exercise') closeExercise();
       showToast('Data importerades.');
     } catch {
       showToast('Kunde inte importera filen. Kontrollera att den är giltig Gymlogg-JSON.');
@@ -868,7 +1257,14 @@
     else window.addEventListener('load', registerServiceWorker, { once: true });
   }
 
+  window.addEventListener('hashchange', handleRoute);
+
   els.workoutDate.value = localDateString();
-  render();
-  prefillSetsForSelected();
+  (async () => {
+    await initData();
+    if (mainEl) { mainEl.inert = false; mainEl.removeAttribute('aria-busy'); }
+    render();
+    prefillSetsForSelected();
+    handleRoute();
+  })();
 })();

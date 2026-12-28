@@ -3,6 +3,8 @@
 En PWA för Android/Chrome där du trackar dina gymövningar med set, reps och vikt och följer progressionen över tid.
 
 ## Funktioner
+- Översikt med alla övningar och mini-progression; tryck på en övning för detaljvy
+- Mjuk linje-/areachart för progression per övning
 - Modernt, stilrent mobil-UI med snabb loggning
 - Snabbval för vanliga övningar, set förifyllda från förra passet och +/- för reps/vikt
 - Logga övning, set, reps och vikt
