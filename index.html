@@ -8,8 +8,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=11">
-  <script src="app.js?v=11" defer></script>
+  <link rel="stylesheet" href="styles.css?v=12">
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -72,10 +72,50 @@
         <div class="section-heading">
           <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
         </div>
+        <section id="weeklySection" class="weekly-section" aria-labelledby="weeklyHeading">
+          <div class="weekly-heading-row">
+            <h3 id="weeklyHeading">Denna vecka</h3>
+            <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
+          </div>
+          <div id="weeklyList" class="weekly-list"></div>
+        </section>
+        <div class="category-search">
+          <label class="visually-hidden" for="categorySearch">Sök övning eller muskelgrupp</label>
+          <input id="categorySearch" name="categorySearch" type="search" placeholder="Sök övning eller muskelgrupp" autocomplete="off" enterkeyhint="search">
+          <button id="categorySearchClear" class="category-search-clear" type="button" aria-label="Rensa sökningen" hidden>×</button>
+        </div>
+        <p id="categorySearchStatus" class="category-search-status" aria-live="polite"></p>
+        <p id="categoryNoResults" class="empty" hidden>Inga övningar matchar sökningen.</p>
         <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning under Ny övning.</p>
         <div id="categoryList" class="category-list"></div>
       </section>
 
+    </div>
+
+    <div id="templatesView" class="view templates-view" hidden>
+      <section class="card compact-card templates-card" aria-labelledby="templatesHeading">
+        <div class="section-heading templates-heading-row">
+          <h2 id="templatesHeading" tabindex="-1">Mallar</h2>
+          <button id="newTemplateBtn" class="primary small-btn" type="button">+ Ny mall</button>
+        </div>
+        <p id="templatesEmpty" class="empty" hidden>Inga mallar ännu — skapa en mall för till exempel Push, Pull eller Legs.</p>
+        <div id="templateList" class="template-list"></div>
+      </section>
+    </div>
+
+    <div id="templateRunView" class="view template-run-view" hidden>
+      <section class="card compact-card template-run-card" aria-labelledby="templateRunHeading">
+        <div class="section-heading">
+          <h2 id="templateRunHeading" tabindex="-1">Mallar</h2>
+        </div>
+        <p id="templateRunMeta" class="template-run-meta" aria-live="polite"></p>
+        <div class="template-progress" aria-hidden="true"><div id="templateProgressFill" class="template-progress-fill"></div></div>
+        <div id="templateRunList" class="template-run-list"></div>
+        <div class="button-row template-run-actions">
+          <button id="templateCancelBtn" class="ghost" type="button">Avbryt pass</button>
+          <button id="templateFinishBtn" class="primary grow-button" type="button">Avsluta</button>
+        </div>
+      </section>
     </div>
 
     <div id="stopwatchView" class="view stopwatch-view" hidden>
@@ -134,6 +174,12 @@
               <span>Bästa</span>
               <strong id="kpiBest">–</strong>
             </div>
+          </div>
+
+          <div id="prSummary" class="pr-summary" aria-label="Personliga rekord">
+            <div class="pr-item"><span>Max-PR</span><strong id="prMax">–</strong></div>
+            <div class="pr-item"><span>Reps-PR</span><strong id="prReps">–</strong></div>
+            <div class="pr-item"><span>Volym-PR</span><strong id="prVolume">–</strong></div>
           </div>
 
           <div class="progression-track" aria-hidden="true">
@@ -199,6 +245,10 @@
     <a id="navCategories" class="bottom-nav-item" href="#/categories">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       <span>Muskelgrupper</span>
+    </a>
+    <a id="navTemplates" class="bottom-nav-item" href="#/templates">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Mallar</span>
     </a>
     <a id="navStopwatch" class="bottom-nav-item" href="#/stopwatch">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -274,6 +324,30 @@
           <button id="editWorkoutAddSetBtn" class="ghost" type="button">+ Lägg till set</button>
           <button id="editWorkoutCancel" class="ghost" type="button">Avbryt</button>
           <button id="editWorkoutSave" class="primary grow-button" type="submit">Spara</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="templateEditorBackdrop" class="modal-backdrop template-editor-backdrop" hidden>
+    <div id="templateEditorDialog" class="modal-dialog template-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="templateEditorTitle">
+      <h2 id="templateEditorTitle">Ny mall</h2>
+      <form id="templateEditorForm" class="template-editor-form">
+        <div class="field">
+          <label for="templateName">Mallnamn</label>
+          <input id="templateName" name="templateName" type="text" placeholder="T.ex. Push" autocomplete="off" required>
+        </div>
+        <div class="template-selected-wrap">
+          <h3>Valda övningar</h3>
+          <div id="templateSelectedList" class="template-selected-list"></div>
+        </div>
+        <div class="template-picker-wrap">
+          <h3>Välj övningar</h3>
+          <div id="templateExercisePicker" class="template-exercise-picker"></div>
+        </div>
+        <div class="button-row modal-actions">
+          <button id="templateEditorCancel" class="ghost" type="button">Avbryt</button>
+          <button id="templateEditorSave" class="primary grow-button" type="submit">Spara mall</button>
         </div>
       </form>
     </div>

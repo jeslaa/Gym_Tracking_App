@@ -895,3 +895,335 @@ textarea{font:inherit}
   }
   .history-note{margin-top:6px;font-size:.84rem}
 }
+
+/* V12: PR, sök/favoriter, mallar och veckovolym */
+html,body{max-width:100%;overflow-x:clip}
+main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0;max-width:100%}
+
+/* Fyra bottenflikar: Ny övning | Muskelgrupper | Mallar | Stoppur */
+.bottom-nav{
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;
+  padding-inline:8px;
+}
+.bottom-nav-item{
+  min-width:0;max-width:100%;min-height:52px;padding:6px 2px;
+  overflow:hidden;font-size:.72rem;
+}
+.bottom-nav-item svg{width:21px;height:21px}
+.bottom-nav-item span{
+  display:block;width:100%;min-width:0;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+/* Denna vecka: set/volym per muskelgrupp */
+.weekly-section,.weekly-card{
+  display:grid;gap:12px;width:100%;min-width:0;max-width:100%;
+  margin:0 0 16px;padding:14px;
+  border:1px solid var(--line);border-radius:16px;background:var(--inset);
+}
+.weekly-heading,.weekly-header{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0;
+}
+.weekly-heading h2,.weekly-heading h3,.weekly-header h2,.weekly-header h3,
+.weekly-title{margin:0;font-size:1rem;line-height:1.2;letter-spacing:-.015em;min-width:0}
+.weekly-total,.weekly-subtitle{
+  flex:0 1 auto;min-width:0;color:var(--muted);font-size:.8rem;line-height:1.3;
+  text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.weekly-list,.weekly-groups{display:grid;gap:9px;min-width:0}
+.weekly-row,.weekly-item,.weekly-group{
+  display:grid;grid-template-columns:minmax(58px,auto) minmax(0,1fr);
+  align-items:center;column-gap:10px;row-gap:5px;min-width:0;
+}
+.weekly-label,.weekly-name{
+  min-width:0;color:var(--text);font-size:.86rem;font-weight:720;line-height:1.25;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.weekly-value,.weekly-stats,.weekly-meta{
+  justify-self:end;min-width:0;color:var(--muted);font-size:.8rem;line-height:1.25;
+  text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.weekly-bar,.weekly-track{
+  grid-column:1/-1;display:block;width:100%;min-width:0;height:7px;
+  overflow:hidden;border-radius:999px;background:rgb(255 255 255/.08);
+}
+.weekly-fill,.weekly-bar-fill,.weekly-progress-fill{
+  display:block;height:100%;max-width:100%;border-radius:inherit;
+  background:var(--lime);transition:width .35s ease;
+}
+.weekly-row.is-empty .weekly-fill,.weekly-item.is-empty .weekly-fill{background:rgb(255 255 255/.16)}
+.weekly-empty{margin:0;color:var(--faint);font-size:.86rem;line-height:1.4}
+
+/* Sök i Muskelgrupper */
+.category-search{position:relative;width:100%;min-width:0;max-width:100%;margin:0 0 6px}
+.category-search input,#categorySearch{
+  width:100%;min-width:0;max-width:100%;min-height:50px;
+  padding:12px 54px 12px 14px;border-radius:14px;font-size:16px;
+}
+.category-search input::-webkit-search-cancel-button{display:none}
+#categorySearchClear,.category-search-clear{
+  position:absolute;top:50%;right:3px;transform:translateY(-50%);
+  width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+  border:0;border-radius:11px;background:transparent;color:var(--muted);
+  font-size:1.35rem;font-weight:600;line-height:1;
+}
+#categorySearchClear:hover,.category-search-clear:hover{color:var(--lime);background:var(--lime-dim)}
+#categorySearchClear[hidden],.category-search-clear[hidden]{display:none!important}
+.category-search-status{
+  min-height:1.2em;margin:0;color:var(--faint);font-size:.8rem;line-height:1.35;
+  font-variant-numeric:tabular-nums;
+}
+.category-search-status:empty{min-height:0}
+#categoryNoResults{margin-top:10px}
+
+/* Favoriter på övningskort */
+.exercise-card,.exercise-item{min-width:0;max-width:100%}
+.exercise-card.is-favorite,.exercise-item.is-favorite{
+  border-color:rgb(166 232 107/.38);
+  box-shadow:inset 3px 0 0 rgb(166 232 107/.75);
+}
+.exercise-item.active.is-favorite{border-color:rgb(166 232 107/.65)}
+.favorite-exercise-btn{
+  flex:0 0 44px;align-self:center;width:44px;min-width:44px;height:44px;min-height:44px;
+  padding:0;border:0;border-radius:12px;background:transparent;color:var(--faint);
+  font-size:1.35rem;font-weight:600;line-height:1;
+}
+.favorite-exercise-btn:hover{color:var(--lime);background:var(--lime-dim)}
+.favorite-exercise-btn.is-favorite,
+.favorite-exercise-btn[aria-pressed="true"]{color:var(--lime)}
+.favorite-exercise-btn:focus-visible{outline:2px solid var(--lime);outline-offset:-2px}
+
+/* Personliga rekord */
+.pr-summary,#prSummary{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+  width:100%;min-width:0;max-width:100%;margin:12px 0 0;
+}
+.pr-item{
+  display:grid;align-content:start;gap:3px;min-width:0;padding:11px 7px;
+  border:1px solid rgb(166 232 107/.22);border-radius:14px;
+  background:rgb(166 232 107/.06);text-align:center;
+}
+.pr-item span,.pr-label{
+  min-width:0;color:var(--muted);font-size:.68rem;font-weight:800;
+  letter-spacing:.06em;line-height:1.25;text-transform:uppercase;overflow-wrap:anywhere;
+}
+.pr-item strong,.pr-value{
+  min-width:0;color:var(--text);font-size:.98rem;line-height:1.25;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.pr-item small,.pr-date{
+  min-width:0;color:var(--faint);font-size:.72rem;line-height:1.3;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.pr-badges{display:inline-flex;flex-wrap:wrap;gap:5px;min-width:0;vertical-align:middle}
+.pr-badge{
+  display:inline-flex;align-items:center;max-width:100%;min-height:24px;
+  padding:3px 8px;border:1px solid rgb(166 232 107/.42);border-radius:999px;
+  background:var(--lime-dim);color:var(--lime);
+  font-size:.7rem;font-weight:850;line-height:1.2;letter-spacing:.02em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.pr-badge--max,.pr-badge--reps,.pr-badge--volume{color:var(--lime)}
+.exercise-item .pr-badge,.exercise-card .pr-badge{flex:0 0 auto;align-self:center}
+.chart-point-pr{fill:var(--lime);stroke:var(--text);stroke-width:2}
+.chart-pr-ring{fill:none;stroke:var(--lime);stroke-width:2.5;stroke-dasharray:3 3}
+.chart-pr-label{
+  fill:var(--lime);font-size:11px;font-weight:850;letter-spacing:.04em;
+  paint-order:stroke;stroke:var(--inset);stroke-width:3px;stroke-linejoin:round;
+}
+.toast-pr{border-color:rgb(166 232 107/.65)}
+
+/* Mallar: översikt */
+.templates-view,.template-run-view{gap:12px}
+.templates-card,.template-run-card{min-width:0;max-width:100%}
+.templates-heading,.template-run-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;
+}
+.templates-heading h2,.template-run-heading h2{min-width:0;overflow-wrap:anywhere}
+#newTemplateBtn{flex:0 0 auto;min-height:46px;padding:10px 14px;white-space:nowrap}
+.template-list,#templateList{display:grid;gap:10px;min-width:0;margin-top:14px}
+.template-list:empty,#templateList:empty{margin-top:0}
+.template-card{
+  display:grid;gap:10px;width:100%;min-width:0;max-width:100%;padding:14px;
+  border:1px solid var(--line);border-radius:16px;background:var(--inset);
+}
+.template-card-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0}
+.template-card h3,.template-name{
+  min-width:0;font-size:1.05rem;line-height:1.2;letter-spacing:-.015em;overflow-wrap:anywhere;
+}
+.template-count{
+  flex:0 0 auto;padding:4px 9px;border:1px solid var(--line);border-radius:999px;
+  color:var(--muted);font-size:.74rem;font-weight:700;line-height:1.2;white-space:nowrap;
+}
+.template-exercises,.template-summary,.template-meta{
+  margin:0;min-width:0;color:var(--muted);font-size:.88rem;line-height:1.45;overflow-wrap:anywhere;
+}
+.template-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;min-width:0}
+.template-actions button{min-width:0;min-height:46px;padding:10px 12px;white-space:nowrap}
+.template-actions .primary,.template-start-btn{width:100%}
+.template-actions .ghost{padding-inline:11px}
+.template-quick-start{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin-top:12px}
+.template-quick-start button{flex:1 1 88px;min-width:0;min-height:46px;padding-inline:10px}
+
+/* Mall-editor: bottom sheet */
+#templateEditorBackdrop{
+  position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom));
+  background:rgb(0 0 0/.66);overscroll-behavior:contain;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+#templateEditorBackdrop[hidden]{display:none!important}
+#templateEditorDialog{
+  display:flex;flex-direction:column;
+  width:min(100%,620px);max-width:100%;max-height:min(92dvh,840px);min-width:0;
+  overflow:hidden;padding:20px 16px 0;
+  background:var(--card);border:1px solid var(--line-strong);border-radius:24px;
+  box-shadow:0 24px 60px rgb(0 0 0/.5);overscroll-behavior:contain;
+}
+#templateEditorDialog::before{
+  content:"";flex:0 0 auto;display:block;width:42px;height:4px;
+  margin:-8px auto 14px;border-radius:999px;background:var(--line-strong);
+}
+#templateEditorTitle{min-width:0;overflow-wrap:anywhere}
+#templateEditorForm{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;min-height:0;
+  overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding-bottom:4px;scroll-padding-bottom:96px;
+}
+#templateEditorForm .field{min-width:0;max-width:100%}
+#templateName{width:100%;min-width:0;max-width:100%;font-size:16px}
+.template-picker,#templateExercisePicker{
+  display:grid;gap:14px;min-width:0;max-width:100%;
+}
+.template-picker-group{display:grid;gap:7px;min-width:0}
+.template-picker-group h3,.template-picker-title{
+  margin:0;color:var(--muted);font-size:.82rem;font-weight:800;
+  letter-spacing:.07em;line-height:1.3;text-transform:uppercase;
+}
+.template-picker-item,.template-exercise-option{
+  display:flex;align-items:center;gap:11px;width:100%;min-width:0;min-height:48px;
+  padding:9px 12px;border:1px solid var(--line);border-radius:13px;
+  background:var(--inset);color:var(--text);cursor:pointer;
+}
+.template-picker-item:has(input:checked),.template-exercise-option:has(input:checked){
+  border-color:rgb(166 232 107/.55);background:rgb(166 232 107/.08);
+}
+.template-picker-item input[type="checkbox"],
+.template-exercise-option input[type="checkbox"],
+.template-run-item input[type="checkbox"]{
+  flex:0 0 auto;width:22px;height:22px;min-width:22px;min-height:22px;
+  margin:0;padding:0;accent-color:var(--lime);cursor:pointer;
+}
+.template-picker-item span,.template-exercise-option span{
+  min-width:0;line-height:1.35;overflow-wrap:anywhere;
+}
+.template-selected,#templateSelectedList{display:grid;gap:7px;min-width:0}
+.template-selected:empty,#templateSelectedList:empty{display:none}
+.template-selected-item{
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;
+  align-items:center;gap:4px;min-width:0;padding:5px 5px 5px 12px;
+  border:1px solid rgb(166 232 107/.28);border-radius:13px;background:rgb(166 232 107/.06);
+}
+.template-selected-item>span,.template-selected-name{
+  min-width:0;font-weight:720;line-height:1.35;overflow-wrap:anywhere;
+}
+.template-selected-item button{
+  width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+  border:0;border-radius:10px;background:transparent;color:var(--muted);
+  font-size:.95rem;font-weight:800;white-space:nowrap;
+}
+.template-selected-item button:hover{color:var(--lime);background:var(--lime-dim)}
+.template-selected-item button:disabled{opacity:.32;cursor:not-allowed}
+.template-editor-actions{
+  position:sticky;bottom:0;z-index:2;display:flex;gap:8px;min-width:0;
+  margin:2px -4px 0;padding:10px 4px calc(12px + env(safe-area-inset-bottom));
+  background:rgb(21 24 22/.96);border-top:1px solid var(--line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.template-editor-actions>*{flex:1;min-width:0;min-height:50px;white-space:nowrap}
+
+/* Aktiv mall / pågående pass */
+#templateRunMeta,.template-run-meta{
+  margin:5px 0 0;color:var(--muted);font-size:.9rem;line-height:1.4;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.template-progress{
+  display:block;width:100%;min-width:0;height:9px;margin:14px 0 4px;
+  overflow:hidden;border-radius:999px;background:rgb(255 255 255/.08);
+}
+#templateProgressFill,.template-progress-fill{
+  display:block;height:100%;max-width:100%;border-radius:inherit;
+  background:var(--lime);transition:width .35s ease;
+}
+.template-run-list,#templateRunList{display:grid;gap:8px;min-width:0;margin-top:12px}
+.template-run-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:10px;width:100%;min-width:0;max-width:100%;
+  padding:10px 10px 10px 13px;border:1px solid var(--line);
+  border-radius:15px;background:var(--inset);
+}
+.template-run-item.next{
+  border-color:rgb(166 232 107/.62);
+  box-shadow:inset 3px 0 0 var(--lime),0 0 0 1px rgb(166 232 107/.12);
+}
+.template-run-main{display:grid;gap:2px;min-width:0}
+.template-run-main strong,.template-run-name{
+  min-width:0;line-height:1.3;overflow-wrap:anywhere;
+}
+.template-run-main span,.template-run-muscle{
+  min-width:0;color:var(--muted);font-size:.82rem;line-height:1.3;overflow-wrap:anywhere;
+}
+.template-run-item.done{opacity:.68}
+.template-run-item.done .template-run-main strong,
+.template-run-item.done .template-run-name{text-decoration:line-through}
+.template-log-btn,[data-template-log-id]{
+  flex:0 0 auto;min-width:76px;min-height:46px;padding:10px 13px;
+  border-radius:12px;background:var(--lime);color:var(--lime-text);
+  font-weight:820;white-space:nowrap;
+}
+.template-run-item.done .template-log-btn,
+.template-run-item.done [data-template-log-id]{
+  background:transparent;color:var(--muted);border:1px solid var(--line-strong);
+}
+.template-run-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin-top:14px}
+.template-run-actions button{flex:1 1 130px;min-width:0;min-height:50px;white-space:nowrap}
+.template-complete{
+  margin:0;padding:15px;border:1px solid rgb(166 232 107/.42);border-radius:15px;
+  background:var(--lime-dim);color:var(--lime);font-weight:800;text-align:center;
+}
+
+@media (max-width:430px){
+  .bottom-nav{padding-inline:6px}
+  .bottom-nav-item{font-size:.69rem}
+  .weekly-section,.weekly-card{padding:13px}
+  .template-card{padding:13px}
+  .template-actions{grid-template-columns:minmax(0,1fr) auto auto}
+  .template-actions button{padding-inline:10px}
+  .template-run-item{gap:8px;padding-left:11px}
+  .template-log-btn,[data-template-log-id]{min-width:70px;padding-inline:11px}
+}
+@media (max-width:360px){
+  .bottom-nav{gap:2px;padding-inline:4px}
+  .bottom-nav-item{padding-inline:1px;font-size:.65rem}
+  .bottom-nav-item svg{width:20px;height:20px}
+  .weekly-section,.weekly-card{gap:10px;padding:12px}
+  .weekly-row,.weekly-item,.weekly-group{grid-template-columns:minmax(52px,auto) minmax(0,1fr);column-gap:8px}
+  .weekly-value,.weekly-stats,.weekly-meta{font-size:.76rem}
+  .pr-summary,#prSummary{gap:6px}
+  .pr-item{padding:10px 4px}
+  .pr-item strong,.pr-value{font-size:.92rem}
+  .template-actions{gap:6px}
+  .template-actions button{min-height:45px;padding-inline:8px;font-size:.86rem}
+  #templateEditorBackdrop{padding-inline:8px}
+  #templateEditorDialog{padding-inline:12px;border-radius:20px}
+  .template-selected-item{grid-template-columns:minmax(0,1fr) auto auto auto;padding-left:10px}
+  .template-run-item{gap:7px;padding:9px 8px 9px 10px}
+  .template-log-btn,[data-template-log-id]{min-width:64px;min-height:45px;padding-inline:9px;font-size:.88rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .weekly-fill,.weekly-bar-fill,.weekly-progress-fill,
+  #templateProgressFill,.template-progress-fill,
+  .favorite-exercise-btn,.template-card,.template-run-item{
+    transition:none!important;animation:none!important;
+  }
+}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '11';
+  const APP_VERSION = '12';
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -16,6 +16,38 @@
     categoriesHeading: $('categoriesHeading'),
     categoriesEmpty: $('categoriesEmpty'),
     categoryList: $('categoryList'),
+    categorySearch: $('categorySearch'),
+    categorySearchClear: $('categorySearchClear'),
+    categorySearchStatus: $('categorySearchStatus'),
+    categoryNoResults: $('categoryNoResults'),
+    weeklySummary: $('weeklySummary'),
+    weeklyList: $('weeklyList'),
+    prSummary: $('prSummary'),
+    prMax: $('prMax'),
+    prReps: $('prReps'),
+    prVolume: $('prVolume'),
+    templatesView: $('templatesView'),
+    templatesHeading: $('templatesHeading'),
+    newTemplateBtn: $('newTemplateBtn') || $('newTemplateBtn'),
+    templatesEmpty: $('templatesEmpty'),
+    templateList: $('templateList'),
+    templateRunView: $('templateRunView'),
+    templateRunHeading: $('templateRunHeading'),
+    templateRunMeta: $('templateRunMeta'),
+    templateProgressFill: $('templateProgressFill'),
+    templateRunList: $('templateRunList'),
+    templateFinishBtn: $('templateFinishBtn'),
+    templateCancelBtn: $('templateCancelBtn'),
+    templateEditorBackdrop: $('templateEditorBackdrop'),
+    templateEditorDialog: $('templateEditorDialog'),
+    templateEditorTitle: $('templateEditorTitle'),
+    templateEditorForm: $('templateEditorForm'),
+    templateName: $('templateName'),
+    templateExercisePicker: $('templateExercisePicker'),
+    templateSelectedList: $('templateSelectedList'),
+    templateEditorCancel: $('templateEditorCancel'),
+    templateEditorSave: $('templateEditorSave'),
+    navTemplates: $('navTemplates'),
     bottomNav: $('bottomNav'),
     navOverview: $('navOverview'),
     navCategories: $('navCategories'),
@@ -124,6 +156,12 @@
   let quickLogExerciseId = null;
   let quickLogReturnFocus = null;
   let quickLogSaving = false;
+  let quickLogOnSaved = null;
+  let categorySearchQuery = '';
+  let editingTemplateId = null;
+  let templateDraftExerciseIds = [];
+  let templateEditorReturnFocus = null;
+  let templatesScrollY = 0;
   let editExerciseReturnFocus = null;
   let editWorkoutId = null;
   let editWorkoutReturnFocus = null;
@@ -234,6 +272,7 @@
         id,
         name,
         muscle: normalizeMuscle(item.muscle, name),
+        favorite: item.favorite === true,
         createdAt: String(item.createdAt || new Date().toISOString()),
       });
     }
@@ -254,18 +293,53 @@
       workouts.push(workout);
     }
 
+    const templates = [];
+    const templateIds = new Set();
+    if (Array.isArray(raw.templates)) {
+      for (const item of raw.templates) {
+        if (!isPlainObject(item)) continue;
+        const name = String(item.name ?? '').trim().slice(0, 80);
+        const id = String(item.id || uid());
+        if (!name || templateIds.has(id)) continue;
+        const seen = new Set();
+        const exerciseIdsForTemplate = (Array.isArray(item.exerciseIds) ? item.exerciseIds : [])
+          .map(String).filter((exerciseId) => exerciseIds.has(exerciseId) && !seen.has(exerciseId) && seen.add(exerciseId));
+        if (!exerciseIdsForTemplate.length) continue;
+        templateIds.add(id);
+        templates.push({
+          id, name, exerciseIds: exerciseIdsForTemplate,
+          createdAt: String(item.createdAt || new Date().toISOString()),
+          updatedAt: String(item.updatedAt || item.createdAt || new Date().toISOString()),
+        });
+      }
+    }
+    let activeTemplateSession = null;
+    if (isPlainObject(raw.activeTemplateSession) && templateIds.has(String(raw.activeTemplateSession.templateId))) {
+      const template = templates.find((item) => item.id === String(raw.activeTemplateSession.templateId));
+      const seen = new Set();
+      activeTemplateSession = {
+        templateId: template.id,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.activeTemplateSession.date || ''))
+          ? String(raw.activeTemplateSession.date) : localDateString(),
+        completedExerciseIds: (Array.isArray(raw.activeTemplateSession.completedExerciseIds)
+          ? raw.activeTemplateSession.completedExerciseIds : []).map(String)
+          .filter((id) => template.exerciseIds.includes(id) && !seen.has(id) && seen.add(id)),
+        startedAt: String(raw.activeTemplateSession.startedAt || new Date().toISOString()),
+      };
+    }
     const selectedExerciseId = exerciseIds.has(String(raw.selectedExerciseId))
       ? String(raw.selectedExerciseId)
       : (exercises[0]?.id ?? null);
 
-    return { exercises, workouts, selectedExerciseId };
+    return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId };
   }
 
-  let data = { exercises: [], workouts: [], selectedExerciseId: null };
+  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null };
 
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
     const record = { i: exercise.id, n: exercise.name, m: exercise.muscle || 'Övrigt' };
+    if (exercise.favorite) record.f = 1;
     if (Number.isFinite(created)) record.c = created;
     return record;
   }
@@ -282,12 +356,22 @@
     return record;
   }
 
-  function expandData(exercises, workouts, selectedExerciseId) {
+  function compactTemplate(template) {
+    const created = Date.parse(template.createdAt);
+    const updated = Date.parse(template.updatedAt);
+    const record = { i: template.id, n: template.name, x: [...template.exerciseIds] };
+    if (Number.isFinite(created)) record.c = created;
+    if (Number.isFinite(updated)) record.u = updated;
+    return record;
+  }
+
+  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null) {
     return sanitizeData({
       exercises: exercises.map((item) => ({
         id: item.i,
         name: item.n,
         muscle: item.m || '',
+        favorite: item.f === 1,
         createdAt: item.c ? new Date(item.c).toISOString() : new Date().toISOString(),
       })),
       workouts: workouts.map((item) => ({
@@ -301,6 +385,12 @@
             : set)
           : [],
       })),
+      templates: (Array.isArray(templates) ? templates : []).map((item) => isPlainObject(item) && item.i ? ({
+        id: item.i, name: item.n, exerciseIds: item.x,
+        createdAt: item.c ? new Date(item.c).toISOString() : new Date().toISOString(),
+        updatedAt: item.u ? new Date(item.u).toISOString() : new Date().toISOString(),
+      }) : item),
+      activeTemplateSession,
       selectedExerciseId,
     });
   }
@@ -318,7 +408,7 @@
           localStorage.removeItem(STORAGE_KEY);
         } catch { /* backup is best effort */ }
       }
-      return { exercises: [], workouts: [], selectedExerciseId: null };
+      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null };
     }
   }
 
@@ -358,12 +448,17 @@
 
   async function readDatabase() {
     const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
-    const [exercises, workouts, selected] = await Promise.all([
+    const [exercises, workouts, selected, templates, activeTemplateSession] = await Promise.all([
       idbRequest(tx.objectStore('exercises').getAll()),
       idbRequest(tx.objectStore('workouts').getAll()),
       idbRequest(tx.objectStore('meta').get('selected')),
+      idbRequest(tx.objectStore('meta').get('templates')),
+      idbRequest(tx.objectStore('meta').get('activeTemplateSession')),
     ]);
-    return { exercises, workouts, selectedExerciseId: selected?.v ?? null };
+    return {
+      exercises, workouts, selectedExerciseId: selected?.v ?? null,
+      templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null,
+    };
   }
 
   function writeDatabase() {
@@ -378,6 +473,8 @@
       data.exercises.forEach((exercise) => exercises.put(compactExercise(exercise)));
       data.workouts.forEach((workout) => workouts.put(compactWorkout(workout)));
       meta.put({ k: 'selected', v: data.selectedExerciseId });
+      meta.put({ k: 'templates', v: (data.templates || []).map(compactTemplate) });
+      meta.put({ k: 'activeTemplateSession', v: data.activeTemplateSession || null });
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => reject(tx.error || new Error('IndexedDB-fel'));
       tx.onabort = () => reject(tx.error || new Error('IndexedDB avbruten'));
@@ -389,6 +486,8 @@
     const compact = {
       e: data.exercises.map(compactExercise),
       w: data.workouts.map(compactWorkout),
+      t: (data.templates || []).map(compactTemplate),
+      a: data.activeTemplateSession || null,
       s: data.selectedExerciseId,
     };
     const bytes = new Blob([JSON.stringify(compact)]).size;
@@ -424,8 +523,10 @@
       db = await openDatabase();
       usingIndexedDb = true;
       const stored = await readDatabase();
-      if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId) {
-        data = expandData(stored.exercises, stored.workouts, stored.selectedExerciseId);
+      if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId
+          || stored.templates?.length || stored.activeTemplateSession) {
+        data = expandData(stored.exercises, stored.workouts, stored.selectedExerciseId,
+          stored.templates, stored.activeTemplateSession);
       } else {
         const legacy = parseLegacyData();
         if (legacy) {
@@ -442,7 +543,7 @@
     } catch {
       usingIndexedDb = false;
       db = null;
-      data = parseLegacyData() || { exercises: [], workouts: [], selectedExerciseId: null };
+      data = parseLegacyData() || { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null };
     }
     updateStorageInfo();
   }
@@ -482,6 +583,8 @@
 
   async function restoreSnapshot(snapshot, message) {
     data = JSON.parse(JSON.stringify(snapshot));
+    data.templates = Array.isArray(data.templates) ? data.templates : [];
+    data.activeTemplateSession = data.activeTemplateSession || null;
     historyExpanded = false;
     if (!await saveData()) return;
     render();
@@ -551,12 +654,259 @@
 
   function sortedExercises() {
     return [...data.exercises].sort((a, b) => {
+      const favoriteOrder = Number(Boolean(b.favorite)) - Number(Boolean(a.favorite));
+      if (favoriteOrder) return favoriteOrder;
       const aLatest = latestWorkout(a.id)?.date || a.createdAt.slice(0, 10);
       const bLatest = latestWorkout(b.id)?.date || b.createdAt.slice(0, 10);
       return bLatest.localeCompare(aLatest)
         || b.createdAt.localeCompare(a.createdAt)
         || a.name.localeCompare(b.name, 'sv-SE');
     });
+  }
+
+
+  function chronologicalWorkouts(exerciseId) {
+    return data.workouts.map((workout, index) => ({ workout, index }))
+      .filter(({ workout }) => workout.exerciseId === exerciseId)
+      .sort((a, b) => a.workout.date.localeCompare(b.workout.date) || a.index - b.index)
+      .map(({ workout }) => workout);
+  }
+
+  function workoutMetrics(workout) {
+    let maxWeight = 0; let reps = 0; let repsWeight = 0;
+    for (const set of workout.sets) {
+      maxWeight = Math.max(maxWeight, set.weight);
+      if (set.reps > reps || (set.reps === reps && set.weight > repsWeight)) {
+        reps = set.reps; repsWeight = set.weight;
+      }
+    }
+    return { maxWeight, reps, repsWeight, volume: workoutVolume(workout) };
+  }
+
+  function beatsRecord(metrics, record) {
+    if (!record) return { maxWeight: metrics.maxWeight > 0, reps: metrics.reps > 0, volume: metrics.volume > 0 };
+    return {
+      maxWeight: metrics.maxWeight > 0 && metrics.maxWeight > record.maxWeight.value,
+      reps: metrics.reps > record.reps.value
+        || (metrics.reps === record.reps.value && metrics.repsWeight > record.reps.weight),
+      volume: metrics.volume > 0 && metrics.volume > record.volume.value,
+    };
+  }
+
+  function personalRecords(exerciseId) {
+    const workouts = chronologicalWorkouts(exerciseId);
+    if (!workouts.length) return null;
+    let record = null;
+    for (const workout of workouts) {
+      const m = workoutMetrics(workout);
+      if (!record) {
+        record = {
+          maxWeight: { value: m.maxWeight, workoutId: workout.id, date: workout.date },
+          reps: { value: m.reps, weight: m.repsWeight, workoutId: workout.id, date: workout.date },
+          volume: { value: m.volume, workoutId: workout.id, date: workout.date },
+        };
+        continue;
+      }
+      const beats = beatsRecord(m, record);
+      if (beats.maxWeight) record.maxWeight = { value: m.maxWeight, workoutId: workout.id, date: workout.date };
+      if (beats.reps) record.reps = { value: m.reps, weight: m.repsWeight, workoutId: workout.id, date: workout.date };
+      if (beats.volume) record.volume = { value: m.volume, workoutId: workout.id, date: workout.date };
+    }
+    return record;
+  }
+
+  function prEventsByWorkout(exerciseId) {
+    const events = new Map(); let record = null;
+    for (const workout of chronologicalWorkouts(exerciseId)) {
+      const m = workoutMetrics(workout);
+      if (!record) {
+        record = {
+          maxWeight: { value: m.maxWeight }, reps: { value: m.reps, weight: m.repsWeight },
+          volume: { value: m.volume },
+        };
+        continue;
+      }
+      const beats = beatsRecord(m, record);
+      const labels = [];
+      if (beats.maxWeight) { labels.push('PR vikt'); record.maxWeight = { value: m.maxWeight }; }
+      if (beats.reps) { labels.push('PR reps'); record.reps = { value: m.reps, weight: m.repsWeight }; }
+      if (beats.volume) { labels.push('PR volym'); record.volume = { value: m.volume }; }
+      if (labels.length) events.set(workout.id, labels);
+    }
+    return events;
+  }
+
+  function latestHoldsPr(exerciseId) {
+    const workouts = exerciseWorkouts(exerciseId);
+    if (workouts.length < 2) return false;
+    const record = personalRecords(exerciseId);
+    return Boolean(record && [record.maxWeight, record.reps, record.volume]
+      .some((item) => item.workoutId === workouts[0].id));
+  }
+
+  function renderPrSummary() {
+    const exercise = selectedExercise();
+    const record = exercise ? personalRecords(exercise.id) : null;
+    const set = (el, text) => { if (el) el.textContent = text; };
+    if (!record) { set(els.prMax, '–'); set(els.prReps, '–'); set(els.prVolume, '–'); return; }
+    set(els.prMax, record.maxWeight.value > 0
+      ? `${formatKg(record.maxWeight.value)} · ${formatShortDate(record.maxWeight.date)}` : '–');
+    set(els.prReps, `${record.reps.value} reps × ${formatKg(record.reps.weight)} · ${formatShortDate(record.reps.date)}`);
+    set(els.prVolume, record.volume.value > 0
+      ? `${formatKg(record.volume.value)} · ${formatShortDate(record.volume.date)}` : '–');
+    if (els.prSummary) els.prSummary.hidden = false;
+  }
+
+  function searchKey(value) {
+    return String(value ?? '').toLocaleLowerCase('sv-SE').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').trim();
+  }
+
+  function exerciseMatchesSearch(exercise, group) {
+    const query = searchKey(categorySearchQuery);
+    if (!query) return true;
+    const haystack = searchKey(`${exercise.name} ${group}`);
+    return query.split(/\s+/).every((word) => haystack.includes(word));
+  }
+
+  function renderWeeklySummary() {
+    const list = els.weeklyList || $('weeklyList');
+    const summary = els.weeklySummary || $('weeklySummary');
+    const target = list;
+    if (!target) return;
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6);
+    const start = localDateString(monday); const end = localDateString(sunday);
+    const totals = new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0, volume: 0 }]));
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    for (const workout of data.workouts) {
+      if (workout.date < start || workout.date > end) continue;
+      const exercise = byId.get(workout.exerciseId);
+      if (!exercise) continue;
+      const total = totals.get(normalizeMuscle(exercise.muscle, exercise.name));
+      total.sets += workout.sets.length;
+      total.volume += workoutVolume(workout);
+    }
+    const maxSets = Math.max(0, ...[...totals.values()].map((item) => item.sets));
+    target.innerHTML = MUSCLE_GROUPS.map((group) => {
+      const total = totals.get(group);
+      const width = maxSets ? Math.round((total.sets / maxSets) * 100) : 0;
+      return `<div class="weekly-item">
+        <span class="weekly-group">${escapeHtml(group)}</span>
+        <span class="weekly-bar" aria-hidden="true"><span class="weekly-bar-fill" style="width:${width}%"></span></span>
+        <span class="weekly-value">${total.sets} set · ${escapeHtml(formatKg(total.volume))}</span>
+      </div>`;
+    }).join('');
+    if (summary) summary.hidden = false;
+  }
+
+  function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
+
+  function renderTemplates() {
+    const list = els.templateList || $('templateList');
+    if (!list) return;
+    const templates = data.templates || [];
+    const empty = els.templatesEmpty || $('templatesEmpty');
+    if (empty) empty.hidden = templates.length > 0;
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    list.innerHTML = templates.map((template) => {
+      const names = template.exerciseIds.map((id) => byId.get(id)?.name).filter(Boolean);
+      const isActive = data.activeTemplateSession?.templateId === template.id;
+      return `<article class="template-card">
+        <div class="template-card-main">
+          <strong class="template-name truncate">${escapeHtml(template.name)}</strong>
+          <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
+          <span class="template-exercises">${escapeHtml(names.join(' · '))}</span>
+        </div>
+        <div class="template-actions">
+          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>
+          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}">Redigera</button>
+          <button type="button" class="ghost" data-delete-template-id="${escapeHtml(template.id)}">Ta bort</button>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function renderTemplateRun() {
+    const list = els.templateRunList || $('templateRunList');
+    if (!list) return;
+    const session = data.activeTemplateSession;
+    const template = session ? templateById(session.templateId) : null;
+    if (!template) {
+      if (els.templateRunHeading) els.templateRunHeading.textContent = 'Mallar';
+      if (els.templateRunMeta) els.templateRunMeta.textContent = 'Inget pågående pass.';
+      if (els.templateProgressFill) els.templateProgressFill.style.width = '0%';
+      list.innerHTML = '<p class="empty">Starta en mall för att börja passet.</p>';
+      return;
+    }
+    const completed = new Set(session.completedExerciseIds || []);
+    const doneCount = template.exerciseIds.filter((id) => completed.has(id)).length;
+    const nextId = template.exerciseIds.find((id) => !completed.has(id));
+    if (els.templateRunHeading) els.templateRunHeading.textContent = template.name;
+    if (els.templateRunMeta) {
+      els.templateRunMeta.textContent = `${formatDate(session.date)} · ${doneCount} av ${template.exerciseIds.length} klara`
+        + (doneCount === template.exerciseIds.length ? ' · Passet är klart' : '');
+    }
+    if (els.templateProgressFill) {
+      els.templateProgressFill.style.width = `${template.exerciseIds.length ? (doneCount / template.exerciseIds.length) * 100 : 0}%`;
+    }
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    list.innerHTML = template.exerciseIds.map((id) => {
+      const exercise = byId.get(id);
+      if (!exercise) return '';
+      const done = completed.has(id);
+      return `<article class="template-run-item${done ? ' done' : ''}${id === nextId ? ' next' : ''}">
+        <label class="template-done-label">
+          <input type="checkbox" data-template-done-id="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="Markera ${escapeHtml(exercise.name)} som klar">
+        </label>
+        <span class="template-run-main">
+          <strong class="truncate">${escapeHtml(exercise.name)}</strong>
+          <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
+        </span>
+        <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">Logga</button>
+      </article>`;
+    }).join('');
+  }
+
+  function renderTemplateSelected() {
+    const target = els.templateSelectedList || $('templateSelectedList');
+    if (!target) return;
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    target.innerHTML = templateDraftExerciseIds.length ? templateDraftExerciseIds.map((id, index) => {
+      const exercise = byId.get(id);
+      if (!exercise) return '';
+      return `<div class="template-selected-item">
+        <span class="truncate">${index + 1}. ${escapeHtml(exercise.name)}</span>
+        <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
+        <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="1" ${index === templateDraftExerciseIds.length - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
+        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}">Ta bort</button>
+      </div>`;
+    }).join('') : '<p class="empty">Inga övningar valda ännu.</p>';
+  }
+
+  function renderTemplatePicker() {
+    const target = els.templateExercisePicker || $('templateExercisePicker');
+    if (!target) return;
+    if (!data.exercises.length) {
+      target.innerHTML = '<p class="empty">Lägg till övningar under Ny övning först.</p>';
+      renderTemplateSelected();
+      return;
+    }
+    const sorted = sortedExercises();
+    target.innerHTML = MUSCLE_GROUPS.map((group) => {
+      const exercises = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
+      if (!exercises.length) return '';
+      return `<section class="template-picker-group" aria-label="${escapeHtml(group)}">
+        <h3>${escapeHtml(group)}</h3>
+        ${exercises.map((exercise) => `<label class="template-picker-item">
+          <input type="checkbox" data-template-pick-id="${escapeHtml(exercise.id)}" ${templateDraftExerciseIds.includes(exercise.id) ? 'checked' : ''}>
+          <span>${escapeHtml(exercise.name)}</span>
+        </label>`).join('')}
+      </section>`;
+    }).join('');
+    renderTemplateSelected();
   }
 
 
@@ -605,7 +955,7 @@
       ? `${exercise.muscle || 'Övrigt'} · ${workouts.length} pass`
       : `${workouts.length} pass`;
     return `
-        <article class="exercise-item exercise-card${active ? ' active' : ''}">
+        <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}">
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
             <span class="exercise-main exercise-card-main">
               <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
@@ -614,9 +964,11 @@
               <span class="exercise-trend truncate">${escapeHtml(trendText(exercise.id))}</span>
               ${sparklineSvg(exercise.id)}
             </span>
+            ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
             ${active ? '<span class="selected-badge">Vald</span>' : ''}
             <span class="exercise-chevron" aria-hidden="true">›</span>
           </button>
+          <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
           <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
           <button type="button" class="delete-exercise-btn" data-delete-id="${escapeHtml(exercise.id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">Ta bort</button>
         </article>`;
@@ -626,14 +978,22 @@
   function renderCategories() {
     const categoryList = els.categoryList || $('categoryList');
     if (!categoryList) return;
+    if (els.categorySearch && els.categorySearch.value !== categorySearchQuery) {
+      categorySearchQuery = els.categorySearch.value;
+    }
+    const searching = Boolean(searchKey(categorySearchQuery));
     const categoriesEmpty = els.categoriesEmpty || $('categoriesEmpty');
     if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
-    categoryList.innerHTML = MUSCLE_GROUPS.map((group) => {
-      const exercises = sorted.filter(
-        (exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group,
-      );
-      const countText = exercises.length === 1 ? '1 övning' : `${exercises.length} övningar`;
+    let matchCount = 0;
+    const sections = MUSCLE_GROUPS.map((group) => {
+      const all = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
+      const exercises = searching ? all.filter((exercise) => exerciseMatchesSearch(exercise, group)) : all;
+      matchCount += exercises.length;
+      if (searching && !exercises.length) return '';
+      const countText = searching
+        ? `${exercises.length} av ${all.length} övningar`
+        : (exercises.length === 1 ? '1 övning' : `${exercises.length} övningar`);
       const body = exercises.length
         ? `<div class="exercise-list category-exercise-list">${exercises.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
@@ -646,6 +1006,14 @@
           ${body}
         </section>`;
     }).join('');
+    categoryList.innerHTML = sections;
+    const noResults = els.categoryNoResults || $('categoryNoResults');
+    if (noResults) noResults.hidden = !(searching && data.exercises.length && matchCount === 0);
+    const clear = els.categorySearchClear || $('categorySearchClear');
+    if (clear) clear.hidden = !categorySearchQuery;
+    const status = els.categorySearchStatus || $('categorySearchStatus');
+    if (status) status.textContent = searching ? `${matchCount} ${matchCount === 1 ? 'träff' : 'träffar'}` : '';
+    renderWeeklySummary();
   }
 
   function renderDetail() {
@@ -664,7 +1032,7 @@
     }
     if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Ny övning';
+      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : returnView === 'templates' ? '‹ Mallar' : returnView === 'templateRun' ? '‹ Passet' : '‹ Ny övning';
     }
   }
 
@@ -811,6 +1179,12 @@
       body = `<path class="chart-area" d="${area}" fill="url(#${gradientId})"></path>
         <path class="chart-line" d="${line}"></path>`;
     }
+    const record = personalRecords(exerciseId);
+    const recordItem = record ? (metric === 'volume' ? record.volume : record.maxWeight) : null;
+    const prIndex = recordItem && points.length > 1
+      ? points.findIndex((point) => point.date === recordItem.date) : -1;
+    const prMarker = prIndex >= 0 ? `<circle class="chart-point-pr" cx="${coords[prIndex][0].toFixed(1)}" cy="${coords[prIndex][1].toFixed(1)}" r="8"></circle>
+      <text class="chart-pr-label" x="${coords[prIndex][0].toFixed(1)}" y="${(coords[prIndex][1] < margin.top + 26 ? coords[prIndex][1] + 26 : coords[prIndex][1] - 14).toFixed(1)}" text-anchor="${coords[prIndex][0] > width - 40 ? 'end' : coords[prIndex][0] < 44 ? 'start' : 'middle'}">PR</text>` : '';
     const pointRadius = points.length > 24 ? 2.5 : 3;
     const dots = coords.map(([x, y], index) => index === latestIndex ? '' :
       `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}"></circle>`).join('');
@@ -820,7 +1194,7 @@
         <stop offset="100%" stop-color="#A6E86B" stop-opacity="0"></stop>
       </linearGradient></defs>
       <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end">kg</text>
-      ${grid}${body}${dots}
+      ${grid}${body}${dots}${prMarker}
       <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7"></circle>
       <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5"></circle>
       <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 44 ? 'end' : 'middle'}">${escapeHtml(formatKg(points[latestIndex].value))}</text>
@@ -830,6 +1204,7 @@
 
   function renderProgression() {
     renderMetricButtons();
+    renderPrSummary();
     const exercise = selectedExercise();
     const points = exercise ? progressionPoints(exercise.id, metric) : [];
     const hasData = Boolean(exercise && points.length);
@@ -900,11 +1275,13 @@
     }
 
     const visible = historyExpanded ? workouts : workouts.slice(0, 5);
+    const prEvents = prEventsByWorkout(exercise.id);
     if (!els.historyList) return;
     els.historyList.innerHTML = visible.map((workout) => `
       <article class="history-item">
         <div class="history-main">
           <strong class="history-date truncate">${escapeHtml(formatDate(workout.date))}</strong>
+          ${(prEvents.get(workout.id) || []).map((label) => `<span class="pr-badge">${escapeHtml(label)}</span>`).join('')}
           <span class="history-sets break-words">${escapeHtml(formatSets(workout))}</span>
           <span>Volym: ${escapeHtml(formatKg(workoutVolume(workout)))}</span>
           ${workout.note ? `<span class="history-note break-words">${escapeHtml(workout.note)}</span>` : ''}
@@ -915,7 +1292,7 @@
   }
 
   function render() {
-    for (const renderPart of [renderCategories, renderDetail, renderLog, renderProgression, renderHistory]) {
+    for (const renderPart of [renderCategories, renderWeeklySummary, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory]) {
       try { renderPart(); } catch { /* keep other views rendering */ }
     }
   }
@@ -1021,8 +1398,12 @@
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
     if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
     if (els.stopwatchView) els.stopwatchView.hidden = view !== 'stopwatch';
-    const activeTab = view === 'exercise' ? returnView : view;
-    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navStopwatch, 'stopwatch']]) {
+    const templatesView = els.templatesView || $('templatesView');
+    const templateRunView = els.templateRunView || $('templateRunView');
+    if (templatesView) templatesView.hidden = view !== 'templates';
+    if (templateRunView) templateRunView.hidden = view !== 'templateRun';
+    const activeTab = view === 'exercise' ? returnView : view === 'templateRun' ? 'templates' : view;
+    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navStopwatch, 'stopwatch']]) {
       if (!el) continue;
       const isActive = tab === activeTab;
       el.classList.toggle('active', isActive);
@@ -1030,7 +1411,7 @@
       else el.removeAttribute('aria-current');
     }
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Ny övning';
+      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : returnView === 'templates' ? '‹ Mallar' : returnView === 'templateRun' ? '‹ Passet' : '‹ Ny övning';
     }
   }
 
@@ -1067,6 +1448,37 @@
       window.requestAnimationFrame(focusDetail);
       return;
     }
+    const templateRunMatch = window.location.hash.match(/^#\/templates\/([^/]+)\/run$/);
+    if (templateRunMatch) {
+      let templateId = templateRunMatch[1];
+      try { templateId = decodeURIComponent(templateId); } catch { /* keep raw */ }
+      const template = templateById(templateId);
+      if (!template) {
+        window.history.replaceState(null, '', '#/templates');
+        showView('templates'); render(); return;
+      }
+      if (data.activeTemplateSession?.templateId !== template.id) {
+        data.activeTemplateSession = {
+          templateId: template.id, date: localDateString(), completedExerciseIds: [],
+          startedAt: new Date().toISOString(),
+        };
+        saveData();
+      }
+      showView('templateRun'); render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        (els.templateRunHeading || $('templateRunHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/templates') {
+      showView('templates'); render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: Math.max(0, templatesScrollY), behavior: 'instant' });
+        (els.templatesHeading || $('templatesHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
     if (window.location.hash === '#/stopwatch') {
       showView('stopwatch');
       render();
@@ -1093,10 +1505,11 @@
 
   async function openExercise(id, { focus = 'heading' } = {}) {
     if (!data.exercises.some((exercise) => exercise.id === id)) return false;
-    if (currentView === 'overview' || currentView === 'categories') {
+    if (['overview', 'categories', 'templates', 'templateRun'].includes(currentView)) {
       returnView = currentView;
       if (currentView === 'overview') overviewScrollY = window.scrollY;
-      else categoriesScrollY = window.scrollY;
+      else if (currentView === 'categories') categoriesScrollY = window.scrollY;
+      else if (currentView === 'templates') templatesScrollY = window.scrollY;
     }
     data.selectedExerciseId = id;
     historyExpanded = false;
@@ -1110,7 +1523,10 @@
 
   function closeExercise() {
     if (window.location.hash.startsWith('#/exercise/')) {
-      window.location.hash = returnView === 'categories' ? '#/categories' : '#/';
+      window.location.hash = returnView === 'categories' ? '#/categories'
+        : returnView === 'templates' ? '#/templates'
+        : returnView === 'templateRun' && data.activeTemplateSession
+          ? `#/templates/${encodeURIComponent(data.activeTemplateSession.templateId)}/run` : '#/';
     } else handleRoute();
   }
 
@@ -1154,7 +1570,7 @@
       showToast(`${existing.name} finns under ${normalizeMuscle(existing.muscle, existing.name)}.`);
       return existing;
     }
-    const exercise = { id: uid(), name, muscle: resolvedMuscle, createdAt: new Date().toISOString() };
+    const exercise = { id: uid(), name, muscle: resolvedMuscle, favorite: false, createdAt: new Date().toISOString() };
     const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
     data.selectedExerciseId = exercise.id;
@@ -1191,6 +1607,17 @@
 
 
   async function handleExerciseListClick(event) {
+    const favoriteButton = event.target.closest('[data-favorite-id]');
+    if (favoriteButton) {
+      const exercise = data.exercises.find((item) => item.id === favoriteButton.dataset.favoriteId);
+      if (!exercise) return;
+      const previous = Boolean(exercise.favorite);
+      exercise.favorite = !previous;
+      if (!await saveData()) { exercise.favorite = previous; render(); return; }
+      renderCategories();
+      document.querySelector(`[data-favorite-id="${CSS.escape(exercise.id)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const logButton = event.target.closest('[data-log-id]');
     if (logButton) { openQuickLog(logButton.dataset.logId, logButton); return; }
     const deleteButton = event.target.closest('[data-delete-id]');
@@ -1201,6 +1628,14 @@
       const wasSelected = data.selectedExerciseId === exercise.id;
       data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
       data.workouts = data.workouts.filter((workout) => workout.exerciseId !== exercise.id);
+      data.templates = (data.templates || []).map((template) => ({
+        ...template, exerciseIds: template.exerciseIds.filter((id) => id !== exercise.id),
+      })).filter((template) => template.exerciseIds.length);
+      if (data.activeTemplateSession) {
+        data.activeTemplateSession.completedExerciseIds =
+          (data.activeTemplateSession.completedExerciseIds || []).filter((id) => id !== exercise.id);
+        if (!templateById(data.activeTemplateSession.templateId)) data.activeTemplateSession = null;
+      }
       if (wasSelected) {
         data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
         historyExpanded = false;
@@ -1285,6 +1720,10 @@
   els.editWorkoutAddSetBtn?.addEventListener('click', () => addSetTo(els.editWorkoutSets));
 
   async function saveWorkout(exercise, date, sets, note = '') {
+    const previousWorkouts = chronologicalWorkouts(exercise.id);
+    const previousRecord = personalRecords(exercise.id);
+    const isBackdated = previousWorkouts.length
+      && date < previousWorkouts[previousWorkouts.length - 1].date;
     const workout = { id: uid(), exerciseId: exercise.id, date, sets };
     const normalizedNote = normalizeNote(note);
     if (normalizedNote) workout.note = normalizedNote;
@@ -1296,6 +1735,18 @@
     }
     render();
     const maxWeight = Math.max(...sets.map((set) => set.weight));
+    if (previousRecord && !isBackdated) {
+      const m = workoutMetrics(workout);
+      const beats = beatsRecord(m, previousRecord);
+      const parts = [];
+      if (beats.maxWeight) parts.push(`maxvikt ${formatKg(m.maxWeight)}`);
+      if (beats.reps) parts.push(`${m.reps} reps × ${formatKg(m.repsWeight)}`);
+      if (beats.volume) parts.push(`volym ${formatKg(m.volume)}`);
+      if (parts.length) {
+        showToast(`Nytt PR! ${exercise.name}: ${parts.join(' · ')}.`);
+        return true;
+      }
+    }
     showToast(`${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
     return true;
   }
@@ -1328,7 +1779,7 @@
   function closeModal(backdrop, dialog) {
     if (backdrop) backdrop.hidden = true;
     if (dialog) dialog.hidden = true;
-    if (![els.quickLogBackdrop, els.editExerciseBackdrop, els.editWorkoutBackdrop]
+    if (![els.quickLogBackdrop, els.editExerciseBackdrop, els.editWorkoutBackdrop, els.templateEditorBackdrop || $('templateEditorBackdrop')]
       .some((el) => el && !el.hidden)) {
       document.body?.classList.remove('modal-open');
     }
@@ -1341,7 +1792,7 @@
     target?.focus({ preventScroll: true });
   }
 
-  function openQuickLog(exerciseId, trigger = null) {
+  function openQuickLog(exerciseId, trigger = null, { onSaved = null } = {}) {
     const exercise = data.exercises.find((item) => item.id === exerciseId);
     if (!exercise) return;
     if (!els.quickLogBackdrop || !els.quickLogSets) {
@@ -1350,6 +1801,7 @@
     }
     quickLogExerciseId = exercise.id;
     quickLogReturnFocus = trigger;
+    quickLogOnSaved = onSaved;
     const latest = latestWorkout(exercise.id);
     if (els.quickLogTitle) els.quickLogTitle.textContent = exercise.name;
     if (els.quickLogMeta) {
@@ -1374,6 +1826,7 @@
     const trigger = quickLogReturnFocus;
     quickLogExerciseId = null;
     quickLogReturnFocus = null;
+    quickLogOnSaved = null;
     closeModal(els.quickLogBackdrop, els.quickLogDialog);
     focusReturn(trigger, exerciseId ? `[data-log-id="${CSS.escape(exerciseId)}"]` : null);
   }
@@ -1406,13 +1859,212 @@
     try {
       if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '')) {
         if (els.quickLogNote) els.quickLogNote.value = '';
+        const onSaved = quickLogOnSaved;
         closeQuickLog();
+        if (onSaved) await onSaved(exercise.id);
       }
     } finally {
       quickLogSaving = false;
       if (els.quickLogSave) els.quickLogSave.disabled = false;
     }
   });
+
+  function clearCategorySearch() {
+    categorySearchQuery = '';
+    if (els.categorySearch) els.categorySearch.value = '';
+    renderCategories();
+    els.categorySearch?.focus({ preventScroll: true });
+  }
+  els.categorySearch?.addEventListener('input', () => {
+    categorySearchQuery = els.categorySearch.value;
+    renderCategories();
+  });
+  els.categorySearch?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); clearCategorySearch(); }
+  });
+  els.categorySearchClear?.addEventListener('click', clearCategorySearch);
+
+  function openTemplateEditor(templateId = null, trigger = null, presetName = '') {
+    const template = templateId ? templateById(templateId) : null;
+    editingTemplateId = template?.id || null;
+    templateDraftExerciseIds = template ? [...template.exerciseIds] : [];
+    templateEditorReturnFocus = trigger;
+    const title = els.templateEditorTitle || $('templateEditorTitle');
+    if (title) title.textContent = template ? 'Redigera mall' : 'Ny mall';
+    const nameInput = els.templateName || $('templateName');
+    if (nameInput) { nameInput.value = template?.name || presetName; nameInput.removeAttribute('aria-invalid'); }
+    renderTemplatePicker();
+    openModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
+      els.templateEditorDialog || $('templateEditorDialog'));
+    window.requestAnimationFrame(() => nameInput?.focus({ preventScroll: true }));
+  }
+
+  function closeTemplateEditor() {
+    const trigger = templateEditorReturnFocus;
+    editingTemplateId = null;
+    templateDraftExerciseIds = [];
+    templateEditorReturnFocus = null;
+    closeModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
+      els.templateEditorDialog || $('templateEditorDialog'));
+    focusReturn(trigger, '#newTemplateBtn');
+  }
+
+  async function startTemplate(templateId) {
+    const template = templateById(templateId);
+    if (!template) return;
+    if (data.activeTemplateSession && data.activeTemplateSession.templateId !== template.id
+        && !window.confirm('Ett annat pass pågår. Starta den här mallen i stället? Sparade pass ligger kvar.')) return;
+    if (data.activeTemplateSession?.templateId !== template.id) {
+      const previousSession = data.activeTemplateSession;
+      data.activeTemplateSession = {
+        templateId: template.id, date: localDateString(), completedExerciseIds: [],
+        startedAt: new Date().toISOString(),
+      };
+      if (!await saveData()) { data.activeTemplateSession = previousSession; return; }
+    }
+    templatesScrollY = window.scrollY;
+    const target = `#/templates/${encodeURIComponent(template.id)}/run`;
+    if (window.location.hash === target) handleRoute();
+    else window.location.hash = target;
+  }
+
+  async function endTemplateSession(message) {
+    const previousSession = data.activeTemplateSession;
+    data.activeTemplateSession = null;
+    if (!await saveData()) { data.activeTemplateSession = previousSession; render(); return; }
+    render();
+    if (window.location.hash === '#/templates') handleRoute();
+    else window.location.hash = '#/templates';
+    showToast(message);
+  }
+
+  els.newTemplateBtn?.addEventListener('click', () => openTemplateEditor(null, els.newTemplateBtn));
+  (els.templatesView || $('templatesView'))?.addEventListener('click', async (event) => {
+    const preset = event.target.closest('[data-template-preset]');
+    if (preset) { openTemplateEditor(null, preset, preset.dataset.templatePreset); return; }
+    const start = event.target.closest('[data-start-template-id]');
+    if (start) { await startTemplate(start.dataset.startTemplateId); return; }
+    const edit = event.target.closest('[data-edit-template-id]');
+    if (edit) { openTemplateEditor(edit.dataset.editTemplateId, edit); return; }
+    const remove = event.target.closest('[data-delete-template-id]');
+    if (remove) {
+      const template = templateById(remove.dataset.deleteTemplateId);
+      if (!template || !window.confirm(`Ta bort mallen ${template.name}?`)) return;
+      const snapshot = snapshotData();
+      data.templates = data.templates.filter((item) => item.id !== template.id);
+      if (data.activeTemplateSession?.templateId === template.id) data.activeTemplateSession = null;
+      if (!await saveData()) { data = snapshot; render(); return; }
+      render();
+      showToast(`${template.name} togs bort.`, {
+        label: 'Ångra', onClick: () => restoreSnapshot(snapshot, `${template.name} återställdes.`),
+      });
+    }
+  });
+
+  (els.templateRunView || $('templateRunView'))?.addEventListener('click', async (event) => {
+    const log = event.target.closest('[data-template-log-id]');
+    if (log) {
+      openQuickLog(log.dataset.templateLogId, log, {
+        onSaved: async (exerciseId) => {
+          const session = data.activeTemplateSession;
+          if (session && !session.completedExerciseIds.includes(exerciseId)) {
+            session.completedExerciseIds.push(exerciseId);
+            await saveData();
+          }
+          render();
+          const next = document.querySelector('.template-run-item.next [data-template-log-id]');
+          next?.focus({ preventScroll: true });
+        },
+      });
+    }
+  });
+  (els.templateRunView || $('templateRunView'))?.addEventListener('change', async (event) => {
+    const checkbox = event.target.closest('[data-template-done-id]');
+    if (!checkbox || !data.activeTemplateSession) return;
+    const id = checkbox.dataset.templateDoneId;
+    const completed = new Set(data.activeTemplateSession.completedExerciseIds || []);
+    if (checkbox.checked) completed.add(id); else completed.delete(id);
+    data.activeTemplateSession.completedExerciseIds = [...completed];
+    if (!await saveData()) { renderTemplateRun(); return; }
+    renderTemplateRun();
+    document.querySelector(`[data-template-done-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  });
+  els.templateFinishBtn?.addEventListener('click', () => endTemplateSession('Passet avslutades.'));
+  els.templateCancelBtn?.addEventListener('click', () => {
+    if (window.confirm('Avbryta passet? Redan sparade övningar ligger kvar.')) {
+      endTemplateSession('Passet avbröts.');
+    }
+  });
+
+  (els.templateExercisePicker || $('templateExercisePicker'))?.addEventListener('change', (event) => {
+    const checkbox = event.target.closest('[data-template-pick-id]');
+    if (!checkbox) return;
+    const id = checkbox.dataset.templatePickId;
+    if (checkbox.checked && !templateDraftExerciseIds.includes(id)) templateDraftExerciseIds.push(id);
+    if (!checkbox.checked) templateDraftExerciseIds = templateDraftExerciseIds.filter((item) => item !== id);
+    renderTemplateSelected();
+  });
+  (els.templateSelectedList || $('templateSelectedList'))?.addEventListener('click', (event) => {
+    const move = event.target.closest('[data-template-move-id]');
+    if (move) {
+      const index = templateDraftExerciseIds.indexOf(move.dataset.templateMoveId);
+      const next = index + Number(move.dataset.direction);
+      if (index < 0 || next < 0 || next >= templateDraftExerciseIds.length) return;
+      [templateDraftExerciseIds[index], templateDraftExerciseIds[next]] =
+        [templateDraftExerciseIds[next], templateDraftExerciseIds[index]];
+      renderTemplateSelected();
+      return;
+    }
+    const remove = event.target.closest('[data-template-remove-id]');
+    if (remove) {
+      templateDraftExerciseIds = templateDraftExerciseIds.filter((id) => id !== remove.dataset.templateRemoveId);
+      const checkbox = document.querySelector(`[data-template-pick-id="${CSS.escape(remove.dataset.templateRemoveId)}"]`);
+      if (checkbox) checkbox.checked = false;
+      renderTemplateSelected();
+    }
+  });
+  els.templateEditorCancel?.addEventListener('click', (event) => {
+    event.preventDefault(); closeTemplateEditor();
+  });
+  els.templateEditorSave?.addEventListener('click', () => {
+    if (els.templateEditorSave.type !== 'submit') els.templateEditorForm?.requestSubmit();
+  });
+  (els.templateEditorBackdrop || $('templateEditorBackdrop'))?.addEventListener('click', (event) => {
+    if (event.target === (els.templateEditorBackdrop || $('templateEditorBackdrop'))) closeTemplateEditor();
+  });
+  els.templateEditorForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const nameInput = els.templateName || $('templateName');
+    const name = nameInput?.value.trim().slice(0, 80) || '';
+    if (!name) { if (nameInput) markInvalid(nameInput, 'Skriv ett namn på mallen.'); return; }
+    if (!templateDraftExerciseIds.length) { showToast('Välj minst en övning till mallen.'); return; }
+    const duplicate = (data.templates || []).some((item) => item.id !== editingTemplateId
+      && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
+    if (duplicate) { if (nameInput) markInvalid(nameInput, 'En annan mall har redan det namnet.'); return; }
+    const snapshot = snapshotData();
+    const now = new Date().toISOString();
+    if (editingTemplateId) {
+      const template = templateById(editingTemplateId);
+      if (!template) { closeTemplateEditor(); return; }
+      template.name = name;
+      template.exerciseIds = [...templateDraftExerciseIds];
+      template.updatedAt = now;
+      if (data.activeTemplateSession?.templateId === template.id) {
+        data.activeTemplateSession.completedExerciseIds =
+          data.activeTemplateSession.completedExerciseIds.filter((id) => template.exerciseIds.includes(id));
+      }
+    } else {
+      data.templates = data.templates || [];
+      data.templates.push({
+        id: uid(), name, exerciseIds: [...templateDraftExerciseIds], createdAt: now, updatedAt: now,
+      });
+    }
+    if (!await saveData()) { data = snapshot; render(); return; }
+    render();
+    closeTemplateEditor();
+    showToast(`${name} sparades.`);
+  });
+
 
   function openEditExercise(trigger = null) {
     const exercise = selectedExercise();
@@ -1553,7 +2205,8 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (editWorkoutId) closeEditWorkout();
+    if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) closeTemplateEditor();
+    else if (editWorkoutId) closeEditWorkout();
     else if (editExerciseReturnFocus || (els.editExerciseBackdrop && !els.editExerciseBackdrop.hidden)) closeEditExercise();
     else if (quickLogExerciseId) closeQuickLog();
   });
@@ -1706,7 +2359,7 @@
     for (const item of demo) {
       let exercise = findExerciseByName(item.name);
       if (!exercise) {
-        exercise = { id: uid(), name: item.name, muscle: item.muscle, createdAt: new Date().toISOString() };
+        exercise = { id: uid(), name: item.name, muscle: item.muscle, favorite: false, createdAt: new Date().toISOString() };
         data.exercises.push(exercise);
       }
       for (const [daysAgo, sets] of item.entries) {
@@ -1757,6 +2410,7 @@
       render();
       prefillSetsForSelected();
       if (currentView === 'exercise') closeExercise();
+      else handleRoute();
       showToast('Data importerades.');
     } catch {
       showToast('Kunde inte importera filen. Kontrollera att den är giltig Gymlogg-JSON.');
