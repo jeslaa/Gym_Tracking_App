@@ -1798,3 +1798,385 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
   .category-list .category-content,.category-list .category-body,
   .back-btn{transition:none}
 }
+
+/* ============================================================
+   V25: Ljus vit professionell design — flera accentfärger.
+   Override-tema: all layout/funktion ovan behålls, endast
+   färger, ytor, skuggor och kontraster byggs om.
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --bg:#f4f6f8; --card:#ffffff; --card-2:#f8fafc; --inset:#f1f5f9;
+  --text:#0f172a; --muted:#475569; --faint:#64748b;
+  --line:rgb(15 23 42/.10); --line-strong:rgb(15 23 42/.18);
+  --lime:#059669; --lime-dim:rgb(5 150 105/.12); --lime-text:#ffffff;
+  --danger:#dc2626; --danger-line:rgb(220 38 38/.45);
+  --emerald:#059669; --blue:#2563eb; --violet:#7c3aed; --coral:#ea580c;
+  --amber:#d97706; --teal:#0d9488; --pink:#db2777; --sky:#0284c7;
+  --shadow:0 10px 30px rgb(15 23 42/.08),0 2px 8px rgb(15 23 42/.05);
+}
+html{background:var(--bg)}
+body{
+  color:var(--text);
+  background:
+    radial-gradient(560px 300px at 110% -60px,rgb(124 58 237/.10),transparent 65%),
+    radial-gradient(520px 300px at -10% 0,rgb(5 150 105/.10),transparent 65%),
+    var(--bg);
+}
+::selection{background:rgb(37 99 235/.22)}
+.card{background:var(--card);border-color:var(--line);box-shadow:var(--shadow)}
+.empty{background:var(--card-2);border-color:var(--line-strong);color:var(--muted)}
+.eyebrow{color:var(--emerald)}
+.brand-mark{
+  background:linear-gradient(135deg,var(--emerald),var(--teal));color:#fff;border:0;
+  box-shadow:0 8px 20px rgb(5 150 105/.30);
+}
+.brand-mark svg{width:24px;height:24px}
+footer{color:var(--faint)}
+
+/* Knappar & kontroller */
+.primary{
+  background:linear-gradient(135deg,var(--emerald),var(--teal));color:#fff;border:0;
+  box-shadow:0 8px 20px rgb(5 150 105/.28);
+}
+.primary:hover{filter:brightness(1.06)}
+.ghost{background:#fff;color:var(--text);border-color:var(--line-strong)}
+.ghost:hover{border-color:var(--blue);color:var(--blue);background:rgb(37 99 235/.05)}
+.danger{background:#fff;color:var(--danger);border-color:var(--danger-line)}
+.danger:hover{background:rgb(220 38 38/.06)}
+:focus-visible{outline-color:var(--blue)}
+input,select,textarea{
+  background:#fff;color:var(--text);border-color:var(--line-strong);
+  box-shadow:inset 0 1px 2px rgb(15 23 42/.04);
+}
+input::placeholder,textarea::placeholder{color:#94a3b8}
+input:focus,select:focus,textarea:focus{
+  border-color:var(--blue);outline-color:rgb(37 99 235/.25);
+}
+#quickLogNote,#workoutNote,#editWorkoutNote{background:#fff;color:var(--text)}
+#quickLogNote:focus,#workoutNote:focus,#editWorkoutNote:focus{
+  border-color:var(--violet);outline-color:rgb(124 58 237/.22);
+}
+#quickLogNote:focus-visible,#workoutNote:focus-visible,#editWorkoutNote:focus-visible{outline-color:var(--violet)}
+.stepper-btn{background:var(--inset);color:var(--text);border-color:var(--line)}
+.stepper-btn:hover{border-color:var(--violet);color:var(--violet);background:rgb(124 58 237/.07)}
+.segmented{background:var(--inset);border-color:var(--line)}
+.segmented button{color:var(--muted)}
+.segmented button[aria-pressed="true"]{
+  background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;
+  box-shadow:0 6px 16px rgb(37 99 235/.28);
+}
+.selected-badge{background:linear-gradient(135deg,var(--emerald),var(--teal));color:#fff}
+
+/* Ny övning + Volym + Data */
+.overview-view .exercises-card{
+  background:linear-gradient(180deg,rgb(5 150 105/.06),transparent 55%),#fff;
+  border-color:rgb(5 150 105/.20);
+}
+.overview-view .exercise-form input:focus-visible,
+.overview-view .exercise-form select:focus-visible{outline-color:var(--emerald)}
+.overview-view .data-card,.categories-view .data-card{
+  background:#fff;border-color:var(--line);box-shadow:var(--shadow);
+}
+.weekly-section,.weekly-card{background:#fff;border-color:var(--line)}
+#weeklyToggle:hover,#historyToggle:hover,.history-toggle:hover{background:rgb(37 99 235/.04)}
+#weeklyToggle:active,#historyToggle:active,.history-toggle:active{background:rgb(37 99 235/.08)}
+#weeklyToggle:focus-visible,#historyToggle:focus-visible,.history-toggle:focus-visible{outline-color:var(--blue)}
+#weeklyToggle[aria-expanded="true"] .weekly-chevron,
+#weeklyToggle[aria-expanded="true"] .chevron,
+#weeklyToggle[aria-expanded="true"] svg{color:var(--blue)}
+.weekly-bar,.weekly-track{background:rgb(15 23 42/.08)}
+.weekly-fill,.weekly-bar-fill,.weekly-progress-fill{background:var(--emerald)}
+#weeklyList .weekly-row:nth-child(1) .weekly-fill{background:var(--pink)}
+#weeklyList .weekly-row:nth-child(2) .weekly-fill{background:var(--blue)}
+#weeklyList .weekly-row:nth-child(3) .weekly-fill{background:var(--emerald)}
+#weeklyList .weekly-row:nth-child(4) .weekly-fill{background:var(--amber)}
+#weeklyList .weekly-row:nth-child(5) .weekly-fill{background:var(--violet)}
+#weeklyList .weekly-row:nth-child(6) .weekly-fill{background:var(--sky)}
+#weeklyList .weekly-row:nth-child(7) .weekly-fill{background:var(--teal)}
+#weeklyList .weekly-row:nth-child(8) .weekly-fill{background:#94a3b8}
+.weekly-row.is-empty .weekly-fill,.weekly-item.is-empty .weekly-fill{background:rgb(15 23 42/.14)}
+
+/* Muskelgrupper: dropdowns med färg per grupp */
+.categories-card{background:#fff}
+.category-search input,#categorySearch{background:#fff}
+#categorySearchClear:hover,.category-search-clear:hover{color:var(--blue);background:rgb(37 99 235/.08)}
+.category-list .category-section{
+  background:#fff;border-color:var(--line);
+  box-shadow:inset 3px 0 0 var(--group-accent),0 4px 14px rgb(15 23 42/.05);
+}
+.category-list .category-section:nth-child(1){--group-accent:var(--pink)}
+.category-list .category-section:nth-child(2){--group-accent:var(--blue)}
+.category-list .category-section:nth-child(3){--group-accent:var(--emerald)}
+.category-list .category-section:nth-child(4){--group-accent:var(--amber)}
+.category-list .category-section:nth-child(5){--group-accent:var(--violet)}
+.category-list .category-section:nth-child(6){--group-accent:var(--sky)}
+.category-list .category-section:nth-child(7){--group-accent:var(--teal)}
+.category-list .category-section:nth-child(8){--group-accent:#64748b}
+.category-list .category-heading:hover,
+.category-list .category-toggle:hover{background:color-mix(in srgb,var(--group-accent) 6%,white)}
+.category-list .category-heading:active,
+.category-list .category-toggle:active{background:color-mix(in srgb,var(--group-accent) 11%,white)}
+.category-list .category-count{
+  background:color-mix(in srgb,var(--group-accent) 12%,white);
+  color:color-mix(in srgb,var(--group-accent) 78%,black);
+}
+.category-list .category-chevron,.category-list .chevron{
+  background:color-mix(in srgb,var(--group-accent) 12%,white);
+}
+.category-count{background:var(--inset);color:var(--muted)}
+.category-empty{color:var(--faint);border-color:var(--line-strong);background:var(--card-2)}
+
+/* Övningskort */
+.exercise-item{background:var(--card-2);border-color:var(--line)}
+.exercise-item.active{
+  border-color:rgb(5 150 105/.55);
+  background:linear-gradient(90deg,rgb(5 150 105/.10),#fff 58%);
+  box-shadow:inset 3px 0 0 var(--emerald);
+}
+.exercise-item.active .exercise-main span{color:var(--emerald)}
+.exercise-item.is-favorite,.exercise-card.is-favorite{
+  border-color:rgb(217 119 6/.45);box-shadow:inset 3px 0 0 var(--amber);
+}
+.exercise-trend{color:var(--emerald)}
+.exercise-trend.down,.exercise-trend.negative{color:var(--danger)}
+.sparkline-line{stroke:var(--blue)}
+.sparkline-area{fill:rgb(37 99 235/.14)}
+.sparkline-point{fill:#fff;stroke:var(--blue)}
+.sparkline-latest{fill:var(--blue);stroke:#fff}
+.exercise-chevron{color:#94a3b8}
+.exercise-item.active .exercise-chevron{color:var(--emerald)}
+.favorite-exercise-btn{color:#cbd5e1}
+.favorite-exercise-btn:hover{color:var(--amber);background:rgb(217 119 6/.10)}
+.favorite-exercise-btn.is-favorite,
+.favorite-exercise-btn[aria-pressed="true"]{color:var(--amber)}
+.favorite-exercise-btn:focus-visible{outline-color:var(--amber)}
+.log-workout-btn{
+  background:linear-gradient(135deg,var(--emerald),var(--teal));color:#fff;
+  box-shadow:0 6px 16px rgb(5 150 105/.25);
+}
+.delete-exercise-btn,.delete-workout-btn,.remove-set-btn{color:#94a3b8}
+.delete-exercise-btn:hover,.delete-workout-btn:hover,.remove-set-btn:hover{color:var(--danger)}
+
+/* Detalj / progression / historik */
+.back-btn{
+  background:#fff;color:var(--text);border-color:var(--line);
+  box-shadow:0 4px 14px rgb(15 23 42/.10);
+}
+.back-btn:hover{border-color:var(--blue);color:var(--blue);background:rgb(37 99 235/.05)}
+.back-btn:focus-visible{outline-color:var(--blue)}
+#editExerciseBtn{background:#fff;color:var(--muted);border-color:var(--line-strong)}
+#editExerciseBtn:hover{color:var(--violet);border-color:var(--violet)}
+.previous-result{background:rgb(124 58 237/.06);border-color:rgb(124 58 237/.18);color:var(--muted)}
+.set-row{background:var(--card-2);border-color:var(--line)}
+.log-actions{
+  background:rgb(255 255 255/.92);border-color:var(--line);
+  box-shadow:0 14px 34px rgb(15 23 42/.14);
+}
+.kpi-row>*{background:var(--card-2);border-color:var(--line)}
+.kpi-row>*:nth-child(1){background:rgb(37 99 235/.07)}
+.kpi-row>*:nth-child(2){background:rgb(5 150 105/.08)}
+.kpi-row>*:nth-child(3){background:rgb(124 58 237/.07)}
+.progression-track{background:rgb(15 23 42/.08)}
+.progression-fill{background:linear-gradient(90deg,var(--blue),var(--violet))}
+.progression-text strong{color:var(--blue)}
+.progression-chart{
+  background:
+    linear-gradient(to top,rgb(15 23 42/.05) 1px,transparent 1px) 0 25%/100% 25%,
+    #fbfcfe;
+  border-color:var(--line);
+}
+.chart-gridline{stroke:rgb(15 23 42/.10)}
+.chart-area{fill:rgb(37 99 235/.14)}
+.chart-line{stroke:var(--blue)}
+.chart-point{fill:#fff;stroke:var(--blue)}
+.chart-point-latest{fill:var(--violet);stroke:var(--violet)}
+.chart-point-latest-dot{fill:var(--violet);stroke:#fff}
+.chart-latest-ring{stroke:var(--violet)}
+.chart-latest-value{fill:var(--text)}
+.chart-bar{background:#cbd5e1}
+.chart-bar.latest{background:linear-gradient(180deg,var(--violet),var(--blue))}
+.chart-pr-ring{stroke:var(--amber)}
+.chart-point-pr{fill:var(--amber);stroke:#fff}
+.chart-pr-label{fill:var(--amber);stroke:#fff}
+.pr-item{background:rgb(217 119 6/.08);border-color:rgb(217 119 6/.30)}
+.pr-badge{
+  background:rgb(217 119 6/.14);border-color:rgb(217 119 6/.45);color:#92400e;
+}
+.pr-badge--max,.pr-badge--reps,.pr-badge--volume{color:#92400e}
+.history-item{background:var(--card-2);border-color:var(--line)}
+.history-note{
+  background:rgb(124 58 237/.07);border-left-color:var(--violet);color:var(--muted);
+}
+.edit-workout-btn{color:var(--muted)}
+.edit-workout-btn:hover{color:var(--blue)}
+#historyCount,.history-count,.history-count-pill,.count-pill{
+  background:var(--inset);border-color:var(--line);color:var(--muted);
+}
+#historyToggle[aria-expanded="true"] .history-chevron,
+#historyToggle[aria-expanded="true"] .chevron,
+#historyToggle[aria-expanded="true"] svg,
+.history-toggle[aria-expanded="true"] .history-chevron,
+.history-toggle[aria-expanded="true"] .chevron,
+.history-toggle[aria-expanded="true"] svg{color:var(--blue)}
+#historyMoreBtn,#historyLoadMoreBtn,#historyAllBtn,#historyShowAllBtn,
+#historyCollapseBtn,#historyCloseBtn,.history-more-btn,.history-load-more-btn,
+.history-all-btn,.history-show-all-btn,.history-collapse-btn{
+  background:#fff;border-color:var(--line-strong);color:var(--muted);
+}
+#historyMoreBtn:hover,#historyLoadMoreBtn:hover,#historyAllBtn:hover,
+#historyShowAllBtn:hover,#historyCollapseBtn:hover,#historyCloseBtn:hover,
+.history-more-btn:hover,.history-load-more-btn:hover,.history-all-btn:hover,
+.history-show-all-btn:hover,.history-collapse-btn:hover{
+  color:var(--blue);border-color:var(--blue);background:rgb(37 99 235/.05);
+}
+
+/* Mallar */
+.template-card{background:var(--card-2);border-color:var(--line)}
+.template-card:nth-child(3n+1){box-shadow:inset 3px 0 0 var(--emerald)}
+.template-card:nth-child(3n+2){box-shadow:inset 3px 0 0 var(--violet)}
+.template-card:nth-child(3n){box-shadow:inset 3px 0 0 var(--coral)}
+.template-count{background:#fff;border-color:var(--line);color:var(--muted)}
+.template-picker-item,.template-exercise-option{background:#fff;border-color:var(--line)}
+.template-picker-item:has(input:checked),.template-exercise-option:has(input:checked){
+  border-color:var(--violet);background:rgb(124 58 237/.07);
+}
+.template-picker-item input[type="checkbox"],
+.template-exercise-option input[type="checkbox"],
+.template-run-item input[type="checkbox"]{accent-color:var(--emerald)}
+.template-selected-item{background:rgb(5 150 105/.07);border-color:rgb(5 150 105/.35)}
+.template-selected-item button:hover{color:var(--emerald);background:rgb(5 150 105/.10)}
+.template-progress{background:rgb(15 23 42/.08)}
+#templateProgressFill,.template-progress-fill{background:linear-gradient(90deg,var(--emerald),var(--teal))}
+.template-run-item{background:var(--card-2);border-color:var(--line)}
+.template-run-item.next{
+  border-color:rgb(5 150 105/.60);
+  box-shadow:inset 3px 0 0 var(--emerald),0 0 0 1px rgb(5 150 105/.14);
+}
+.template-log-btn,[data-template-log-id]{
+  background:linear-gradient(135deg,var(--emerald),var(--teal));color:#fff;
+}
+.template-run-item.done .template-log-btn,
+.template-run-item.done [data-template-log-id]{
+  background:#fff;color:var(--muted);border-color:var(--line-strong);
+}
+.template-complete{background:rgb(5 150 105/.10);border-color:rgb(5 150 105/.40);color:#065f46}
+
+/* Stoppur */
+.stopwatch-card{background:#fff}
+.stopwatch-time,#stopwatchTime{
+  background:linear-gradient(90deg,var(--blue),var(--violet),var(--pink));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.stopwatch-actions .primary{background:linear-gradient(135deg,var(--emerald),var(--teal));color:#fff}
+.lap-item,#lapList>*{background:var(--card-2);border-color:var(--line);color:var(--muted)}
+.lap-item:nth-child(odd){box-shadow:inset 3px 0 0 var(--sky)}
+
+/* Garmin Snabböversikt — vita kort, färgade bars */
+#viewGarmin .garmin-section{background:transparent}
+#viewGarmin .garmin-status{color:var(--faint)}
+#viewGarmin .garmin-status.is-success{color:var(--emerald)}
+#viewGarmin .garmin-status.is-error{color:var(--danger)}
+#garminGrid>.garmin-card{
+  background:#fff;border:1px solid var(--line);
+  box-shadow:0 8px 24px rgb(15 23 42/.07),0 1px 4px rgb(15 23 42/.05);
+}
+#garminGrid>.garmin-card:nth-child(1){--bar:var(--violet)}
+#garminGrid>.garmin-card:nth-child(2){--bar:var(--emerald)}
+#garminGrid>.garmin-card:nth-child(3){--bar:var(--teal)}
+#garminGrid>.garmin-card:nth-child(4){--bar:var(--coral)}
+#garminGrid>.garmin-card:nth-child(5){--bar:var(--blue)}
+#garminGrid>.garmin-card:nth-child(6){--bar:var(--pink)}
+#garminGrid>.garmin-card--calories,#garminGrid>.garmin-card--wide{--bar:var(--amber)}
+#garminGrid .garmin-card-label,#garminGrid .garmin-label,
+#garminGrid>.garmin-card>span:first-child,#garminGrid .garmin-metric-label{color:var(--muted)}
+#garminGrid>.garmin-card>strong,#garminGrid .garmin-value,
+#garminGrid .garmin-bar-value,#garminGrid .garmin-metric-value,
+#garminGrid .garmin-wide-value{color:var(--text)}
+#garminGrid .garmin-card-sub,#garminGrid .garmin-sub,
+#garminGrid .garmin-meta,#garminGrid .garmin-metric-sub{color:var(--faint)}
+#garminGrid .garmin-bar,#garminGrid .garmin-progress,
+#garminGrid .garmin-meter,#garminGrid .garmin-bar-track{background:rgb(15 23 42/.08)}
+#garminGrid .garmin-bar-fill,#garminGrid .garmin-progress-fill,
+#garminGrid .garmin-meter-fill{box-shadow:none}
+#garminStepsBar.steps-low{background-color:#dc2626}
+#garminStepsBar.steps-mid{background-color:#f97316}
+#garminStepsBar.steps-high{background-color:#eab308}
+#garminStepsBar.steps-done{background-color:#16a34a}
+#viewGarmin .garmin-settings{border-top-color:var(--line)}
+#viewGarmin .garmin-settings input{background:#fff}
+#garminStatus,.garmin-status,#garminMessage,.garmin-message{
+  background:var(--card-2);border-color:var(--line);color:var(--muted);
+}
+#garminStatus.is-success,.garmin-status.is-success{
+  background:rgb(5 150 105/.09);border-color:rgb(5 150 105/.35);color:#065f46;
+}
+#garminStatus.is-error,.garmin-status.is-error{
+  background:rgb(220 38 38/.07);border-color:var(--danger-line);color:var(--danger);
+}
+
+/* Modaler, toast, uppdateringsbanner */
+.modal-backdrop,.quick-log-backdrop,#quickLogBackdrop,#editExerciseBackdrop,
+#editWorkoutBackdrop,#templateEditorBackdrop{background:rgb(15 23 42/.45)}
+.modal-dialog,.bottom-sheet,#quickLogDialog,#editExerciseDialog,
+#editWorkoutDialog,#templateEditorDialog{
+  background:#fff;border-color:var(--line);color:var(--text);
+  box-shadow:0 24px 60px rgb(15 23 42/.25);
+}
+.modal-dialog::before,.bottom-sheet::before,#quickLogDialog::before,
+#editExerciseDialog::before,#editWorkoutDialog::before,
+#templateEditorDialog::before{background:#cbd5e1}
+.modal-actions,.sheet-actions,.quick-log-actions,.template-editor-actions{
+  background:rgb(255 255 255/.94);border-top-color:var(--line);
+}
+.toast{
+  background:#fff;color:var(--text);border-color:rgb(5 150 105/.40);
+  box-shadow:0 18px 44px rgb(15 23 42/.18);
+}
+.toast-pr{border-color:rgb(217 119 6/.55)}
+#toastActionBtn{
+  background:rgb(5 150 105/.12);color:#065f46;border-color:rgb(5 150 105/.45);
+}
+.update-banner{
+  background:rgb(255 255 255/.96);border-color:rgb(37 99 235/.35);
+  box-shadow:0 20px 48px rgb(15 23 42/.20);color:var(--text);
+}
+.update-banner-copy p{color:var(--muted)}
+
+/* Bottennavigation — vit, färg per flik */
+.bottom-nav{
+  background:rgb(255 255 255/.94);border-top-color:var(--line);
+  box-shadow:0 -10px 30px rgb(15 23 42/.10);
+}
+.bottom-nav-item{color:#94a3b8}
+.bottom-nav-item svg{width:21px;height:21px}
+.bottom-nav-item:nth-child(1).active{color:var(--emerald);background:rgb(5 150 105/.10)}
+.bottom-nav-item:nth-child(1).active::before{background:var(--emerald)}
+.bottom-nav-item:nth-child(2).active{color:var(--blue);background:rgb(37 99 235/.09)}
+.bottom-nav-item:nth-child(2).active::before{background:var(--blue)}
+.bottom-nav-item:nth-child(3).active{color:var(--violet);background:rgb(124 58 237/.09)}
+.bottom-nav-item:nth-child(3).active::before{background:var(--violet)}
+.bottom-nav-item:nth-child(4).active{color:var(--coral);background:rgb(234 88 12/.09)}
+.bottom-nav-item:nth-child(4).active::before{background:var(--coral)}
+.bottom-nav-item:nth-child(5).active{color:var(--teal);background:rgb(13 148 136/.10)}
+.bottom-nav-item:nth-child(5).active::before{background:var(--teal)}
+.bottom-nav-item:focus-visible{outline-color:var(--blue)}
+
+/* Ikoner: samma storlek överallt */
+.bottom-nav-item svg,.brand-mark svg{flex:none}
+#garminGrid .garmin-metric-icon,#garminGrid .garmin-icon,
+#garminGrid .garmin-card-icon{
+  flex:0 0 20px;width:20px;height:20px;min-width:20px;min-height:20px;
+  max-width:20px;max-height:20px;display:inline-grid;place-items:center;color:var(--bar);
+}
+#garminGrid .garmin-icon-svg{width:20px;height:20px;display:block}
+.back-btn svg,.back-btn-icon{width:22px;height:22px}
+.category-list .category-chevron svg,.category-list .chevron svg{width:16px;height:16px}
+
+/* Små skärmar: ingen sidscroll */
+@media (max-width:430px){
+  .bottom-nav-item svg{width:20px;height:20px}
+}
+@media (max-width:360px){
+  .bottom-nav-item svg{width:19px;height:19px}
+}
