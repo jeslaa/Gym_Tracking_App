@@ -2938,3 +2938,36 @@ h1,h2,h3,.section-heading,.weekly-title,.templates-heading,.history-heading,
   .stopwatch-view > .stopwatch-card,
   #viewGarmin > .card{padding:18px 18px 18px !important}
 }
+
+/* Vänster-/högerkant: gruppkorten får tydlig symmetrisk luft i ytterkortet */
+.categories-view > .categories-card{
+  box-sizing:border-box;
+  max-width:100%;
+  padding-inline:24px !important;
+  overflow-x:clip;
+}
+.categories-card #categoryList{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  margin-inline:0 !important;
+  padding-inline:4px !important;
+  overflow-x:clip;
+}
+.categories-card #categoryList .category-section{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  margin-inline:0 !important;
+  transform:none;
+}
+.categories-card #categoryList .category-section:active{transform:none}
+.categories-card #categoryList .category-row,
+.categories-card #categoryList [data-category-toggle]{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  margin-inline:0 !important;
+  transform:none;
+}
+.categories-card #categoryList [data-category-toggle]:active{transform:none}

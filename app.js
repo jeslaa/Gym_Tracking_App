@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '38';
+  const APP_VERSION='39';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
