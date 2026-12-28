@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=40">
-  <script src="app.js?v=40" defer></script>
+  <link rel="stylesheet" href="styles.css?v=41">
+  <script src="app.js?v=41" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -87,6 +87,7 @@
         <div class="section-heading">
           <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
         </div>
+        <p class="categories-subtitle">Välj en muskelgrupp för att se och logga dina övningar.</p>
         <div class="category-search">
           <label class="visually-hidden" for="categorySearch">Sök övning eller muskelgrupp</label>
           <input id="categorySearch" name="categorySearch" type="search" placeholder="Sök övning eller muskelgrupp" autocomplete="off" enterkeyhint="search">
@@ -106,6 +107,7 @@
           <h2 id="templatesHeading" tabindex="-1">Mallar</h2>
           <button id="newTemplateBtn" class="primary small-btn" type="button">+ Ny mall</button>
         </div>
+        <p class="categories-subtitle">Skapa träningsdagar och starta pass med dina övningar.</p>
         <p id="templatesEmpty" class="empty" hidden>Inga mallar ännu — skapa en mall för till exempel Push, Pull eller Legs.</p>
         <div id="templateList" class="template-list"></div>
       </section>
@@ -131,6 +133,7 @@
         <div class="section-heading">
           <h2 id="stopwatchHeading" tabindex="-1">Stoppur</h2>
         </div>
+        <p class="categories-subtitle">Mät vilan mellan seten och spara varvtider.</p>
         <p id="stopwatchTime" class="stopwatch-time" aria-live="off">00:00,0</p>
         <p id="stopwatchStatus" class="stopwatch-status" aria-live="polite">Redo</p>
         <div class="button-row stopwatch-actions">

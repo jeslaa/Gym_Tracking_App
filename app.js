@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='40';
+  const APP_VERSION='41';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1075,10 +1075,12 @@
             aria-label="${escapeHtml(group)}, ${escapeHtml(countLabel)}, ${escapeHtml(weekText)}. ${isOpen ? 'Fäll ihop' : 'Visa övningar'}">
             <span class="category-dot muscle-group-dot" aria-hidden="true"></span>
             <span class="category-row-main muscle-group-main">
-              <span class="category-title muscle-group-name">${escapeHtml(group)}</span>
+              <span class="category-title-row muscle-group-title-row">
+                <span class="category-title muscle-group-name">${escapeHtml(group)}</span>
+                <span class="category-count muscle-group-count" aria-hidden="true">${escapeHtml(countText)}</span>
+              </span>
               <span class="category-week muscle-group-week">${escapeHtml(weekText)}</span>
             </span>
-            <span class="category-count muscle-group-count" aria-hidden="true">${escapeHtml(countText)}</span>
             <span class="category-chevron muscle-group-chevron" aria-hidden="true">⌄</span>
           </button>
           ${isOpen ? `<div id="${escapeHtml(panelId)}" class="category-body category-panel muscle-group-panel" aria-label="Övningar: ${escapeHtml(group)}">${body}</div>` : ''}

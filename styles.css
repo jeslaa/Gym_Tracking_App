@@ -3005,3 +3005,411 @@ h1,h2,h3,.section-heading,.weekly-title,.templates-heading,.history-heading,
   background:#0e0e10 !important;
   background-image:none !important;
 }
+
+/* Måldesign förslag 1: svart premium med djup i hela appen */
+html{background:#000 !important}
+body{
+  background:
+    radial-gradient(560px 320px at 50% -90px,rgba(163,230,53,.14),rgba(163,230,53,0) 68%),
+    radial-gradient(420px 260px at 92% 18%,rgba(34,211,238,.05),rgba(34,211,238,0) 70%),
+    #000 !important;
+  background-attachment:fixed !important;
+  color:#fff;
+  overflow-x:clip;
+}
+.app-header h1{font-size:2rem;font-weight:850;letter-spacing:-.035em;color:#fff}
+.subtitle,.categories-subtitle,.muted,.data-note,.weekly-note,.garmin-status,.template-run-meta,.stopwatch-status{color:#9ca3af !important}
+.brand-mark{
+  background:linear-gradient(145deg,#171a21,#0c0e12) !important;
+  border:1px solid rgba(255,255,255,.12) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 10px 24px rgba(0,0,0,.45),0 0 22px rgba(163,230,53,.10) !important;
+  color:#a3e635 !important;
+}
+.view .section-heading h2,.garmin-overview-head h2,#detailTitle{
+  font-size:clamp(1.75rem,7vw,2.15rem) !important;
+  line-height:1.05;font-weight:850 !important;letter-spacing:-.035em;color:#fff !important;
+}
+.categories-subtitle{font-size:1rem;line-height:1.45;margin:6px 0 18px}
+
+/* Pill-sökfält med ikon */
+.categories-card .category-search{position:relative}
+.categories-card .category-search::before{
+  content:"";position:absolute;left:20px;top:50%;width:19px;height:19px;transform:translateY(-50%);
+  background:#9ca3af;pointer-events:none;z-index:1;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.8-3.8'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.8-3.8'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#categorySearch{
+  min-height:58px;padding:0 48px 0 52px !important;border-radius:999px !important;
+  background:linear-gradient(180deg,#14161d,#0e1015) !important;
+  border:1px solid rgba(255,255,255,.11) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 28px rgba(0,0,0,.38) !important;
+  color:#fff !important;font-size:1rem;
+}
+#categorySearch::placeholder{color:#8b929e}
+.category-search-clear{right:12px !important;color:#9ca3af !important;background:transparent !important}
+
+/* Gruppkort: navy-charcoal gradient, ljus toppkant, mjuk skugga */
+.categories-card #categoryList .category-section{
+  background:linear-gradient(180deg,#12141c 0%,#0d0f14 100%) !important;
+  border:1px solid rgba(255,255,255,.09) !important;
+  border-top-color:rgba(255,255,255,.16) !important;
+  border-radius:22px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 16px 34px rgba(0,0,0,.46) !important;
+  overflow:hidden;
+}
+.categories-card #categoryList .category-row,
+.categories-card #categoryList [data-category-toggle]{
+  display:grid !important;
+  grid-template-columns:auto auto minmax(0,1fr) auto !important;
+  grid-template-areas:"dot title count chevron" "dot week week chevron" !important;
+  align-items:center;column-gap:10px !important;row-gap:3px !important;
+  background:transparent !important;background-image:none !important;
+  min-height:78px;padding:18px 20px !important;
+}
+#categoryList .category-dot{grid-area:dot;width:15px !important;height:15px !important;
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--group-accent,#a3e635) 16%,transparent),0 0 16px var(--group-accent,#a3e635) !important}
+#categoryList .category-row-main{display:contents !important}
+#categoryList .category-title{grid-area:title;font-size:1.18rem !important;font-weight:800 !important;letter-spacing:-.02em;color:#fff !important;white-space:nowrap}
+#categoryList .category-week,#categoryList .category-meta,#categoryList .muscle-group-week{grid-area:week;color:#9ca3af !important;font-size:.9rem}
+#categoryList .category-count{grid-area:count;justify-self:start;margin-left:2px;
+  background:rgba(255,255,255,.055) !important;border:1px solid rgba(255,255,255,.10) !important;
+  color:#d4d4d8 !important;border-radius:999px !important;padding:5px 11px !important;font-size:.82rem;font-weight:650;white-space:nowrap}
+#categoryList .category-chevron{grid-area:chevron;justify-self:end;width:34px;height:34px;display:grid;place-items:center;
+  color:#9ca3af !important;font-size:1.35rem;line-height:1;background:transparent !important;
+  transform:rotate(-90deg);transition:transform .22s ease,color .22s ease}
+#categoryList [aria-expanded="true"] .category-chevron,
+#categoryList .category-section.is-open .category-chevron{color:#a3e635 !important;transform:rotate(180deg)}
+.category-list .category-section.is-open .category-body,.category-list .category-section.open .category-body{
+  background:transparent !important;padding:4px 16px 18px !important}
+
+/* Övningskort + stor lime Logga pass med glow */
+#categoryList .exercise-item{
+  background:linear-gradient(180deg,#161922,#101218) !important;
+  border:1px solid rgba(255,255,255,.10) !important;border-top-color:rgba(255,255,255,.15) !important;
+  border-radius:18px !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 26px rgba(0,0,0,.40) !important;
+  padding:16px !important;
+}
+#categoryList .exercise-icon-box{
+  background:rgba(163,230,53,.07) !important;border:1px solid rgba(163,230,53,.55) !important;
+  box-shadow:0 0 16px rgba(163,230,53,.14),inset 0 1px 0 rgba(255,255,255,.07) !important;color:#d9f99d !important;
+}
+.log-workout-btn,.primary,.template-log-btn,.install-btn{
+  background:linear-gradient(180deg,#bef264,#a3e635) !important;color:#0a0f05 !important;
+  border:0 !important;border-radius:16px !important;font-weight:800 !important;
+  box-shadow:0 10px 26px rgba(163,230,53,.28),inset 0 1px 0 rgba(255,255,255,.45) !important;
+}
+#categoryList .log-workout-btn{min-height:54px !important;font-size:1rem !important}
+
+/* Samma djup i övriga vyer, detalj, modaler */
+.overview-view .exercises-card,.overview-view .weekly-section,.overview-view .data-card,
+.template-item,.template-run-item,.garmin-metric-card,.garmin-card,.history-item,.workout-item,
+.progress-card,.detail-card,.kpi-card,.pr-card,.modal-dialog{
+  background:linear-gradient(180deg,#12141c,#0d0f14) !important;
+  border:1px solid rgba(255,255,255,.09) !important;border-top-color:rgba(255,255,255,.15) !important;
+  border-radius:20px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 16px 34px rgba(0,0,0,.44) !important;
+}
+input,select,textarea{
+  background:linear-gradient(180deg,#14161d,#0e1015) !important;color:#fff !important;
+  border:1px solid rgba(255,255,255,.11) !important;border-radius:14px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+input:focus,select:focus,textarea:focus{border-color:rgba(163,230,53,.65) !important;outline:2px solid rgba(163,230,53,.18) !important;outline-offset:1px}
+.ghost{background:rgba(255,255,255,.045) !important;border:1px solid rgba(255,255,255,.11) !important;color:#e4e4e7 !important;border-radius:14px !important}
+.stopwatch-time{font-size:clamp(3.4rem,15vw,5rem) !important;font-weight:850;letter-spacing:-.045em;color:#fff !important;text-shadow:0 0 34px rgba(163,230,53,.16)}
+.garmin-metric-value{color:#fff !important;font-weight:850}
+.modal-backdrop{background:rgba(0,0,0,.72) !important;backdrop-filter:blur(8px)}
+
+/* Bottom nav: svart, lime aktiv flik + indikator */
+.bottom-nav{
+  background:rgba(5,6,8,.96) !important;border-top:1px solid rgba(255,255,255,.09) !important;
+  box-shadow:0 -14px 34px rgba(0,0,0,.52) !important;backdrop-filter:blur(14px);
+}
+.bottom-nav-item{position:relative;color:#9ca3af !important;background:transparent !important}
+.bottom-nav-item.active{color:#a3e635 !important}
+.bottom-nav-item.active::before{
+  content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:34px;height:3px;border-radius:0 0 999px 999px;background:#a3e635 !important;
+  box-shadow:0 0 14px rgba(163,230,53,.75);
+}
+@media (max-width:360px){
+  .categories-card #categoryList .category-row{padding:16px !important;column-gap:8px !important}
+  #categoryList .category-title{font-size:1.08rem !important}
+  #categoryList .category-count{padding:4px 9px !important;font-size:.78rem}
+}
+/* Måldesign: antal-pill direkt bredvid titeln (befintlig title-row) */
+.categories-card #categoryList .category-row,
+.categories-card #categoryList [data-category-toggle]{
+  grid-template-columns:auto minmax(0,1fr) auto !important;
+  grid-template-areas:"dot main chevron" !important;
+}
+#categoryList .category-row-main{display:flex !important;grid-area:main;flex-direction:column;gap:3px;min-width:0;text-align:left}
+#categoryList .category-title-row{display:flex;align-items:center;gap:10px;min-width:0}
+#categoryList .category-count{margin-left:0}
+
+/* Måldesign-fix efter QA: glow synlig + djup på alla kort */
+.app-header,main,.view{background:transparent !important;background-image:none !important}
+.template-card,.view .log-card,.view .history-card,.view .progress-card,.detail-view .card{
+  background:linear-gradient(180deg,#12141c,#0d0f14) !important;
+  border:1px solid #262a35 !important;border-top-color:#343a4a !important;
+  box-shadow:0 10px 28px rgb(0 0 0/.45),inset 0 1px 0 rgb(255 255 255/.05) !important;
+}
+.view h1,.view h2,.categories-card h2{font-size:clamp(2.1rem,9vw,2.7rem) !important;letter-spacing:-.02em}
+body{background-image:radial-gradient(120% 42% at 50% -6%,rgb(163 230 53/.28),transparent 62%),radial-gradient(80% 30% at 85% 0%,rgb(34 211 238/.10),transparent 60%) !important}
+.app-shell,#viewGarmin,.app-header,main,.view{background:transparent !important;background-image:none !important}
+
+/* Dynamisk CSS-fix: hierarki, pill-inputs, mallar, progress, stoppur */
+.overview-view .data-card #dataHeading{
+  font-size:1.18rem !important;line-height:1.2;font-weight:800 !important;
+  letter-spacing:-.02em;color:#fff !important;
+}
+.overview-view .weekly-section .weekly-heading{
+  font-size:1.55rem !important;line-height:1.1;font-weight:850 !important;
+  letter-spacing:-.03em;color:#fff !important;
+}
+.overview-view .weekly-section .weekly-toggle{min-height:56px;padding:6px 2px !important}
+.overview-view .weekly-section .weekly-chevron{color:#9ca3af !important;font-size:1.35rem}
+
+/* Ny övning: ingen kort-i-kort-ram runt formuläret */
+.overview-view .exercises-card .exercise-form{
+  background:transparent !important;background-image:none !important;
+  border:0 !important;border-radius:0 !important;box-shadow:none !important;
+  padding:0 !important;margin-top:0 !important;
+}
+
+/* Inputs som pills (textarea behåller mjuk radie för flerradig text) */
+input,select{
+  min-height:54px;border-radius:999px !important;padding-inline:19px !important;
+}
+textarea{border-radius:20px !important;padding:14px 18px !important}
+input[type="checkbox"],input[type="radio"]{min-height:0;padding-inline:0 !important}
+
+/* Mallkort: mer luft och tydligare titel-hierarki */
+.template-list,#templateList{gap:16px !important;margin-top:18px !important}
+.template-card{padding:20px !important;border-radius:22px !important}
+.template-card-main{display:grid;gap:6px;min-width:0}
+.template-card .template-name{
+  font-size:1.28rem !important;line-height:1.15;font-weight:850 !important;
+  letter-spacing:-.025em;color:#fff !important;
+}
+.template-card .template-meta{font-size:.9rem;font-weight:650;color:#a1a1aa !important}
+.template-card .template-exercises{font-size:.92rem;line-height:1.45;color:#9ca3af !important}
+.template-card .template-actions{gap:10px !important;margin-top:16px !important}
+
+/* Progressbarer: synligt spår + lime glow på fyllningen */
+.template-progress,.progression-track,.weekly-bar,.weekly-track,.garmin-bar-track{
+  height:10px !important;overflow:hidden;border-radius:999px !important;
+  background:rgba(255,255,255,.13) !important;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.06) !important;
+}
+#templateProgressFill,.template-progress-fill,.progression-fill{
+  height:100%;border-radius:999px !important;
+  background:linear-gradient(90deg,#84cc16,#a3e635,#bef264) !important;
+  box-shadow:0 0 14px rgba(163,230,53,.65),0 0 4px rgba(163,230,53,.8) !important;
+}
+.garmin-bar-fill{box-shadow:0 0 12px rgba(163,230,53,.45) !important}
+
+/* Stoppur: tiden på gradientkort, varvrader som gradientkort */
+.stopwatch-card .stopwatch-time{
+  margin:8px 0 4px;padding:30px 18px !important;
+  background:linear-gradient(180deg,#141722,#0c0e14) !important;
+  border:1px solid rgba(255,255,255,.10) !important;border-top-color:rgba(255,255,255,.17) !important;
+  border-radius:24px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 18px 38px rgba(0,0,0,.48),0 0 34px rgba(163,230,53,.08) !important;
+}
+.lap-list,#lapList{gap:10px !important}
+.lap-item,#lapList>*{
+  padding:14px 17px !important;border-radius:16px !important;
+  background:linear-gradient(180deg,#141722,#0e1016) !important;
+  border:1px solid rgba(255,255,255,.09) !important;border-top-color:rgba(255,255,255,.14) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 24px rgba(0,0,0,.38) !important;
+  color:#a1a1aa !important;
+}
+.lap-item strong,#lapList strong{color:#fff !important}
+
+/* Disabled-knappar tydligt dämpade */
+button:disabled,.primary:disabled,.ghost:disabled,.small-btn:disabled{
+  opacity:.38 !important;filter:saturate(.35) !important;
+  box-shadow:none !important;cursor:not-allowed !important;pointer-events:none;
+}
+
+/* Dynamisk CSS-fix 2: Garmin, detalj, header, toast, modal, nav */
+html,body{overflow-x:clip !important}
+*,*::before,*::after{box-sizing:border-box}
+
+/* Garmin: transparent sektion så lime-glown syns igenom */
+#viewGarmin,#viewGarmin .garmin-section,#viewGarmin .garmin-overview-head,#viewGarmin .garmin-grid{
+  background:transparent !important;background-image:none !important;
+  border:0 !important;box-shadow:none !important;
+}
+#viewGarmin .garmin-grid{width:100%;max-width:100%}
+#viewGarmin .garmin-wide-card,#garminGrid>.garmin-wide-card{
+  grid-column:1/-1 !important;width:100% !important;max-width:100% !important;min-width:0;
+}
+#viewGarmin .garmin-settings{
+  background:linear-gradient(180deg,#12141c,#0d0f14) !important;
+  border:1px solid rgba(255,255,255,.09) !important;border-top-color:rgba(255,255,255,.15) !important;
+  border-radius:20px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 16px 34px rgba(0,0,0,.44) !important;
+}
+
+/* Detalj: tydlig rubrikhierarki, sektionsrubriker mindre än övningstiteln */
+#detailTitle,.detail-title{
+  font-size:clamp(2rem,8.5vw,2.55rem) !important;line-height:1.02;font-weight:850 !important;
+  letter-spacing:-.035em;color:#fff !important;
+}
+#progressHeading,#logHeading,.history-card .history-heading{
+  font-size:1.28rem !important;line-height:1.15;font-weight:820 !important;
+  letter-spacing:-.025em;color:#fff !important;
+}
+.progress-card .selected-exercise,.log-card .selected-exercise{font-size:1.05rem !important;font-weight:780 !important;color:#e4e4e7 !important}
+.kpi-row>.kpi-item,.pr-summary>.pr-item{
+  background:linear-gradient(180deg,#171a23,#101218) !important;
+  border:1px solid rgba(255,255,255,.09) !important;border-top-color:rgba(255,255,255,.15) !important;
+  border-radius:16px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 24px rgba(0,0,0,.36) !important;
+  min-width:0;max-width:100%;
+}
+.history-toggle .history-chevron,#historyToggle .history-chevron{
+  color:#a3e635 !important;text-shadow:0 0 12px rgba(163,230,53,.55);
+  transition:transform .22s ease,color .22s ease;
+}
+.history-toggle[aria-expanded="true"] .history-chevron,#historyToggle[aria-expanded="true"] .history-chevron{
+  color:#bef264 !important;transform:rotate(180deg);
+}
+
+/* Header: logo utan ruta, lime med diskret glow */
+.app-header .brand-mark,.brand .brand-mark{
+  background:transparent !important;background-image:none !important;
+  border:0 !important;border-radius:0 !important;box-shadow:none !important;
+  color:#a3e635 !important;width:auto !important;height:auto !important;padding:0 !important;
+}
+.app-header .brand-mark svg,.brand .brand-mark svg{
+  width:34px !important;height:34px !important;display:block;
+  filter:drop-shadow(0 0 10px rgba(163,230,53,.45));
+}
+
+/* Toast: gradient + glow */
+.toast,#toast{
+  background:linear-gradient(180deg,#1a1e29,#10131b) !important;color:#fff !important;
+  border:1px solid rgba(163,230,53,.28) !important;border-top-color:rgba(190,242,100,.45) !important;
+  border-radius:18px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 40px rgba(0,0,0,.55),0 0 26px rgba(163,230,53,.16) !important;
+  max-width:calc(100vw - 24px) !important;
+}
+
+/* Modal: sticky åtgärdsrad med gradient och blur */
+.modal-dialog .modal-actions,.bottom-sheet .modal-actions,.modal-actions{
+  position:sticky !important;bottom:0;z-index:3;
+  background:linear-gradient(180deg,rgba(13,15,20,.55),rgba(13,15,20,.96) 42%) !important;
+  backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);
+  border-top:1px solid rgba(255,255,255,.09) !important;
+  padding:16px 2px calc(4px + env(safe-area-inset-bottom)) !important;
+  margin-top:18px !important;max-width:100%;
+}
+
+/* Bottom nav: indikator under etiketten */
+.bottom-nav-item{padding-bottom:12px !important}
+.bottom-nav-item.active::before{
+  content:"" !important;position:absolute !important;top:auto !important;bottom:4px !important;
+  left:50% !important;transform:translateX(-50%) !important;
+  width:28px !important;height:3px !important;border-radius:999px !important;
+  background:#a3e635 !important;box-shadow:0 0 14px rgba(163,230,53,.8) !important;
+}
+@media (prefers-reduced-motion:reduce){
+  .history-toggle .history-chevron,#historyToggle .history-chevron{transition:none}
+}
+
+/* Dynamisk CSS-animation: tryck-feedback, vy/modal-enter, nav-ikoner */
+@keyframes gymlogg-view-in{
+  from{opacity:0;transform:translateY(10px)}
+  to{opacity:1;transform:none}
+}
+@keyframes gymlogg-backdrop-in{from{opacity:0}to{opacity:1}}
+@keyframes gymlogg-dialog-in{
+  from{opacity:0;transform:translateY(18px) scale(.985)}
+  to{opacity:1;transform:none}
+}
+
+/* Vy-byte: mjuk fade-slide när vyn visas */
+.view:not([hidden]){animation:gymlogg-view-in .28s cubic-bezier(.22,.8,.32,1) both}
+
+/* Modal: backdrop fade + dialog slide-up */
+.modal-backdrop:not([hidden]),.quick-log-backdrop:not([hidden]),
+#quickLogBackdrop:not([hidden]),#editExerciseBackdrop:not([hidden]),
+#editWorkoutBackdrop:not([hidden]),#templateEditorBackdrop:not([hidden]){
+  animation:gymlogg-backdrop-in .22s ease both;
+}
+.modal-backdrop:not([hidden]) .modal-dialog,
+.modal-backdrop:not([hidden]) .bottom-sheet,
+#quickLogBackdrop:not([hidden]) #quickLogDialog,
+#editExerciseBackdrop:not([hidden]) #editExerciseDialog,
+#editWorkoutBackdrop:not([hidden]) #editWorkoutDialog,
+#templateEditorBackdrop:not([hidden]) #templateEditorDialog{
+  animation:gymlogg-dialog-in .3s cubic-bezier(.22,.8,.32,1) both;
+}
+
+/* Grupp- och övningskort: subtil tryck-feedback */
+.categories-card #categoryList .category-row,
+.categories-card #categoryList [data-category-toggle],
+#categoryList .exercise-item,#categoryList .exercise-card{
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+.categories-card #categoryList .category-row:active,
+.categories-card #categoryList [data-category-toggle]:active,
+#categoryList .exercise-item:active,#categoryList .exercise-card:active{
+  transform:scale(.99) !important;
+  border-color:rgba(255,255,255,.28) !important;
+  border-top-color:rgba(255,255,255,.38) !important;
+}
+
+/* Logga pass: mjuk shadow-transition, starkare glow vid tryck */
+.log-workout-btn{
+  transition:box-shadow .22s ease,transform .16s ease,filter .22s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+.log-workout-btn:hover{
+  box-shadow:0 14px 34px rgba(163,230,53,.42),0 0 22px rgba(163,230,53,.30),inset 0 1px 0 rgba(255,255,255,.5) !important;
+}
+.log-workout-btn:active{
+  transform:scale(.985);
+  filter:brightness(1.05);
+  box-shadow:0 6px 18px rgba(163,230,53,.5),0 0 30px rgba(163,230,53,.45),inset 0 1px 0 rgba(255,255,255,.55) !important;
+}
+
+/* Bottom nav: ikon-feedback vid tryck och aktiv flik */
+.bottom-nav-item{-webkit-tap-highlight-color:transparent}
+.bottom-nav-item svg{
+  transition:transform .2s cubic-bezier(.22,.8,.32,1),filter .2s ease;
+}
+.bottom-nav-item:active svg{transform:scale(.88)}
+.bottom-nav-item.active svg{
+  transform:translateY(-1px) scale(1.06);
+  filter:drop-shadow(0 0 8px rgba(163,230,53,.55));
+}
+.bottom-nav-item.active:active svg{transform:translateY(-1px) scale(.94)}
+
+@media (prefers-reduced-motion:reduce){
+  .view:not([hidden]),
+  .modal-backdrop:not([hidden]),.quick-log-backdrop:not([hidden]),
+  #quickLogBackdrop:not([hidden]),#editExerciseBackdrop:not([hidden]),
+  #editWorkoutBackdrop:not([hidden]),#templateEditorBackdrop:not([hidden]),
+  .modal-backdrop:not([hidden]) .modal-dialog,
+  .modal-backdrop:not([hidden]) .bottom-sheet,
+  #quickLogBackdrop:not([hidden]) #quickLogDialog,
+  #editExerciseBackdrop:not([hidden]) #editExerciseDialog,
+  #editWorkoutBackdrop:not([hidden]) #editWorkoutDialog,
+  #templateEditorBackdrop:not([hidden]) #templateEditorDialog{animation:none}
+  .categories-card #categoryList .category-row,
+  .categories-card #categoryList [data-category-toggle],
+  #categoryList .exercise-item,#categoryList .exercise-card,
+  .log-workout-btn,.bottom-nav-item svg{transition:none}
+  .categories-card #categoryList .category-row:active,
+  .categories-card #categoryList [data-category-toggle]:active,
+  #categoryList .exercise-item:active,#categoryList .exercise-card:active,
+  .log-workout-btn:active,
+  .bottom-nav-item:active svg,.bottom-nav-item.active svg,
+  .bottom-nav-item.active:active svg{transform:none}
+}
