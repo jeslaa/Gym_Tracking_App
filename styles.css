@@ -1818,10 +1818,7 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
 html{background:var(--bg)}
 body{
   color:var(--text);
-  background:
-    radial-gradient(560px 300px at 110% -60px,rgb(124 58 237/.10),transparent 65%),
-    radial-gradient(520px 300px at -10% 0,rgb(5 150 105/.10),transparent 65%),
-    var(--bg);
+  background:#FFFFFF;
 }
 ::selection{background:rgb(37 99 235/.22)}
 .card{background:var(--card);border-color:var(--line);box-shadow:var(--shadow)}
@@ -2218,3 +2215,6 @@ input,select,textarea{background:#ffffff}
 }
 .modal-actions,.sheet-actions,.quick-log-actions,.template-editor-actions,
 .update-banner{background:#ffffff;background-image:none}
+
+/* Tvinga ren vit bakgrund */
+html,body{background:#FFFFFF !important;background-image:none !important}
