@@ -1617,3 +1617,65 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
   #garminGrid .garmin-ring,#garminGrid>.garmin-card>strong{width:min(94px,80%);padding:11px}
   #garminGrid .garmin-ring::before,#garminGrid>.garmin-card>strong::before{inset:8px}
 }
+
+/* V20: Garmin Snabböversikt — bars istället för cirklar, enhetliga ikoner */
+#garminGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#garminGrid>.garmin-card{
+  --bar:#8b7cf6;--p:0%;
+  align-items:stretch;gap:8px;min-height:132px;padding:16px 14px 14px;border-radius:20px;text-align:left
+}
+#garminGrid>.garmin-card:nth-child(1),#garminGrid>.garmin-card[data-metric="sleep"],#garminGrid>.garmin-card--sleep{--bar:#8b7cf6}
+#garminGrid>.garmin-card:nth-child(2),#garminGrid>.garmin-card[data-metric="bodyBattery"],#garminGrid>.garmin-card--body-battery{--bar:#4ade80}
+#garminGrid>.garmin-card:nth-child(3),#garminGrid>.garmin-card[data-metric="hrv"],#garminGrid>.garmin-card--hrv{--bar:#2dd4bf}
+#garminGrid>.garmin-card:nth-child(4),#garminGrid>.garmin-card[data-metric="stress"],#garminGrid>.garmin-card--stress{--bar:#fb923c}
+#garminGrid>.garmin-card:nth-child(5),#garminGrid>.garmin-card[data-metric="steps"],#garminGrid>.garmin-card--steps{--bar:#38bdf8}
+#garminGrid>.garmin-card:nth-child(6),#garminGrid>.garmin-card[data-metric="restingHr"],#garminGrid>.garmin-card--resting-hr{--bar:#fb7185}
+#garminGrid .garmin-card-label,#garminGrid .garmin-label,#garminGrid>.garmin-card>span:first-child{
+  align-self:stretch;display:flex;align-items:center;gap:8px;min-height:20px;margin:0;color:#d7dbd6;
+  font-size:.86rem;font-weight:650;line-height:1.2;letter-spacing:0;text-transform:none;overflow-wrap:anywhere
+}
+#garminGrid .garmin-card-label::before,#garminGrid .garmin-label::before,#garminGrid>.garmin-card>span:first-child::before{content:none}
+/* Alla ikoner exakt samma storlek, centrerade */
+#garminGrid .garmin-icon,#garminGrid .garmin-card-icon,#garminGrid .garmin-card-label svg,#garminGrid .garmin-label svg,
+#garminGrid .garmin-card-label img,#garminGrid .garmin-label img,#garminGrid .garmin-icon svg,#garminGrid .garmin-icon img{
+  flex:0 0 20px;width:20px;height:20px;min-width:20px;min-height:20px;max-width:20px;max-height:20px;
+  display:inline-grid;place-items:center;align-self:center;object-fit:contain;color:var(--bar);font-size:20px;line-height:1
+}
+#garminGrid .garmin-icon svg,#garminGrid .garmin-card-icon svg{flex:none}
+/* Stort värde, ingen cirkel */
+#garminGrid>.garmin-card>strong,#garminGrid .garmin-value,#garminGrid .garmin-bar-value{
+  display:block;width:auto;aspect-ratio:auto;margin:2px 0 0;padding:0;border-radius:0;background:none;
+  color:var(--text);font-size:clamp(1.55rem,7vw,2rem);font-weight:800;line-height:1.05;letter-spacing:-.03em;
+  text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#garminGrid>.garmin-card>strong::before{content:none}
+#garminGrid .garmin-ring{display:none}
+/* Progressbar */
+#garminGrid .garmin-bar,#garminGrid .garmin-progress,#garminGrid .garmin-meter{
+  position:relative;display:block;width:100%;height:8px;margin-top:auto;border-radius:999px;
+  background:rgb(255 255 255/.10);overflow:hidden
+}
+#garminGrid .garmin-bar-fill,#garminGrid .garmin-progress-fill,#garminGrid .garmin-meter-fill{
+  display:block;height:100%;width:var(--p,0%);max-width:100%;border-radius:inherit;background:var(--bar);
+  box-shadow:0 0 12px color-mix(in srgb,var(--bar) 55%,transparent);
+  transition:width .7s cubic-bezier(.22,1,.36,1)
+}
+#garminGrid .garmin-card-sub,#garminGrid .garmin-sub,#garminGrid .garmin-meta{
+  margin:0;color:var(--faint);font-size:.78rem;line-height:1.35;text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+/* Kalorier brett kort */
+#garminGrid>.garmin-card--wide,#garminGrid>.garmin-card[data-wide="true"],#garminGrid>.garmin-card--calories{grid-column:1/-1;min-height:0}
+@media (min-width:560px){#garminGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:430px){
+  #garminGrid{gap:10px}
+  #garminGrid>.garmin-card{min-height:124px;padding:14px 12px 12px;border-radius:18px}
+}
+@media (max-width:360px){
+  #garminGrid{gap:8px}
+  #garminGrid>.garmin-card{min-height:116px;padding:12px 10px 11px;border-radius:16px;gap:7px}
+  #garminGrid .garmin-card-label,#garminGrid>.garmin-card>span:first-child{font-size:.8rem}
+  #garminGrid>.garmin-card>strong,#garminGrid .garmin-value{font-size:1.45rem}
+}
+@media (prefers-reduced-motion:reduce){
+  #garminGrid .garmin-bar-fill,#garminGrid .garmin-progress-fill,#garminGrid .garmin-meter-fill{transition:none}
+}
