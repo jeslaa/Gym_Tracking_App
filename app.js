@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '8';
+  const APP_VERSION = '9';
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -60,14 +60,9 @@
     detailTitle: $('detailTitle'),
     detailMeta: $('detailMeta'),
     storageInfo: $('storageInfo'),
-    statExercises: $('statExercises'),
-    statWorkouts: $('statWorkouts'),
-    statVolume: $('statVolume'),
     exerciseForm: $('exerciseForm'),
     exerciseName: $('exerciseName'),
     exerciseMuscle: $('exerciseMuscle'),
-    exerciseList: $('exerciseList'),
-    exercisesEmpty: $('exercisesEmpty'),
     logSection: $('logSection'),
     logHeading: $('logHeading'),
     logEmpty: $('logEmpty'),
@@ -550,12 +545,6 @@
     });
   }
 
-  function renderStats() {
-    const totalVolume = data.workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
-    els.statExercises.textContent = integerFormat.format(data.exercises.length);
-    els.statWorkouts.textContent = integerFormat.format(data.workouts.length);
-    els.statVolume.textContent = `${integerFormat.format(Math.round(totalVolume))} kg`;
-  }
 
   function sparklineSvg(exerciseId) {
     const points = progressionPoints(exerciseId, 'maxWeight');
@@ -619,12 +608,6 @@
         </article>`;
   }
 
-  function renderExercises() {
-    if (els.exercisesEmpty) els.exercisesEmpty.hidden = data.exercises.length > 0;
-    if (els.exerciseList) {
-      els.exerciseList.innerHTML = sortedExercises().map((exercise) => exerciseCardHtml(exercise)).join('');
-    }
-  }
 
   function renderCategories() {
     if (!els.categoryList) return;
@@ -918,8 +901,6 @@
   }
 
   function render() {
-    renderStats();
-    renderExercises();
     renderCategories();
     renderDetail();
     renderLog();
@@ -1206,7 +1187,6 @@
     }
   }
 
-  els.exerciseList?.addEventListener('click', handleExerciseListClick);
   els.categoryList?.addEventListener('click', handleExerciseListClick);
 
 
@@ -1667,7 +1647,7 @@
   syncStopwatchTimer();
 
 
-  els.demoBtn.addEventListener('click', async () => {
+  els.demoBtn?.addEventListener('click', async () => {
     const demo = [
       { name: 'Bänkpress', muscle: 'Bröst', entries: [[21, [[8, 50], [8, 50], [6, 55]]], [14, [[8, 55], [7, 57.5], [6, 60]]], [7, [[8, 60], [8, 60], [6, 62.5]]], [0, [[8, 62.5], [7, 65], [6, 65]]]] },
       { name: 'Knäböj', muscle: 'Ben', entries: [[20, [[8, 60], [8, 60], [6, 65]]], [13, [[8, 65], [7, 70], [6, 70]]], [6, [[8, 70], [8, 72.5], [6, 75]]], [0, [[8, 75], [7, 77.5], [6, 80]]]] },
@@ -1699,7 +1679,7 @@
     showToast('Exempeldata lades till.');
   });
 
-  els.exportBtn.addEventListener('click', () => {
+  els.exportBtn?.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1712,9 +1692,9 @@
     showToast('Data exporterades som JSON.');
   });
 
-  els.importBtn?.addEventListener('click', () => els.importInput.click());
+  els.importBtn?.addEventListener('click', () => els.importInput?.click());
 
-  els.importInput.addEventListener('change', async () => {
+  els.importInput?.addEventListener('change', async () => {
     const file = els.importInput.files?.[0];
     if (!file) return;
     try {

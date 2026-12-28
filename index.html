@@ -27,27 +27,7 @@
 
   <main class="app-shell">
     <div id="overviewView" class="view overview-view">
-      <section class="stats" aria-label="Sammanfattning">
-        <div class="stat-item">
-          <strong id="statExercises">0</strong>
-          <span>Övningar</span>
-        </div>
-        <div class="stat-item">
-          <strong id="statWorkouts">0</strong>
-          <span>Pass</span>
-        </div>
-        <div class="stat-item">
-          <strong id="statVolume">0 kg</strong>
-          <span>Total volym</span>
-        </div>
-      </section>
-
-      <section id="exercisesSection" class="card compact-card exercises-card" aria-label="Dina övningar">
-
-
-        <p id="exercisesEmpty" class="empty">Inga övningar ännu — lägg till din första övning nedan.</p>
-        <div id="exerciseList" class="exercise-list" aria-label="Dina övningar"></div>
-
+      <section id="exercisesSection" class="card compact-card exercises-card" aria-label="Ny övning">
         <form id="exerciseForm" class="exercise-form">
           <div class="field grow">
             <label for="exerciseName">Ny övning</label>
@@ -70,6 +50,17 @@
         </form>
       </section>
 
+    </div>
+
+    <div id="categoriesView" class="view categories-view" hidden>
+      <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
+        <div class="section-heading">
+          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
+        </div>
+        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning under Ny övning.</p>
+        <div id="categoryList" class="category-list"></div>
+      </section>
+
       <section class="card compact-card data-card" aria-labelledby="dataHeading">
         <div class="section-heading data-heading-row">
           <h2 id="dataHeading">Data &amp; uppdatering</h2>
@@ -84,16 +75,6 @@
           <input id="importInput" type="file" accept="application/json" hidden>
         </div>
         <p id="storageInfo" class="storage-info" aria-live="polite"></p>
-      </section>
-    </div>
-
-    <div id="categoriesView" class="view categories-view" hidden>
-      <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
-        <div class="section-heading">
-          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
-        </div>
-        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning i översikten.</p>
-        <div id="categoryList" class="category-list"></div>
       </section>
     </div>
 
@@ -170,7 +151,7 @@
           <h2 id="logHeading" tabindex="-1">Logga pass</h2>
         </div>
 
-        <p id="logEmpty" class="empty" hidden>Välj en övning i översikten.</p>
+        <p id="logEmpty" class="empty" hidden>Välj en övning under Muskelgrupper.</p>
 
         <form id="logForm" hidden>
           <div class="log-top">
@@ -209,7 +190,7 @@
   <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering">
     <a id="navOverview" class="bottom-nav-item" href="#/">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 12h16M4 18.5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>Översikt</span>
+      <span>Ny övning</span>
     </a>
     <a id="navCategories" class="bottom-nav-item" href="#/categories">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>

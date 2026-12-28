@@ -33,16 +33,6 @@ h3{margin:0}
 .subtitle{margin:4px 0 0;color:var(--muted);font-size:.9rem;line-height:1.4}
 .install-btn{flex:0 0 auto}
 
-/* Stats strip */
-.stats{
-  display:grid;grid-template-columns:repeat(3,1fr);overflow:hidden;
-  background:var(--card);border:1px solid var(--line);border-radius:var(--radius-card);
-}
-.stat-item{padding:14px 8px;text-align:center;min-width:0}
-.stat-item+.stat-item{border-left:1px solid var(--line)}
-.stat-item strong{display:block;font-size:1.28rem;line-height:1.1;font-weight:760;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.stat-item span{display:block;margin-top:4px;color:var(--muted);font-size:.72rem;line-height:1.25}
-
 /* Cards & sections */
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-card);padding:20px;box-shadow:var(--shadow)}
 .section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
@@ -81,15 +71,8 @@ input[aria-invalid="true"],select[aria-invalid="true"]{border-color:var(--danger
 
 /* Exercises */
 .exercise-form{display:grid;gap:12px;margin-top:16px}
-.quick-add{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.quick-add::-webkit-scrollbar{display:none}
-.quick-add button,.quick-add .chip{
-  flex:0 0 auto;min-height:44px;padding:10px 14px;border-radius:999px;
-  background:var(--card-2);color:var(--text);border:1px solid var(--line);font-size:.88rem;font-weight:650;
-}
-.quick-add button:hover,.quick-add .chip:hover{border-color:rgb(166 232 107/.55);color:var(--lime)}
-.exercise-list,.history-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
-.exercise-list:empty,.history-list:empty{margin:0}
+.history-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.history-list:empty{margin:0}
 .exercise-item{
   display:flex;align-items:stretch;gap:4px;width:100%;padding:4px;
   background:var(--inset);border:1px solid var(--line);border-radius:16px;
@@ -386,20 +369,18 @@ body{min-height:100svh;min-height:100dvh}
 img,svg,video,canvas{max-width:100%}
 .app-header,main,footer{width:100%;max-width:720px;min-width:0}
 main{grid-template-columns:minmax(0,1fr);padding-bottom:calc(104px + env(safe-area-inset-bottom))}
-main>*,.view>*,.card,.stats{min-width:0;max-width:100%}
+main>*,.view>*,.card{min-width:0;max-width:100%}
 .view{grid-template-columns:minmax(0,1fr)}
 h1,h2,h3,p,strong,span,button,.file-label{overflow-wrap:anywhere}
 button,input,select,.file-label{max-width:100%;min-width:0}
 input,select{font-size:16px}
-.stats,.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}
 .segmented{grid-auto-columns:minmax(0,1fr)}
 .segmented button{min-width:0;padding-inline:8px}
 .button-row{flex-wrap:wrap}
 .button-row>*{min-width:0}
 .data-card .button-row>*{flex:1 1 132px}
 .exercise-form{grid-template-columns:minmax(0,1fr)}
-.quick-add{flex-wrap:wrap;overflow:visible;margin-inline:0;padding-inline:0}
-.quick-add button,.quick-add .chip{flex:0 1 auto;max-width:100%}
 .exercise-item,.exercise-select,.history-item{min-width:0;max-width:100%}
 .exercise-select{overflow:hidden}
 .exercise-sparkline{flex:0 1 84px}
@@ -427,10 +408,6 @@ input.reps,input.weight{min-width:0;padding-inline:2px}
   main,.view{gap:10px}
   .card{padding:14px;border-radius:17px}
   .section-heading{gap:10px;margin-bottom:12px}
-  .stats{border-radius:17px}
-  .stat-item{padding:10px 4px}
-  .stat-item strong{font-size:1.12rem}
-  .stat-item span{font-size:.68rem}
   .field-control{--step:40px}
   .set-row{padding:11px}
   .set-fields{gap:9px}
@@ -466,9 +443,8 @@ input.reps,input.weight{min-width:0;padding-inline:2px}
   main,.view{gap:8px}
   .card{padding-block:12px}
   .section-heading{margin-bottom:10px}
-  .stat-item{padding-block:8px}
   .exercise-select{min-height:50px}
-  .exercise-list,.history-list{gap:6px;margin-top:8px}
+  .history-list{gap:6px;margin-top:8px}
   .detail-title-wrap h2,.detail-title-wrap .selected-exercise{font-size:1.25rem}
   .chart-svg{height:min(46dvh,176px)}
   .progression-text{margin-top:6px;font-size:.83rem}
@@ -708,4 +684,75 @@ body.keyboard-open .toast{bottom:calc(16px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){
   .bottom-nav-item,.log-workout-btn,#editExerciseBtn,#toastActionBtn{transition:none!important;animation:none!important}
+}
+
+
+/* V9: minimal Ny övning-start; loggning/kort kvar i Muskelgrupper */
+.overview-view{align-content:start;gap:0;min-width:0}
+.overview-view .exercises-card{
+  width:100%;min-width:0;margin-top:2px;padding:18px;
+  background:linear-gradient(180deg,rgb(166 232 107/.055),transparent 58%),var(--card);
+  border-color:rgb(166 232 107/.18);
+}
+.overview-view .exercise-form{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;min-width:0;
+}
+.overview-view .exercise-form .field{gap:7px;min-width:0}
+.overview-view .exercise-form label{color:var(--muted);font-size:.86rem;font-weight:750}
+.overview-view .exercise-form label[for="exerciseName"]{
+  color:var(--text);font-size:1.08rem;line-height:1.2;letter-spacing:-.015em;font-weight:780;
+}
+.overview-view .exercise-form input,
+.overview-view .exercise-form select{
+  width:100%;min-width:0;min-height:56px;padding:14px 15px;border-radius:14px;font-size:16px;
+}
+.overview-view .exercise-form button[type="submit"]{
+  width:100%;min-width:0;min-height:56px;margin-top:2px;padding:14px 18px;
+  border-radius:14px;font-size:1rem;font-weight:820;white-space:nowrap;
+}
+.overview-view .exercise-form input:focus-visible,
+.overview-view .exercise-form select:focus-visible,
+.overview-view .exercise-form button:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+
+/* Diskret data/uppdatering längst ned i Muskelgrupper (även säker fallback) */
+.categories-view .data-card{
+  margin-top:2px;padding:14px;background:transparent;border-color:var(--line);box-shadow:none;
+}
+.categories-view .data-card .section-heading{margin-bottom:8px}
+.categories-view .data-card h2{font-size:.98rem;color:var(--muted)}
+.categories-view .data-card .app-version{margin:0;color:var(--faint);font-size:.76rem}
+.categories-view .data-card .muted{margin-bottom:10px;color:var(--faint);font-size:.84rem}
+.categories-view .data-card .button-row{gap:7px}
+.categories-view .data-card button{min-height:44px;padding:9px 12px;font-size:.86rem}
+.categories-view .data-card #storageInfo{margin-top:10px;font-size:.76rem}
+
+/* Tre flikar inklusive Ny övning: ingen overflow på små mobiler */
+.bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bottom-nav-item{min-width:0;max-width:100%;overflow:hidden}
+.bottom-nav-item span{
+  display:block;min-width:0;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+@media (min-width:620px){
+  .overview-view .exercise-form{grid-template-columns:minmax(0,1fr) 190px}
+  .overview-view .exercise-form button[type="submit"]{grid-column:1/-1}
+}
+@media (max-width:430px){
+  .overview-view .exercises-card{padding:16px;border-radius:18px}
+  .categories-view .data-card{padding:13px}
+}
+@media (max-width:360px){
+  .overview-view .exercises-card{padding:14px}
+  .overview-view .exercise-form{gap:12px}
+  .overview-view .exercise-form input,
+  .overview-view .exercise-form select,
+  .overview-view .exercise-form button[type="submit"]{min-height:54px}
+  .bottom-nav{gap:2px;padding-inline:5px}
+  .bottom-nav-item{padding-inline:2px;font-size:.69rem}
+  .bottom-nav-item svg{width:20px;height:20px}
+  .categories-view .data-card .button-row>*{flex-basis:calc(50% - 4px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .overview-view .exercise-form button,
+  .categories-view .data-card button{transition:none!important;animation:none!important}
 }
