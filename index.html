@@ -8,8 +8,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=15">
-  <script src="app.js?v=15" defer></script>
+  <link rel="stylesheet" href="styles.css?v=16">
+  <script src="app.js?v=16" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -60,6 +60,41 @@
           <p class="muted weekly-note">Denna vecka · set och volym per muskelgrupp</p>
           <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
           <div id="weeklyList" class="weekly-list"></div>
+        </div>
+      </section>
+
+      <section id="garminSection" class="card compact-card garmin-section" aria-labelledby="garminHeading">
+        <button id="garminToggle" class="garmin-toggle" type="button" aria-expanded="false" aria-controls="garminContent">
+          <span id="garminHeading" class="garmin-heading">Garmin</span>
+          <span class="garmin-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div id="garminContent" class="garmin-content" hidden>
+          <p id="garminStatus" class="muted garmin-status" aria-live="polite">Inte ansluten ännu.</p>
+          <div id="garminGrid" class="garmin-grid">
+            <div class="garmin-card"><span>Sömn</span><strong id="garminSleep">–</strong></div>
+            <div class="garmin-card"><span>HRV</span><strong id="garminHrv">–</strong></div>
+            <div class="garmin-card"><span>Body Battery</span><strong id="garminBodyBattery">–</strong></div>
+            <div class="garmin-card"><span>Stress</span><strong id="garminStress">–</strong></div>
+            <div class="garmin-card"><span>Steg</span><strong id="garminSteps">–</strong></div>
+            <div class="garmin-card"><span>Vilopuls</span><strong id="garminRestingHr">–</strong></div>
+          </div>
+          <p id="garminLatestActivity" class="garmin-latest-activity" aria-live="polite"></p>
+          <div class="garmin-settings">
+            <div class="field">
+              <label for="garminProxyUrl">Garmin-proxy URL</label>
+              <input id="garminProxyUrl" name="garminProxyUrl" type="url" inputmode="url" placeholder="https://din-proxy.example.com" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="garminAppToken">App-token</label>
+              <input id="garminAppToken" name="garminAppToken" type="password" placeholder="Token till din proxy" autocomplete="off">
+            </div>
+            <p class="muted garmin-help">Din Garmin API-nyckel ligger i din egen proxy och aldrig i appen. Här sparas bara proxy-URL och app-token lokalt på mobilen.</p>
+            <div class="button-row wrap garmin-actions">
+              <button id="garminSaveSettings" class="primary" type="button">Spara</button>
+              <button id="garminRefresh" class="ghost" type="button">Uppdatera Garmin</button>
+              <button id="garminClearSettings" class="ghost" type="button">Rensa</button>
+            </div>
+          </div>
         </div>
       </section>
 

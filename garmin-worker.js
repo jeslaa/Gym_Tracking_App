@@ -1,0 +1,138 @@
+// Gymlogg Garmin proxy for Cloudflare Workers.
+// Secrets required: GARMIN_API_KEY, APP_TOKEN
+// Optional vars: ALLOWED_ORIGIN (default https://jeslaa.github.io), TIME_ZONE (default Europe/Stockholm)
+
+const GARMIN_BASE = 'https://personal.connectapi.garmin.com';
+
+function corsHeaders(env) {
+  return {
+    'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || 'https://jeslaa.github.io',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+}
+
+function json(env, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(env) },
+  });
+}
+
+function localDate(env, offsetDays = 0) {
+  const date = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: env.TIME_ZONE || 'Europe/Stockholm',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date);
+}
+
+async function garminToken(env) {
+  const response = await fetch(`${GARMIN_BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
+    method: 'POST',
+    headers: { Authorization: `ApiKey ${env.GARMIN_API_KEY}` },
+  });
+  if (!response.ok) throw new Error(`Garmin token failed (${response.status})`);
+  const text = (await response.text()).trim();
+  try {
+    const parsed = JSON.parse(text);
+    return parsed.access_token || parsed.accessToken || parsed.token || text;
+  } catch {
+    return text.replace(/^"|"$/g, '');
+  }
+}
+
+async function garminGet(token, path) {
+  const response = await fetch(`${GARMIN_BASE}${path}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+  });
+  if (!response.ok) return null;
+  const text = await response.text();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function firstNumber(...values) {
+  for (const value of values) {
+    const number = Number(value);
+    if (value !== null && value !== undefined && value !== '' && Number.isFinite(number)) return number;
+  }
+  return null;
+}
+
+function deepFind(object, keys) {
+  if (!object || typeof object !== 'object') return null;
+  for (const key of keys) {
+    if (object[key] !== undefined && object[key] !== null) return object[key];
+  }
+  for (const value of Object.values(object)) {
+    if (value && typeof value === 'object') {
+      const found = deepFind(value, keys);
+      if (found !== null && found !== undefined) return found;
+    }
+  }
+  return null;
+}
+
+function formatDuration(seconds) {
+  const total = firstNumber(seconds);
+  if (total === null) return null;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.round((total % 3600) / 60);
+  return hours ? `${hours} h ${minutes} min` : `${minutes} min`;
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(env) });
+    const url = new URL(request.url);
+    if (url.pathname !== '/overview') return json(env, { error: 'Not found' }, 404);
+    if (!env.GARMIN_API_KEY || !env.APP_TOKEN) return json(env, { error: 'Proxy secrets saknas' }, 500);
+    if (request.headers.get('Authorization') !== `Bearer ${env.APP_TOKEN}`) {
+      return json(env, { error: 'Ogiltig app-token' }, 401);
+    }
+
+    const today = localDate(env);
+    const yesterday = localDate(env, -1);
+    const token = await garminToken(env);
+    const [daily, sleep, hrv, bodyBattery, activities] = await Promise.all([
+      garminGet(token, `/usersummary-service/usersummary/daily?calendarDate=${today}`),
+      garminGet(token, `/sleep-service/sleep/dailySleep?date=${today}`),
+      garminGet(token, `/hrv-service/hrv/${today}`),
+      garminGet(token, `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${yesterday}&endDate=${today}`),
+      garminGet(token, '/activitylist-service/activities/search/activities?start=0&limit=5'),
+    ]);
+
+    const sleepSeconds = firstNumber(
+      deepFind(sleep, ['sleepTimeSeconds', 'totalSleepSeconds', 'durationInSeconds']),
+    );
+    const bodyBatteryValue = firstNumber(
+      deepFind(daily, ['bodyBatteryMostRecentValue', 'bodyBatteryCurrent', 'currentBodyBattery']),
+      Array.isArray(bodyBattery) ? deepFind(bodyBattery[bodyBattery.length - 1], ['charged', 'bodyBatteryValue', 'value']) : null,
+    );
+    const latest = Array.isArray(activities) ? activities[0] : deepFind(activities, ['activities'])?.[0];
+
+    return json(env, {
+      date: today,
+      fetchedAt: new Date().toISOString(),
+      sleepText: formatDuration(sleepSeconds),
+      sleepScore: firstNumber(deepFind(sleep, ['overallScore', 'sleepScore']), sleep?.sleepScores?.overall?.value),
+      hrv: firstNumber(deepFind(hrv, ['lastNightAvg', 'lastNightAverage', 'weeklyAvg'])),
+      hrvStatus: deepFind(hrv, ['status', 'hrvStatus']),
+      bodyBattery: bodyBatteryValue,
+      stress: firstNumber(deepFind(daily, ['averageStressLevel', 'stressLevel', 'overallStressLevel'])),
+      steps: firstNumber(deepFind(daily, ['totalSteps', 'steps'])),
+      restingHr: firstNumber(deepFind(daily, ['restingHeartRate', 'restingHr'])),
+      calories: firstNumber(deepFind(daily, ['totalKilocalories', 'totalCalories', 'calories'])),
+      latestActivity: latest ? {
+        name: latest.activityName || latest.name || 'Aktivitet',
+        date: latest.startTimeLocal || latest.startTimeGMT || null,
+        durationText: formatDuration(latest.duration),
+        calories: firstNumber(latest.calories),
+        averageHr: firstNumber(latest.averageHR, latest.averageHeartRate),
+      } : null,
+    });
+  },
+};

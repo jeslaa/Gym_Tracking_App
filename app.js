@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '15';
+  const APP_VERSION = '16';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -25,6 +25,17 @@
     weeklyContent: $('weeklyContent'),
     weeklySummary: $('weeklySummary'),
     weeklyList: $('weeklyList'),
+    garminToggle: $('garminToggle'),
+    garminContent: $('garminContent'),
+    garminSettingsForm: null,
+    garminProxyUrl: $('garminProxyUrl'),
+    garminAppToken: $('garminAppToken'),
+    garminSaveSettingsBtn: $('garminSaveSettings'),
+    garminRefreshBtn: $('garminRefresh'),
+    garminClearBtn: $('garminClearSettings'),
+    garminStatus: $('garminStatus'),
+    garminOverview: $('garminGrid'),
+    garminUpdatedAt: $('garminStatus'),
     prSummary: $('prSummary'),
     prMax: $('prMax'),
     prReps: $('prReps'),
@@ -2450,6 +2461,220 @@
   syncStopwatchTimer();
 
 
+
+  // Garmin overview via a private proxy. Settings/cache stay outside export data.
+  const GARMIN_SETTINGS_KEY = 'gymlogg-garmin-settings-v1';
+  const GARMIN_CACHE_KEY = 'gymlogg-garmin-cache-v1';
+  const GARMIN_AUTO_REFRESH_MS = 6 * 60 * 60 * 1000;
+  let garminRefreshing = false;
+
+  function garminEl(id, ...aliases) {
+    return els[id] || $(id) || aliases.map((alias) => $(alias)).find(Boolean) || null;
+  }
+  function readGarminJson(key) {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(key) || 'null');
+      return isPlainObject(value) ? value : null;
+    } catch { return null; }
+  }
+  function loadGarminSettings() {
+    const settings = readGarminJson(GARMIN_SETTINGS_KEY);
+    if (!settings || typeof settings.proxyUrl !== 'string' || typeof settings.appToken !== 'string') return null;
+    const proxyUrl = settings.proxyUrl.trim().replace(/\/+$/, '');
+    const appToken = settings.appToken.trim();
+    return proxyUrl && appToken ? { proxyUrl, appToken } : null;
+  }
+  function loadGarminCache() {
+    const cache = readGarminJson(GARMIN_CACHE_KEY);
+    return cache && isPlainObject(cache.data) ? cache : null;
+  }
+  function setGarminStatus(message) {
+    const status = garminEl('garminStatus');
+    if (status) status.textContent = message || '';
+  }
+  function garminValue(value, suffix = '') {
+    if (value === null || value === undefined || value === '') return '–';
+    const number = Number(value);
+    const text = Number.isFinite(number) && String(value).trim() !== ''
+      ? integerFormat.format(number) : String(value);
+    return `${text}${suffix}`;
+  }
+  function renderGarminOverview(cache = loadGarminCache()) {
+    const data = cache?.data || null;
+    const updated = garminEl('garminStatus');
+    if (updated) {
+      const fetchedAt = cache?.fetchedAt ? new Date(cache.fetchedAt) : null;
+      updated.textContent = fetchedAt && !Number.isNaN(fetchedAt.getTime())
+        ? `Uppdaterad ${fetchedAt.toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+    }
+    const sleep = data
+      ? [data.sleepText, data.sleepScore != null && data.sleepScore !== '' ? `Poäng ${garminValue(data.sleepScore)}` : '']
+        .filter(Boolean).join(' · ') || '–' : '–';
+    const activity = isPlainObject(data?.latestActivity) ? data.latestActivity : null;
+    const activityText = activity
+      ? [activity.name, activity.date, activity.durationText,
+          activity.calories != null && activity.calories !== '' ? `${garminValue(activity.calories)} kcal` : '',
+          activity.averageHr != null && activity.averageHr !== '' ? `Snittpuls ${garminValue(activity.averageHr)} bpm` : '']
+        .filter(Boolean).join(' · ') || '–' : '–';
+    const fields = {
+      garminSleep: sleep,
+      garminSleepScore: garminValue(data?.sleepScore),
+      garminHrv: garminValue(data?.hrv, data?.hrv != null && data?.hrv !== '' ? ' ms' : ''),
+      garminBodyBattery: garminValue(data?.bodyBattery),
+      garminStress: garminValue(data?.stress),
+      garminSteps: garminValue(data?.steps),
+      garminRestingHr: garminValue(data?.restingHr, data?.restingHr != null && data?.restingHr !== '' ? ' bpm' : ''),
+      garminLatestActivity: activityText,
+    };
+    let renderedField = false;
+    for (const [id, value] of Object.entries(fields)) {
+      const el = $(id);
+      if (el) { el.textContent = value; renderedField = true; }
+    }
+    const overview = garminEl('garminGrid');
+    if (overview && !renderedField) {
+      overview.innerHTML = data ? `
+        <div class="garmin-grid">
+          <div class="garmin-metric"><span>Sömn</span><strong>${escapeHtml(sleep)}</strong></div>
+          <div class="garmin-metric"><span>HRV</span><strong>${escapeHtml(fields.garminHrv)}</strong></div>
+          <div class="garmin-metric"><span>Body Battery</span><strong>${escapeHtml(fields.garminBodyBattery)}</strong></div>
+          <div class="garmin-metric"><span>Stress</span><strong>${escapeHtml(fields.garminStress)}</strong></div>
+          <div class="garmin-metric"><span>Steg</span><strong>${escapeHtml(fields.garminSteps)}</strong></div>
+          <div class="garmin-metric"><span>Vilopuls</span><strong>${escapeHtml(fields.garminRestingHr)}</strong></div>
+        </div>
+        <p class="garmin-latest-activity"><span>Senaste aktivitet</span><strong>${escapeHtml(activityText)}</strong></p>`
+        : '<p class="muted">Ingen Garmin-data hämtad ännu.</p>';
+    }
+  }
+  function fillGarminSettings() {
+    const settings = loadGarminSettings();
+    const proxyInput = garminEl('garminProxyUrl');
+    const tokenInput = garminEl('garminAppToken');
+    if (proxyInput) proxyInput.value = settings?.proxyUrl || '';
+    if (tokenInput) tokenInput.value = settings?.appToken || '';
+    return settings;
+  }
+  function saveGarminSettings(event) {
+    event?.preventDefault();
+    const proxyInput = garminEl('garminProxyUrl');
+    const tokenInput = garminEl('garminAppToken');
+    const rawUrl = proxyInput?.value.trim() || '';
+    const appToken = tokenInput?.value.trim() || '';
+    let proxyUrl = '';
+    try {
+      const url = new URL(rawUrl);
+      if (url.protocol !== 'https:') throw new Error('https');
+      proxyUrl = url.href.replace(/\/+$/, '');
+    } catch {
+      setGarminStatus('Ange en giltig HTTPS-adress till Garmin-proxyn.');
+      proxyInput?.focus({ preventScroll: true });
+      return false;
+    }
+    if (!appToken) {
+      setGarminStatus('Ange app-token för Garmin-proxyn.');
+      tokenInput?.focus({ preventScroll: true });
+      return false;
+    }
+    try {
+      window.localStorage.setItem(GARMIN_SETTINGS_KEY, JSON.stringify({ proxyUrl, appToken }));
+    } catch {
+      setGarminStatus('Kunde inte spara Garmin-inställningarna på den här enheten.');
+      return false;
+    }
+    if (proxyInput) proxyInput.value = proxyUrl;
+    setGarminStatus('Garmin-inställningarna sparades.');
+    return true;
+  }
+  async function refreshGarminOverview({ automatic = false } = {}) {
+    if (garminRefreshing) return false;
+    const settings = loadGarminSettings();
+    if (!settings) {
+      if (!automatic) setGarminStatus('Spara proxyadress och app-token först.');
+      return false;
+    }
+    garminRefreshing = true;
+    const refreshBtn = garminEl('garminRefresh');
+    if (refreshBtn) refreshBtn.disabled = true;
+    setGarminStatus('Hämtar Garmin-data…');
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timeout = controller ? window.setTimeout(() => controller.abort(), 15000) : null;
+    try {
+      const response = await fetch(`${settings.proxyUrl}/overview`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${settings.appToken}`, Accept: 'application/json' },
+        signal: controller?.signal,
+      });
+      if (!response.ok) {
+        const messages = {
+          401: 'Garmin-proxyn nekade app-token. Kontrollera token och försök igen.',
+          403: 'Garmin-proxyn nekade åtkomst. Kontrollera inställningarna.',
+          404: 'Garmin-proxyn hittades inte. Kontrollera proxyadressen.',
+          429: 'Garmin-proxyn har fått för många förfrågningar. Vänta en stund och försök igen.',
+        };
+        throw new Error(messages[response.status] || `Garmin-proxyn svarade med fel ${response.status}.`);
+      }
+      const data = await response.json();
+      if (!isPlainObject(data)) throw new Error('Garmin-proxyn returnerade ogiltig data.');
+      const cache = { fetchedAt: new Date().toISOString(), data };
+      try { window.localStorage.setItem(GARMIN_CACHE_KEY, JSON.stringify(cache)); } catch { /* render anyway */ }
+      renderGarminOverview(cache);
+      setGarminStatus('Garmin-data uppdaterades.');
+      return true;
+    } catch (error) {
+      const message = error?.name === 'AbortError'
+        ? 'Garmin-proxyn svarade inte i tid. Försök igen.'
+        : (error instanceof TypeError
+          ? 'Kunde inte nå Garmin-proxyn. Kontrollera adressen och uppkopplingen.'
+          : error?.message || 'Kunde inte hämta Garmin-data.');
+      setGarminStatus(message);
+      return false;
+    } finally {
+      if (timeout) window.clearTimeout(timeout);
+      garminRefreshing = false;
+      if (refreshBtn) refreshBtn.disabled = false;
+    }
+  }
+  function clearGarminSettings() {
+    try {
+      window.localStorage.removeItem(GARMIN_SETTINGS_KEY);
+      window.localStorage.removeItem(GARMIN_CACHE_KEY);
+    } catch { /* status below still reflects the UI reset */ }
+    const proxyInput = garminEl('garminProxyUrl');
+    const tokenInput = garminEl('garminAppToken');
+    if (proxyInput) proxyInput.value = '';
+    if (tokenInput) tokenInput.value = '';
+    renderGarminOverview(null);
+    setGarminStatus('Garmin-inställningar och sparad Garmin-data rensades.');
+  }
+  function initGarminOverview() {
+    const toggle = garminEl('garminToggle');
+    const content = garminEl('garminContent');
+    if (content) content.hidden = true;
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.addEventListener('click', () => {
+        const current = garminEl('garminContent');
+        if (!current) return;
+        current.hidden = !current.hidden;
+        toggle.setAttribute('aria-expanded', String(!current.hidden));
+      });
+    }
+    const settings = fillGarminSettings();
+    const cache = loadGarminCache();
+    renderGarminOverview(cache);
+    if (cache) setGarminStatus('Visar sparad Garmin-data.');
+    else if (settings) setGarminStatus('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.');
+    
+    garminEl('garminSaveSettings')?.addEventListener('click', saveGarminSettings);
+    garminEl('garminRefresh')?.addEventListener('click', () => refreshGarminOverview());
+    garminEl('garminClearSettings')?.addEventListener('click', clearGarminSettings);
+    const fetchedAt = cache?.fetchedAt ? Date.parse(cache.fetchedAt) : NaN;
+    if (settings && (!Number.isFinite(fetchedAt) || Date.now() - fetchedAt > GARMIN_AUTO_REFRESH_MS)) {
+      window.setTimeout(() => { refreshGarminOverview({ automatic: true }); }, 0);
+    }
+  }
+  initGarminOverview();
+
   // Weekly volume lives on Ny övning, collapsed by default on every app start.
   const weeklyToggle = els.weeklyToggle || $('weeklyToggle');
   const weeklyContent = els.weeklyContent || $('weeklyContent');
@@ -2497,7 +2722,11 @@
   });
 
   els.exportBtn?.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const exportData = { ...data };
+    delete exportData.garminSettings;
+    delete exportData.garminCache;
+    delete exportData.appToken;
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
