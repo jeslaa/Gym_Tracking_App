@@ -1,4 +1,4 @@
-const CACHE = 'gymlogg-v6';
+const CACHE = 'gymlogg-v8';
 const PRECACHE = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

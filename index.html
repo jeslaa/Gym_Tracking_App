@@ -42,20 +42,10 @@
         </div>
       </section>
 
-      <section id="exercisesSection" class="card compact-card exercises-card" aria-labelledby="exercisesHeading">
-        <div class="section-heading">
-          <h2 id="exercisesHeading" tabindex="-1">Översikt</h2>
-        </div>
+      <section id="exercisesSection" class="card compact-card exercises-card" aria-label="Dina övningar">
 
-        <div id="quickAdd" class="quick-add" aria-label="Snabbval för övningar">
-          <button class="quick-chip" type="button" data-quick-name="Bänkpress" data-quick-muscle="Bröst">Bänkpress</button>
-          <button class="quick-chip" type="button" data-quick-name="Knäböj" data-quick-muscle="Ben">Knäböj</button>
-          <button class="quick-chip" type="button" data-quick-name="Marklyft" data-quick-muscle="Rygg">Marklyft</button>
-          <button class="quick-chip" type="button" data-quick-name="Axelpress" data-quick-muscle="Axlar">Axelpress</button>
-          <button class="quick-chip" type="button" data-quick-name="Latsdrag" data-quick-muscle="Rygg">Latsdrag</button>
-        </div>
 
-        <p id="exercisesEmpty" class="empty">Inga övningar ännu — välj snabbval eller lägg till egen.</p>
+        <p id="exercisesEmpty" class="empty">Inga övningar ännu — lägg till din första övning nedan.</p>
         <div id="exerciseList" class="exercise-list" aria-label="Dina övningar"></div>
 
         <form id="exerciseForm" class="exercise-form">
@@ -107,6 +97,23 @@
       </section>
     </div>
 
+    <div id="stopwatchView" class="view stopwatch-view" hidden>
+      <section class="card compact-card stopwatch-card" aria-labelledby="stopwatchHeading">
+        <div class="section-heading">
+          <h2 id="stopwatchHeading" tabindex="-1">Stoppur</h2>
+        </div>
+        <p id="stopwatchTime" class="stopwatch-time" aria-live="off">00:00,0</p>
+        <p id="stopwatchStatus" class="stopwatch-status" aria-live="polite">Redo</p>
+        <div class="button-row stopwatch-actions">
+          <button id="stopwatchStartPause" class="primary grow-button" type="button">Starta</button>
+          <button id="stopwatchLap" class="ghost" type="button" disabled>Varv</button>
+          <button id="stopwatchReset" class="ghost" type="button" disabled>Nollställ</button>
+        </div>
+        <p id="lapEmpty" class="empty">Inga varv ännu.</p>
+        <ol id="lapList" class="lap-list" aria-label="Varvtider"></ol>
+      </section>
+    </div>
+
     <div id="exerciseView" class="view exercise-view" hidden>
       <div class="detail-topbar">
         <button id="backBtn" class="back-btn" type="button">‹ Översikt</button>
@@ -114,18 +121,7 @@
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
           <p id="detailMeta" class="detail-meta"></p>
         </div>
-        <div class="field detail-muscle-field">
-          <label for="detailMuscleSelect">Muskelgrupp</label>
-          <select id="detailMuscleSelect" name="detailMuscleSelect">
-            <option value="Bröst">Bröst</option>
-            <option value="Rygg">Rygg</option>
-            <option value="Ben">Ben</option>
-            <option value="Axlar">Axlar</option>
-            <option value="Armar">Armar</option>
-            <option value="Mage">Mage</option>
-            <option value="Övrigt">Övrigt</option>
-          </select>
-        </div>
+        <button id="editExerciseBtn" class="ghost small-btn edit-exercise-btn" type="button">Redigera övning</button>
       </div>
 
       <section id="progressSection" class="card compact-card progress-card" aria-labelledby="progressHeading">
@@ -219,7 +215,76 @@
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       <span>Muskelgrupper</span>
     </a>
+    <a id="navStopwatch" class="bottom-nav-item" href="#/stopwatch">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>Stoppur</span>
+    </a>
   </nav>
+
+  <div id="quickLogBackdrop" class="modal-backdrop quick-log-backdrop" hidden>
+    <div id="quickLogDialog" class="modal-dialog quick-log-dialog" role="dialog" aria-modal="true" aria-labelledby="quickLogTitle">
+      <h2 id="quickLogTitle">Logga pass</h2>
+      <p id="quickLogMeta" class="quick-log-meta muted"></p>
+      <form id="quickLogForm" class="quick-log-form">
+        <div class="field date-field">
+          <label for="quickLogDate">Datum</label>
+          <input id="quickLogDate" name="quickLogDate" type="date" required>
+        </div>
+        <div id="quickLogSets" class="sets-container quick-log-sets"></div>
+        <div class="button-row modal-actions">
+          <button id="quickAddSetBtn" class="ghost" type="button">+ Lägg till set</button>
+          <button id="quickLogCancel" class="ghost" type="button">Avbryt</button>
+          <button id="quickLogSave" class="primary grow-button" type="submit">Spara pass</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="editExerciseBackdrop" class="modal-backdrop edit-exercise-backdrop" hidden>
+    <div id="editExerciseDialog" class="modal-dialog edit-exercise-dialog" role="dialog" aria-modal="true" aria-labelledby="editExerciseHeading">
+      <h2 id="editExerciseHeading">Redigera övning</h2>
+      <form id="editExerciseForm" class="edit-exercise-form">
+        <div class="field">
+          <label for="editExerciseName">Namn</label>
+          <input id="editExerciseName" name="editExerciseName" type="text" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="editExerciseMuscle">Muskelgrupp</label>
+          <select id="editExerciseMuscle" name="editExerciseMuscle">
+              <option value="Bröst">Bröst</option>
+              <option value="Rygg">Rygg</option>
+              <option value="Ben">Ben</option>
+              <option value="Axlar">Axlar</option>
+              <option value="Armar">Armar</option>
+              <option value="Mage">Mage</option>
+              <option value="Övrigt">Övrigt</option>
+          </select>
+        </div>
+        <div class="button-row modal-actions">
+          <button id="editExerciseCancel" class="ghost" type="button">Avbryt</button>
+          <button id="editExerciseSave" class="primary grow-button" type="submit">Spara</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="editWorkoutBackdrop" class="modal-backdrop edit-workout-backdrop" hidden>
+    <div id="editWorkoutDialog" class="modal-dialog edit-workout-dialog" role="dialog" aria-modal="true" aria-labelledby="editWorkoutTitle">
+      <h2 id="editWorkoutTitle">Redigera pass</h2>
+      <form id="editWorkoutForm" class="edit-workout-form">
+        <div class="field date-field">
+          <label for="editWorkoutDate">Datum</label>
+          <input id="editWorkoutDate" name="editWorkoutDate" type="date" required>
+        </div>
+        <div id="editWorkoutSets" class="sets-container edit-workout-sets"></div>
+        <div class="button-row modal-actions">
+          <button id="editWorkoutAddSetBtn" class="ghost" type="button">+ Lägg till set</button>
+          <button id="editWorkoutCancel" class="ghost" type="button">Avbryt</button>
+          <button id="editWorkoutSave" class="primary grow-button" type="submit">Spara</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
     <div class="update-banner-copy">
@@ -232,6 +297,9 @@
     </div>
   </div>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
+    <span id="toastMessage" class="toast-message"></span>
+    <button id="toastActionBtn" class="toast-action-btn" type="button" hidden>Ångra</button>
+  </div>
 </body>
 </html>

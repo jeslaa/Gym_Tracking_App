@@ -551,3 +551,161 @@ body.keyboard-open .toast{bottom:calc(16px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){
   .bottom-nav-item{transition:none}
 }
+
+/* V8: stoppur, snabbloggning, redigering */
+.bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.bottom-nav-item{min-width:0;overflow:hidden}
+.bottom-nav-item span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Stoppur */
+.stopwatch-view,.stopwatch-card{min-width:0;max-width:100%}
+.stopwatch-card{display:grid;gap:18px;text-align:center;padding-block:26px}
+.stopwatch-status,#stopwatchStatus{margin:0;color:var(--muted);font-size:.86rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+.stopwatch-time,#stopwatchTime{
+  display:block;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;
+  font-size:clamp(3.2rem,17vw,5.4rem);line-height:1;font-weight:800;letter-spacing:-.045em;
+  font-variant-numeric:tabular-nums;text-overflow:clip;
+}
+.stopwatch-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+.stopwatch-actions button{min-width:0;min-height:56px;padding-inline:8px;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stopwatch-actions .primary{background:var(--lime);color:var(--lime-text)}
+.lap-list,#lapList{list-style:none;display:grid;gap:6px;margin:0;padding:0;min-width:0;text-align:left}
+.lap-list:empty,#lapList:empty{display:none}
+.lap-item,#lapList>*{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;
+  padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--inset);
+  color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums;
+}
+.lap-item strong,#lapList strong{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lap-item span,#lapList span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Övningskort med separat loggknapp */
+.exercise-item{flex-wrap:wrap;min-width:0;overflow:hidden}
+.exercise-select{flex:1 1 0;min-width:0}
+.log-workout-btn{
+  order:3;flex:1 0 100%;width:100%;min-height:44px;margin-top:2px;
+  background:var(--lime);color:var(--lime-text);border:0;border-radius:12px;
+  font-weight:780;white-space:nowrap;
+}
+.log-workout-btn:hover{filter:brightness(1.06)}
+.exercise-item .delete-exercise-btn{flex:0 0 auto}
+
+/* Detaljtopp utan muskelgruppsfält */
+.detail-muscle-field,#detailMuscleSelect{display:none!important}
+.detail-topbar{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;
+  gap:10px;width:100%;max-width:100%;overflow:hidden;
+}
+.detail-topbar .back-btn{
+  max-width:38vw;min-width:0;padding-inline:12px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+.detail-title-wrap{min-width:0;overflow:hidden}
+.detail-title-wrap h2,.detail-title-wrap .selected-exercise,.detail-meta{
+  max-width:100%;overflow-wrap:anywhere;word-break:break-word;
+}
+#editExerciseBtn{
+  flex:0 0 auto;min-width:44px;min-height:44px;padding:9px 12px;border-radius:999px;
+  background:var(--card);color:var(--muted);border:1px solid var(--line-strong);
+  font-size:.86rem;font-weight:720;white-space:nowrap;
+}
+#editExerciseBtn:hover{color:var(--lime);border-color:rgb(166 232 107/.55)}
+
+/* Historikåtgärder */
+.history-item{min-width:0;overflow:hidden}
+.history-actions{display:flex;flex:0 0 auto;align-items:center;gap:2px;min-width:0}
+.edit-workout-btn,.history-actions .delete-workout-btn{
+  min-width:44px;min-height:44px;padding:8px 9px;background:transparent;border:0;
+  color:var(--muted);font-size:.8rem;font-weight:700;white-space:nowrap;
+}
+.edit-workout-btn:hover{color:var(--lime)}
+.history-actions .delete-workout-btn:hover{color:var(--danger)}
+
+/* Modaler: snabblogg / redigera */
+body.modal-open{overflow:hidden;overscroll-behavior:none}
+.modal-backdrop,.quick-log-backdrop,#quickLogBackdrop,#editExerciseBackdrop,#editWorkoutBackdrop{
+  position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom));
+  background:rgb(0 0 0/.66);overscroll-behavior:contain;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.modal-backdrop[hidden],#quickLogBackdrop[hidden],#editExerciseBackdrop[hidden],#editWorkoutBackdrop[hidden]{display:none!important}
+.modal-dialog,.bottom-sheet,#quickLogDialog,#editExerciseDialog,#editWorkoutDialog{
+  width:min(100%,620px);max-width:100%;max-height:min(92dvh,820px);min-width:0;overflow-y:auto;
+  padding:20px 16px calc(16px + env(safe-area-inset-bottom));
+  background:var(--card);border:1px solid var(--line-strong);border-radius:24px;
+  box-shadow:0 24px 60px rgb(0 0 0/.5);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+}
+.modal-dialog::before,.bottom-sheet::before,#quickLogDialog::before,#editExerciseDialog::before,#editWorkoutDialog::before{
+  content:"";display:block;width:42px;height:4px;margin:-8px auto 14px;border-radius:999px;background:var(--line-strong);
+}
+.modal-header,.sheet-header,.quick-log-header{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0;margin-bottom:14px;
+}
+.modal-header h2,.modal-header h3,.sheet-header h2,#quickLogTitle,#editExerciseTitle,#editWorkoutTitle{
+  min-width:0;overflow-wrap:anywhere;
+}
+.modal-meta,.quick-log-meta,#quickLogMeta{margin:4px 0 0;color:var(--muted);font-size:.9rem;line-height:1.4;overflow-wrap:anywhere}
+.modal-dialog form,.bottom-sheet form,#quickLogForm,#editExerciseForm,#editWorkoutForm{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;
+}
+.modal-dialog .field,.bottom-sheet .field{min-width:0}
+.modal-dialog input,.modal-dialog select,.bottom-sheet input,.bottom-sheet select{max-width:100%;font-size:16px}
+.modal-dialog .sets-container,.bottom-sheet .sets-container,#quickLogSets,#editWorkoutSets{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;
+}
+.modal-dialog .set-row,.bottom-sheet .set-row{min-width:0;padding:12px}
+.modal-dialog .set-fields,.bottom-sheet .set-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.modal-dialog .field-control,.bottom-sheet .field-control{--step:40px;min-width:0}
+.modal-dialog .stepper-btn,.bottom-sheet .stepper-btn{min-width:0;width:100%;min-height:48px}
+.modal-actions,.sheet-actions,.quick-log-actions{
+  position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));z-index:2;
+  display:flex;gap:8px;min-width:0;margin:4px -4px calc(-16px - env(safe-area-inset-bottom));
+  padding:10px 4px calc(12px + env(safe-area-inset-bottom));
+  background:rgb(21 24 22/.94);border-top:1px solid var(--line);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.modal-actions>*,.sheet-actions>*,.quick-log-actions>*{flex:1;min-width:0;min-height:50px;white-space:nowrap}
+
+/* Toast med Ångra */
+.toast{
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  bottom:calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px);z-index:60;
+  text-align:left;pointer-events:none;
+}
+.toast.show,.toast:not(:empty){pointer-events:auto}
+.toast-message,#toastMessage{min-width:0;overflow-wrap:anywhere}
+#toastActionBtn{
+  flex:0 0 auto;min-width:44px;min-height:44px;margin:-6px -6px -6px 0;padding:8px 12px;
+  background:var(--lime-dim);color:var(--lime);border:1px solid rgb(166 232 107/.45);
+  border-radius:10px;font-weight:800;white-space:nowrap;
+}
+#toastActionBtn[hidden]{display:none!important}
+body.keyboard-open .toast{bottom:calc(16px + env(safe-area-inset-bottom))}
+
+@media (max-width:430px){
+  .stopwatch-card{gap:15px;padding-block:22px}
+  .stopwatch-actions button{min-height:54px;font-size:.94rem}
+  .detail-topbar{gap:8px}
+  .detail-topbar .back-btn{max-width:34vw;padding-inline:10px;font-size:.84rem}
+  #editExerciseBtn{padding-inline:10px}
+  .history-item{padding-left:12px}
+  .edit-workout-btn,.history-actions .delete-workout-btn{padding-inline:7px}
+}
+@media (max-width:360px){
+  .bottom-nav{padding-inline:5px}
+  .bottom-nav-item{font-size:.7rem;padding-inline:2px}
+  .bottom-nav-item svg{width:20px;height:20px}
+  .stopwatch-time,#stopwatchTime{font-size:clamp(2.9rem,16.5vw,3.6rem)}
+  .stopwatch-actions{gap:6px}
+  .stopwatch-actions button{padding-inline:4px;font-size:.88rem}
+  .detail-topbar .back-btn{max-width:31vw}
+  .modal-backdrop,#quickLogBackdrop,#editExerciseBackdrop,#editWorkoutBackdrop{padding-inline:8px}
+  .modal-dialog,.bottom-sheet,#quickLogDialog,#editExerciseDialog,#editWorkoutDialog{padding-inline:12px;border-radius:20px}
+  .modal-dialog .field-control,.bottom-sheet .field-control{--step:34px}
+  .history-actions{gap:0}
+  .edit-workout-btn,.history-actions .delete-workout-btn{padding-inline:5px;font-size:.76rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .bottom-nav-item,.log-workout-btn,#editExerciseBtn,#toastActionBtn{transition:none!important;animation:none!important}
+}

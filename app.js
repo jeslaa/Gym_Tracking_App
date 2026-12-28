@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '6';
+  const APP_VERSION = '8';
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -19,7 +19,43 @@
     bottomNav: $('bottomNav'),
     navOverview: $('navOverview'),
     navCategories: $('navCategories'),
-    detailMuscleSelect: $('detailMuscleSelect'),
+    navStopwatch: $('navStopwatch'),
+    stopwatchView: $('stopwatchView'),
+    stopwatchHeading: $('stopwatchHeading'),
+    stopwatchDisplay: $('stopwatchTime'),
+    stopwatchStartBtn: $('stopwatchStartPause'),
+    stopwatchLapBtn: $('stopwatchLap'),
+    stopwatchResetBtn: $('stopwatchReset'),
+    stopwatchStatus: $('stopwatchStatus'),
+    lapEmpty: $('lapEmpty'),
+    lapList: $('lapList'),
+    editExerciseBtn: $('editExerciseBtn'),
+    editExerciseBackdrop: $('editExerciseBackdrop'),
+    editExerciseDialog: $('editExerciseDialog'),
+    editExerciseForm: $('editExerciseForm'),
+    editExerciseName: $('editExerciseName'),
+    editExerciseMuscle: $('editExerciseMuscle'),
+    editExerciseCancel: $('editExerciseCancel'),
+    editExerciseSave: $('editExerciseSave'),
+    editWorkoutBackdrop: $('editWorkoutBackdrop'),
+    editWorkoutDialog: $('editWorkoutDialog'),
+    editWorkoutTitle: $('editWorkoutTitle'),
+    editWorkoutForm: $('editWorkoutForm'),
+    editWorkoutDate: $('editWorkoutDate'),
+    editWorkoutSets: $('editWorkoutSets'),
+    editWorkoutAddSetBtn: $('editWorkoutAddSetBtn'),
+    editWorkoutCancel: $('editWorkoutCancel'),
+    editWorkoutSave: $('editWorkoutSave'),
+    quickLogBackdrop: $('quickLogBackdrop'),
+    quickLogDialog: $('quickLogDialog'),
+    quickLogTitle: $('quickLogTitle'),
+    quickLogMeta: $('quickLogMeta'),
+    quickLogForm: $('quickLogForm'),
+    quickLogDate: $('quickLogDate'),
+    quickLogSets: $('quickLogSets'),
+    quickAddSetBtn: $('quickAddSetBtn'),
+    quickLogCancel: $('quickLogCancel'),
+    quickLogSave: $('quickLogSave'),
     backBtn: $('backBtn'),
     detailTitle: $('detailTitle'),
     detailMeta: $('detailMeta'),
@@ -30,7 +66,6 @@
     exerciseForm: $('exerciseForm'),
     exerciseName: $('exerciseName'),
     exerciseMuscle: $('exerciseMuscle'),
-    quickAdd: $('quickAdd'),
     exerciseList: $('exerciseList'),
     exercisesEmpty: $('exercisesEmpty'),
     logSection: $('logSection'),
@@ -65,6 +100,8 @@
     checkUpdateBtn: $('checkUpdateBtn'),
     appVersion: $('appVersion'),
     toast: $('toast'),
+    toastMessage: $('toastMessage'),
+    toastActionBtn: $('toastActionBtn'),
   };
 
   const numberFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
@@ -85,6 +122,15 @@
   let categoriesScrollY = 0;
   let returnView = 'overview';
   let pendingDetailFocus = 'heading';
+  let toastAction = null;
+  let quickLogExerciseId = null;
+  let quickLogReturnFocus = null;
+  let quickLogSaving = false;
+  let editExerciseReturnFocus = null;
+  let editWorkoutId = null;
+  let editWorkoutReturnFocus = null;
+  let stopwatchTimer = null;
+  let stopwatch = loadStopwatch();
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
   document.documentElement.style.overflowX = 'clip';
@@ -392,16 +438,46 @@
     updateStorageInfo();
   }
 
-  function showToast(message) {
+  function hideToast() {
     if (!els.toast) return;
-    els.toast.textContent = message;
+    els.toast.classList.remove('show');
+    els.toast.hidden = true;
+    toastAction = null;
+    if (els.toastActionBtn) els.toastActionBtn.hidden = true;
+  }
+
+  function showToast(message, action = null) {
+    if (!els.toast) return;
+    toastAction = action?.onClick || null;
+    if (els.toastMessage) els.toastMessage.textContent = message;
+    else els.toast.textContent = message;
+    if (els.toastActionBtn) {
+      els.toastActionBtn.textContent = action?.label || 'Ångra';
+      els.toastActionBtn.hidden = !toastAction;
+    }
     els.toast.hidden = false;
     els.toast.classList.add('show');
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      els.toast.classList.remove('show');
-      els.toast.hidden = true;
-    }, 3200);
+    toastTimer = window.setTimeout(hideToast, action ? 8000 : 3200);
+  }
+
+  els.toastActionBtn?.addEventListener('click', async () => {
+    const action = toastAction;
+    hideToast();
+    if (action) await action();
+  });
+
+  function snapshotData() {
+    return JSON.parse(JSON.stringify(data));
+  }
+
+  async function restoreSnapshot(snapshot, message) {
+    data = JSON.parse(JSON.stringify(snapshot));
+    historyExpanded = false;
+    if (!await saveData()) return;
+    render();
+    prefillSetsForSelected();
+    showToast(message);
   }
 
   function localDateString(date = new Date()) {
@@ -538,13 +614,16 @@
             ${active ? '<span class="selected-badge">Vald</span>' : ''}
             <span class="exercise-chevron" aria-hidden="true">›</span>
           </button>
+          <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
           <button type="button" class="delete-exercise-btn" data-delete-id="${escapeHtml(exercise.id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">Ta bort</button>
         </article>`;
   }
 
   function renderExercises() {
-    els.exercisesEmpty.hidden = data.exercises.length > 0;
-    els.exerciseList.innerHTML = sortedExercises().map((exercise) => exerciseCardHtml(exercise)).join('');
+    if (els.exercisesEmpty) els.exercisesEmpty.hidden = data.exercises.length > 0;
+    if (els.exerciseList) {
+      els.exerciseList.innerHTML = sortedExercises().map((exercise) => exerciseCardHtml(exercise)).join('');
+    }
   }
 
   function renderCategories() {
@@ -584,10 +663,7 @@
         ? `${exercise.muscle || 'Övrigt'} · ${latest ? `Senast ${formatDate(latest.date)}: ${formatSets(latest)}` : 'Inga pass ännu'}`
         : '';
     }
-    if (els.detailMuscleSelect) {
-      els.detailMuscleSelect.disabled = !exercise;
-      if (exercise) els.detailMuscleSelect.value = normalizeMuscle(exercise.muscle, exercise.name);
-    }
+    if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
     if (els.backBtn) {
       els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
     }
@@ -836,6 +912,7 @@
           <span class="history-sets break-words">${escapeHtml(formatSets(workout))}</span>
           <span>Volym: ${escapeHtml(formatKg(workoutVolume(workout)))}</span>
         </div>
+        <button type="button" class="edit-workout-btn" data-edit-workout-id="${escapeHtml(workout.id)}" aria-label="Redigera pass ${escapeHtml(formatDate(workout.date))}">Redigera</button>
         <button type="button" class="delete-workout-btn" data-delete-workout-id="${escapeHtml(workout.id)}" aria-label="Ta bort pass ${escapeHtml(formatDate(workout.date))}">Ta bort</button>
       </article>`).join('');
   }
@@ -850,8 +927,9 @@
     renderHistory();
   }
 
-  function renumberSets() {
-    [...els.setsContainer.querySelectorAll('.set-row')].forEach((row, index) => {
+  function renumberSets(container = els.setsContainer) {
+    if (!container) return;
+    [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
       row.querySelector('.set-number').textContent = `Set ${number}`;
       row.querySelector('.remove-set-btn')
@@ -868,7 +946,8 @@
     });
   }
 
-  function createSetRow(values = {}) {
+  function createSetRow(values = {}, container = els.setsContainer) {
+    if (!container) return null;
     setRowCounter += 1;
     const repsId = `set-${setRowCounter}-reps`;
     const weightId = `set-${setRowCounter}-weight`;
@@ -893,20 +972,48 @@
           <button type="button" class="stepper-btn" data-field="weight" data-step="2.5" aria-label="Öka vikt">+</button>
         </div>
       </div>`;
-    els.setsContainer.appendChild(row);
-    renumberSets();
+    container.appendChild(row);
+    renumberSets(container);
     return row;
   }
 
-  function resetSets(sets = null) {
-    els.setsContainer.innerHTML = '';
-    if (sets?.length) {
-      sets.forEach((set) => createSetRow(set));
-    } else {
-      createSetRow();
-      createSetRow();
-      createSetRow();
+  function resetSets(sets = null, container = els.setsContainer) {
+    if (!container) return;
+    container.innerHTML = '';
+    if (sets?.length) sets.forEach((set) => createSetRow(set, container));
+    else { createSetRow({}, container); createSetRow({}, container); createSetRow({}, container); }
+  }
+
+  function parseSets(container) {
+    const sets = [];
+    const rows = container ? [...container.querySelectorAll('.set-row')] : [];
+    for (const [index, row] of rows.entries()) {
+      const repsInput = row.querySelector('.reps');
+      const weightInput = row.querySelector('.weight');
+      const repsValue = repsInput.value.trim();
+      const weightValue = weightInput.value.trim();
+      if (!repsValue && !weightValue) continue;
+      const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
+      if (!Number.isInteger(reps) || reps <= 0) {
+        markInvalid(repsInput, `Kontrollera reps i set ${index + 1}: minst 1 rep.`);
+        return null;
+      }
+      const weight = parseDecimal(weightValue);
+      if (!Number.isFinite(weight) || weight < 0) {
+        markInvalid(weightInput, `Kontrollera vikt i set ${index + 1}: minst 0 kg, decimalkomma går bra.`);
+        return null;
+      }
+      repsInput.removeAttribute('aria-invalid');
+      weightInput.removeAttribute('aria-invalid');
+      sets.push({ reps, weight });
     }
+    if (!sets.length) {
+      const firstReps = container?.querySelector('.reps');
+      if (firstReps) markInvalid(firstReps, 'Fyll i minst ett giltigt set.');
+      else showToast('Fyll i minst ett giltigt set.');
+      return null;
+    }
+    return sets;
   }
 
   function prefillSetsForSelected() {
@@ -920,8 +1027,9 @@
     if (els.overviewView) els.overviewView.hidden = view !== 'overview';
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
     if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
+    if (els.stopwatchView) els.stopwatchView.hidden = view !== 'stopwatch';
     const activeTab = view === 'exercise' ? returnView : view;
-    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories']]) {
+    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navStopwatch, 'stopwatch']]) {
       if (!el) continue;
       const isActive = tab === activeTab;
       el.classList.toggle('active', isActive);
@@ -964,6 +1072,16 @@
       showView('exercise');
       window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
       window.requestAnimationFrame(focusDetail);
+      return;
+    }
+    if (window.location.hash === '#/stopwatch') {
+      showView('stopwatch');
+      render();
+      renderStopwatch();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        els.stopwatchHeading?.focus({ preventScroll: true });
+      });
       return;
     }
     if (window.location.hash === '#/categories') {
@@ -1053,21 +1171,15 @@
     els.exerciseForm.reset();
   });
 
-  els.quickAdd?.addEventListener('click', async (event) => {
-    const button = event.target.closest('button');
-    if (!button || !els.quickAdd.contains(button)) return;
-    const name = (button.dataset.quickName || button.dataset.name || button.dataset.exercise || button.textContent)
-      .trim()
-      .replace(/^\+\s*/, '');
-    if (!name) return;
-    await addOrSelectExercise(name, (button.dataset.quickMuscle || button.dataset.muscle || '').trim(), { focus: 'reps' });
-  });
 
   async function handleExerciseListClick(event) {
+    const logButton = event.target.closest('[data-log-id]');
+    if (logButton) { openQuickLog(logButton.dataset.logId, logButton); return; }
     const deleteButton = event.target.closest('[data-delete-id]');
     if (deleteButton) {
       const exercise = data.exercises.find((item) => item.id === deleteButton.dataset.deleteId);
       if (!exercise || !window.confirm(`Ta bort ${exercise.name} och alla dess pass?`)) return;
+      const snapshot = snapshotData();
       const wasSelected = data.selectedExerciseId === exercise.id;
       data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
       data.workouts = data.workouts.filter((workout) => workout.exerciseId !== exercise.id);
@@ -1075,13 +1187,16 @@
         data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
         historyExpanded = false;
       }
-      if (!await saveData()) return;
+      if (!await saveData()) { data = snapshot; render(); return; }
       render();
       if (wasSelected) {
         prefillSetsForSelected();
-        closeExercise();
+        if (currentView === 'exercise') closeExercise();
       }
-      showToast(`${exercise.name} togs bort.`);
+      showToast(`${exercise.name} togs bort.`, {
+        label: 'Ångra',
+        onClick: () => restoreSnapshot(snapshot, `${exercise.name} återställdes.`),
+      });
       return;
     }
 
@@ -1091,138 +1206,326 @@
     }
   }
 
-  els.exerciseList.addEventListener('click', handleExerciseListClick);
+  els.exerciseList?.addEventListener('click', handleExerciseListClick);
   els.categoryList?.addEventListener('click', handleExerciseListClick);
 
-  els.detailMuscleSelect?.addEventListener('change', async () => {
-    const exercise = selectedExercise();
-    if (!exercise) return;
-    const nextMuscle = normalizeMuscle(els.detailMuscleSelect.value, exercise.name);
-    const previousMuscle = exercise.muscle;
-    if (nextMuscle === previousMuscle) {
-      els.detailMuscleSelect.value = previousMuscle;
-      return;
-    }
-    exercise.muscle = nextMuscle;
-    if (await saveData()) {
-      render();
-      showToast(`${exercise.name} flyttades till ${nextMuscle}.`);
-    } else {
-      exercise.muscle = previousMuscle;
-      els.detailMuscleSelect.value = previousMuscle;
-      renderDetail();
-    }
-  });
 
   els.backBtn?.addEventListener('click', closeExercise);
 
-  els.setsContainer.addEventListener('click', (event) => {
-    const removeButton = event.target.closest('.remove-set-btn');
-    if (removeButton) {
-      if (els.setsContainer.querySelectorAll('.set-row').length <= 1) {
-        showToast('Minst ett set måste finnas kvar.');
+  function attachSetContainer(container) {
+    if (!container) return;
+    container.addEventListener('click', (event) => {
+      const removeButton = event.target.closest('.remove-set-btn');
+      if (removeButton) {
+        if (container.querySelectorAll('.set-row').length <= 1) {
+          showToast('Minst ett set måste finnas kvar.');
+          return;
+        }
+        removeButton.closest('.set-row').remove();
+        renumberSets(container);
         return;
       }
-      removeButton.closest('.set-row').remove();
-      renumberSets();
-      return;
-    }
+      const stepper = event.target.closest('.stepper-btn');
+      if (!stepper) return;
+      const row = stepper.closest('.set-row');
+      const input = row.querySelector(stepper.dataset.field === 'weight' ? '.weight' : '.reps');
+      const step = Number(stepper.dataset.step);
+      input.removeAttribute('aria-invalid');
+      if (stepper.dataset.field === 'weight') {
+        const current = parseDecimal(input.value);
+        const next = Math.max(0, Math.round(((Number.isFinite(current) ? current : 0) + step) * 10) / 10);
+        input.value = formatWeightInput(next);
+      } else {
+        const current = Number(input.value);
+        const base = Number.isInteger(current) && current > 0 ? current : 0;
+        input.value = String(Math.max(1, base + step));
+      }
+      input.focus({ preventScroll: true });
+      input.select?.();
+    });
+    container.addEventListener('input', (event) => {
+      if (event.target.matches('.reps, .weight')) event.target.removeAttribute('aria-invalid');
+    });
+  }
 
-    const stepper = event.target.closest('.stepper-btn');
-    if (!stepper) return;
-    const row = stepper.closest('.set-row');
-    const input = row.querySelector(stepper.dataset.field === 'weight' ? '.weight' : '.reps');
-    const step = Number(stepper.dataset.step);
-    input.removeAttribute('aria-invalid');
-
-    if (stepper.dataset.field === 'weight') {
-      const current = parseDecimal(input.value);
-      const next = Math.max(0, Math.round(((Number.isFinite(current) ? current : 0) + step) * 10) / 10);
-      input.value = formatWeightInput(next);
-    } else {
-      const current = Number(input.value);
-      const base = Number.isInteger(current) && current > 0 ? current : 0;
-      input.value = String(Math.max(1, base + step));
-    }
-    input.focus({ preventScroll: true });
-    input.select?.();
-  });
-
-  els.setsContainer.addEventListener('input', (event) => {
-    if (event.target.matches('.reps, .weight')) {
-      event.target.removeAttribute('aria-invalid');
-    }
-  });
-
-  els.addSetBtn.addEventListener('click', () => {
-    const rows = els.setsContainer.querySelectorAll('.set-row');
+  function addSetTo(container) {
+    if (!container) return;
+    const rows = container.querySelectorAll('.set-row');
     const last = rows[rows.length - 1];
     const row = createSetRow(last ? {
       reps: last.querySelector('.reps').value,
       weight: last.querySelector('.weight').value,
-    } : {});
-    row.querySelector('.reps').focus({ preventScroll: true });
-    row.querySelector('.reps').select?.();
-  });
+    } : {}, container);
+    row?.querySelector('.reps')?.focus({ preventScroll: true });
+    row?.querySelector('.reps')?.select?.();
+  }
 
-  els.logForm.addEventListener('submit', async (event) => {
+  attachSetContainer(els.setsContainer);
+  attachSetContainer(els.quickLogSets);
+  attachSetContainer(els.editWorkoutSets);
+  els.addSetBtn?.addEventListener('click', () => addSetTo(els.setsContainer));
+  els.quickAddSetBtn?.addEventListener('click', () => addSetTo(els.quickLogSets));
+  els.editWorkoutAddSetBtn?.addEventListener('click', () => addSetTo(els.editWorkoutSets));
+
+  async function saveWorkout(exercise, date, sets) {
+    const workout = { id: uid(), exerciseId: exercise.id, date, sets };
+    data.workouts.push(workout);
+    if (!await saveData()) {
+      data.workouts = data.workouts.filter((item) => item.id !== workout.id);
+      render();
+      return false;
+    }
+    render();
+    const maxWeight = Math.max(...sets.map((set) => set.weight));
+    showToast(`${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
+    return true;
+  }
+
+  els.logForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const exercise = selectedExercise();
-    if (!exercise) {
-      showToast('Välj en övning först.');
-      return;
-    }
-
+    if (!exercise) { showToast('Välj en övning först.'); return; }
     const date = els.workoutDate.value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       markInvalid(els.workoutDate, 'Välj ett giltigt datum.');
       return;
     }
     els.workoutDate.removeAttribute('aria-invalid');
-
-    const sets = [];
-    const rows = [...els.setsContainer.querySelectorAll('.set-row')];
-    for (const [index, row] of rows.entries()) {
-      const repsInput = row.querySelector('.reps');
-      const weightInput = row.querySelector('.weight');
-      const repsValue = repsInput.value.trim();
-      const weightValue = weightInput.value.trim();
-      if (!repsValue && !weightValue) continue;
-
-      const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
-      if (!Number.isInteger(reps) || reps <= 0) {
-        markInvalid(repsInput, `Kontrollera reps i set ${index + 1}: minst 1 rep.`);
-        return;
-      }
-      const weight = parseDecimal(weightValue);
-      if (!Number.isFinite(weight) || weight < 0) {
-        markInvalid(weightInput, `Kontrollera vikt i set ${index + 1}: minst 0 kg, decimalkomma går bra.`);
-        return;
-      }
-      repsInput.removeAttribute('aria-invalid');
-      weightInput.removeAttribute('aria-invalid');
-      sets.push({ reps, weight });
+    const sets = parseSets(els.setsContainer);
+    if (!sets) return;
+    if (await saveWorkout(exercise, date, sets)) {
+      els.workoutDate.value = date;
+      resetSets(sets);
     }
+  });
 
-    if (!sets.length) {
-      const firstReps = els.setsContainer.querySelector('.reps');
-      if (firstReps) markInvalid(firstReps, 'Fyll i minst ett giltigt set.');
-      else showToast('Fyll i minst ett giltigt set.');
+  function openModal(backdrop, dialog) {
+    if (backdrop) backdrop.hidden = false;
+    if (dialog) dialog.hidden = false;
+    document.body?.classList.add('modal-open');
+  }
+
+  function closeModal(backdrop, dialog) {
+    if (backdrop) backdrop.hidden = true;
+    if (dialog) dialog.hidden = true;
+    if (![els.quickLogBackdrop, els.editExerciseBackdrop, els.editWorkoutBackdrop]
+      .some((el) => el && !el.hidden)) {
+      document.body?.classList.remove('modal-open');
+    }
+  }
+
+  function focusReturn(trigger, fallbackSelector) {
+    const target = (trigger && document.contains(trigger))
+      ? trigger
+      : (fallbackSelector ? document.querySelector(fallbackSelector) : null);
+    target?.focus({ preventScroll: true });
+  }
+
+  function openQuickLog(exerciseId, trigger = null) {
+    const exercise = data.exercises.find((item) => item.id === exerciseId);
+    if (!exercise) return;
+    if (!els.quickLogBackdrop || !els.quickLogSets) {
+      openExercise(exerciseId, { focus: 'reps' });
       return;
     }
+    quickLogExerciseId = exercise.id;
+    quickLogReturnFocus = trigger;
+    const latest = latestWorkout(exercise.id);
+    if (els.quickLogTitle) els.quickLogTitle.textContent = exercise.name;
+    if (els.quickLogMeta) {
+      els.quickLogMeta.textContent = latest
+        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
+        : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
+    }
+    if (els.quickLogDate) {
+      els.quickLogDate.value = localDateString();
+      els.quickLogDate.removeAttribute('aria-invalid');
+    }
+    resetSets(latest?.sets || null, els.quickLogSets);
+    openModal(els.quickLogBackdrop, els.quickLogDialog);
+    window.requestAnimationFrame(() => {
+      els.quickLogSets.querySelector('.reps')?.focus({ preventScroll: true });
+    });
+  }
 
-    const workout = { id: uid(), exerciseId: exercise.id, date, sets };
-    data.workouts.push(workout);
+  function closeQuickLog() {
+    const exerciseId = quickLogExerciseId;
+    const trigger = quickLogReturnFocus;
+    quickLogExerciseId = null;
+    quickLogReturnFocus = null;
+    closeModal(els.quickLogBackdrop, els.quickLogDialog);
+    focusReturn(trigger, exerciseId ? `[data-log-id="${CSS.escape(exerciseId)}"]` : null);
+  }
+
+  els.quickLogCancel?.addEventListener('click', (event) => {
+    event.preventDefault();
+    closeQuickLog();
+  });
+  els.quickLogSave?.addEventListener('click', () => {
+    if (els.quickLogSave.type !== 'submit') els.quickLogForm?.requestSubmit();
+  });
+  els.quickLogBackdrop?.addEventListener('click', (event) => {
+    if (event.target === els.quickLogBackdrop) closeQuickLog();
+  });
+  els.quickLogForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (quickLogSaving) return;
+    const exercise = data.exercises.find((item) => item.id === quickLogExerciseId);
+    if (!exercise) { closeQuickLog(); return; }
+    const date = els.quickLogDate?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      if (els.quickLogDate) markInvalid(els.quickLogDate, 'Välj ett giltigt datum.');
+      return;
+    }
+    els.quickLogDate?.removeAttribute('aria-invalid');
+    const sets = parseSets(els.quickLogSets);
+    if (!sets) return;
+    quickLogSaving = true;
+    if (els.quickLogSave) els.quickLogSave.disabled = true;
+    try {
+      if (await saveWorkout(exercise, date, sets)) closeQuickLog();
+    } finally {
+      quickLogSaving = false;
+      if (els.quickLogSave) els.quickLogSave.disabled = false;
+    }
+  });
+
+  function openEditExercise(trigger = null) {
+    const exercise = selectedExercise();
+    if (!exercise || !els.editExerciseBackdrop) return;
+    editExerciseReturnFocus = trigger;
+    if (els.editExerciseName) {
+      els.editExerciseName.value = exercise.name;
+      els.editExerciseName.removeAttribute('aria-invalid');
+    }
+    if (els.editExerciseMuscle) {
+      els.editExerciseMuscle.value = normalizeMuscle(exercise.muscle, exercise.name);
+    }
+    openModal(els.editExerciseBackdrop, els.editExerciseDialog);
+    window.requestAnimationFrame(() => {
+      els.editExerciseName?.focus({ preventScroll: true });
+      els.editExerciseName?.select?.();
+    });
+  }
+
+  function closeEditExercise() {
+    const trigger = editExerciseReturnFocus;
+    editExerciseReturnFocus = null;
+    closeModal(els.editExerciseBackdrop, els.editExerciseDialog);
+    focusReturn(trigger, '#editExerciseBtn');
+  }
+
+  els.editExerciseBtn?.addEventListener('click', () => openEditExercise(els.editExerciseBtn));
+  els.editExerciseCancel?.addEventListener('click', (event) => {
+    event.preventDefault();
+    closeEditExercise();
+  });
+  els.editExerciseSave?.addEventListener('click', () => {
+    if (els.editExerciseSave.type !== 'submit') els.editExerciseForm?.requestSubmit();
+  });
+  els.editExerciseBackdrop?.addEventListener('click', (event) => {
+    if (event.target === els.editExerciseBackdrop) closeEditExercise();
+  });
+  els.editExerciseForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const exercise = selectedExercise();
+    if (!exercise) { closeEditExercise(); return; }
+    const name = els.editExerciseName?.value.trim() || '';
+    if (!name) {
+      if (els.editExerciseName) markInvalid(els.editExerciseName, 'Skriv ett namn på övningen.');
+      return;
+    }
+    const duplicate = data.exercises.some((item) => item.id !== exercise.id
+      && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
+    if (duplicate) {
+      if (els.editExerciseName) markInvalid(els.editExerciseName, 'En annan övning har redan det namnet.');
+      return;
+    }
+    const previous = { name: exercise.name, muscle: exercise.muscle };
+    exercise.name = name;
+    exercise.muscle = normalizeMuscle(els.editExerciseMuscle?.value || exercise.muscle, name);
     if (!await saveData()) {
-      data.workouts = data.workouts.filter((item) => item.id !== workout.id);
+      exercise.name = previous.name;
+      exercise.muscle = previous.muscle;
       render();
       return;
     }
     render();
-    els.workoutDate.value = date;
-    resetSets(sets);
-    const maxWeight = Math.max(...sets.map((set) => set.weight));
-    showToast(`${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
+    closeEditExercise();
+    showToast(`${name} uppdaterades.`);
+  });
+
+  function openEditWorkout(workoutId, trigger = null) {
+    const workout = data.workouts.find((item) => item.id === workoutId);
+    if (!workout || !els.editWorkoutBackdrop) return;
+    editWorkoutId = workout.id;
+    editWorkoutReturnFocus = trigger;
+    const exercise = data.exercises.find((item) => item.id === workout.exerciseId);
+    if (els.editWorkoutTitle) {
+      els.editWorkoutTitle.textContent = exercise ? `Redigera pass – ${exercise.name}` : 'Redigera pass';
+    }
+    if (els.editWorkoutDate) {
+      els.editWorkoutDate.value = workout.date;
+      els.editWorkoutDate.removeAttribute('aria-invalid');
+    }
+    resetSets(workout.sets, els.editWorkoutSets);
+    openModal(els.editWorkoutBackdrop, els.editWorkoutDialog);
+    window.requestAnimationFrame(() => {
+      els.editWorkoutDate?.focus({ preventScroll: true });
+    });
+  }
+
+  function closeEditWorkout() {
+    const workoutId = editWorkoutId;
+    const trigger = editWorkoutReturnFocus;
+    editWorkoutId = null;
+    editWorkoutReturnFocus = null;
+    closeModal(els.editWorkoutBackdrop, els.editWorkoutDialog);
+    focusReturn(trigger, workoutId ? `[data-edit-workout-id="${CSS.escape(workoutId)}"]` : null);
+  }
+
+  els.editWorkoutCancel?.addEventListener('click', (event) => {
+    event.preventDefault();
+    closeEditWorkout();
+  });
+  els.editWorkoutSave?.addEventListener('click', () => {
+    if (els.editWorkoutSave.type !== 'submit') els.editWorkoutForm?.requestSubmit();
+  });
+  els.editWorkoutBackdrop?.addEventListener('click', (event) => {
+    if (event.target === els.editWorkoutBackdrop) closeEditWorkout();
+  });
+  els.editWorkoutForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const workout = data.workouts.find((item) => item.id === editWorkoutId);
+    if (!workout) { closeEditWorkout(); return; }
+    const date = els.editWorkoutDate?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      if (els.editWorkoutDate) markInvalid(els.editWorkoutDate, 'Välj ett giltigt datum.');
+      return;
+    }
+    els.editWorkoutDate?.removeAttribute('aria-invalid');
+    const sets = parseSets(els.editWorkoutSets);
+    if (!sets) return;
+    const previous = { date: workout.date, sets: JSON.parse(JSON.stringify(workout.sets)) };
+    workout.date = date;
+    workout.sets = sets;
+    if (!await saveData()) {
+      workout.date = previous.date;
+      workout.sets = previous.sets;
+      render();
+      return;
+    }
+    render();
+    prefillSetsForSelected();
+    closeEditWorkout();
+    showToast('Passet uppdaterades.');
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (editWorkoutId) closeEditWorkout();
+    else if (editExerciseReturnFocus || (els.editExerciseBackdrop && !els.editExerciseBackdrop.hidden)) closeEditExercise();
+    else if (quickLogExerciseId) closeQuickLog();
   });
 
   function setMetric(nextMetric) {
@@ -1238,15 +1541,131 @@
     renderHistory();
   });
 
-  els.historyList.addEventListener('click', async (event) => {
+  els.historyList?.addEventListener('click', async (event) => {
+    const editButton = event.target.closest('[data-edit-workout-id]');
+    if (editButton) { openEditWorkout(editButton.dataset.editWorkoutId, editButton); return; }
     const button = event.target.closest('[data-delete-workout-id]');
     if (!button || !window.confirm('Ta bort det här passet?')) return;
+    const snapshot = snapshotData();
     data.workouts = data.workouts.filter((workout) => workout.id !== button.dataset.deleteWorkoutId);
-    if (!await saveData()) return;
+    if (!await saveData()) { data = snapshot; render(); return; }
     render();
     prefillSetsForSelected();
-    showToast('Passet togs bort.');
+    showToast('Passet togs bort.', {
+      label: 'Ångra',
+      onClick: () => restoreSnapshot(snapshot, 'Passet återställdes.'),
+    });
   });
+
+  function loadStopwatch() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('gymlogg-stopwatch-v1') || 'null');
+      if (!raw || typeof raw !== 'object') throw new Error('empty');
+      return {
+        running: Boolean(raw.running && Number.isFinite(raw.startedAt)),
+        startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : null,
+        elapsedBefore: Math.max(0, Number(raw.elapsedBefore) || 0),
+        laps: Array.isArray(raw.laps)
+          ? raw.laps.map(Number).filter((lap) => Number.isFinite(lap) && lap >= 0)
+          : [],
+      };
+    } catch {
+      return { running: false, startedAt: null, elapsedBefore: 0, laps: [] };
+    }
+  }
+
+  function saveStopwatch() {
+    try { localStorage.setItem('gymlogg-stopwatch-v1', JSON.stringify(stopwatch)); } catch { /* best effort */ }
+  }
+
+  function stopwatchElapsed() {
+    return stopwatch.elapsedBefore
+      + (stopwatch.running && stopwatch.startedAt ? Math.max(0, Date.now() - stopwatch.startedAt) : 0);
+  }
+
+  function formatStopwatch(ms) {
+    const tenths = Math.floor(ms / 100);
+    const hours = Math.floor(tenths / 36000);
+    const minutes = Math.floor((tenths % 36000) / 600);
+    const seconds = Math.floor((tenths % 600) / 10);
+    const tenth = tenths % 10;
+    const mm = String(minutes).padStart(2, '0');
+    const ss = String(seconds).padStart(2, '0');
+    return hours > 0 ? `${hours}:${mm}:${ss},${tenth}` : `${mm}:${ss},${tenth}`;
+  }
+
+  function renderStopwatch() {
+    const elapsed = stopwatchElapsed();
+    if (els.stopwatchDisplay) els.stopwatchDisplay.textContent = formatStopwatch(elapsed);
+    if (els.stopwatchStartBtn) {
+      els.stopwatchStartBtn.textContent = stopwatch.running
+        ? 'Pausa'
+        : (elapsed > 0 ? 'Fortsätt' : 'Starta');
+    }
+    if (els.stopwatchLapBtn) els.stopwatchLapBtn.disabled = !stopwatch.running || elapsed <= 0;
+    if (els.stopwatchResetBtn) {
+      els.stopwatchResetBtn.disabled = stopwatch.running || (elapsed <= 0 && !stopwatch.laps.length);
+    }
+    if (els.stopwatchStatus) {
+      els.stopwatchStatus.textContent = stopwatch.running ? 'Stoppuret går' : (elapsed > 0 ? 'Pausat' : 'Redo');
+    }
+    if (els.lapEmpty) els.lapEmpty.hidden = stopwatch.laps.length > 0;
+    if (els.lapList) {
+      els.lapList.innerHTML = stopwatch.laps.map((total, index) => {
+        const split = total - (stopwatch.laps[index - 1] || 0);
+        return { total, split, number: index + 1 };
+      }).reverse().map((lap) => `
+        <li class="lap-item">
+          <span>Varv ${lap.number}</span>
+          <span>${escapeHtml(formatStopwatch(lap.split))}</span>
+          <span>${escapeHtml(formatStopwatch(lap.total))}</span>
+        </li>`).join('');
+    }
+  }
+
+  function syncStopwatchTimer() {
+    if (stopwatch.running && !stopwatchTimer) {
+      stopwatchTimer = window.setInterval(renderStopwatch, 50);
+    } else if (!stopwatch.running && stopwatchTimer) {
+      window.clearInterval(stopwatchTimer);
+      stopwatchTimer = null;
+    }
+    renderStopwatch();
+  }
+
+  els.stopwatchStartBtn?.addEventListener('click', () => {
+    if (stopwatch.running) {
+      stopwatch.elapsedBefore = stopwatchElapsed();
+      stopwatch.running = false;
+      stopwatch.startedAt = null;
+    } else {
+      stopwatch.running = true;
+      stopwatch.startedAt = Date.now();
+    }
+    saveStopwatch();
+    syncStopwatchTimer();
+  });
+
+  els.stopwatchLapBtn?.addEventListener('click', () => {
+    const elapsed = stopwatchElapsed();
+    if (!stopwatch.running || elapsed <= 0) return;
+    stopwatch.laps.push(elapsed);
+    saveStopwatch();
+    renderStopwatch();
+  });
+
+  els.stopwatchResetBtn?.addEventListener('click', () => {
+    if (stopwatch.running) return;
+    stopwatch = { running: false, startedAt: null, elapsedBefore: 0, laps: [] };
+    saveStopwatch();
+    syncStopwatchTimer();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') renderStopwatch();
+  });
+  syncStopwatchTimer();
+
 
   els.demoBtn.addEventListener('click', async () => {
     const demo = [
