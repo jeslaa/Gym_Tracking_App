@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '6';
+  const APP_VERSION = '7';
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -10,15 +10,11 @@
 
   const els = {
     installBtn: $('installBtn'),
-    overviewView: $('overviewView'),
     exerciseView: $('exerciseView'),
     categoriesView: $('categoriesView'),
     categoriesHeading: $('categoriesHeading'),
     categoriesEmpty: $('categoriesEmpty'),
     categoryList: $('categoryList'),
-    bottomNav: $('bottomNav'),
-    navOverview: $('navOverview'),
-    navCategories: $('navCategories'),
     detailMuscleSelect: $('detailMuscleSelect'),
     backBtn: $('backBtn'),
     detailTitle: $('detailTitle'),
@@ -31,8 +27,6 @@
     exerciseName: $('exerciseName'),
     exerciseMuscle: $('exerciseMuscle'),
     quickAdd: $('quickAdd'),
-    exerciseList: $('exerciseList'),
-    exercisesEmpty: $('exercisesEmpty'),
     logSection: $('logSection'),
     logHeading: $('logHeading'),
     logEmpty: $('logEmpty'),
@@ -64,6 +58,16 @@
     dismissUpdateBtn: $('dismissUpdateBtn'),
     checkUpdateBtn: $('checkUpdateBtn'),
     appVersion: $('appVersion'),
+    quickLogBackdrop: $('quickLogBackdrop'),
+    quickLogDialog: $('quickLogDialog'),
+    quickLogTitle: $('quickLogTitle'),
+    quickLogMeta: $('quickLogMeta'),
+    quickLogForm: $('quickLogForm'),
+    quickLogDate: $('quickLogDate'),
+    quickLogSets: $('quickLogSets'),
+    quickAddSetBtn: $('quickAddSetBtn'),
+    quickLogCancel: $('quickLogCancel'),
+    quickLogSave: $('quickLogSave'),
     toast: $('toast'),
   };
 
@@ -80,10 +84,11 @@
   let reloadingForUpdate = false;
   let db = null;
   let usingIndexedDb = false;
-  let currentView = 'overview';
-  let overviewScrollY = 0;
+  let currentView = 'categories';
   let categoriesScrollY = 0;
-  let returnView = 'overview';
+  let quickLogExerciseId = null;
+  let quickLogReturnFocus = null;
+  let quickLogSaving = false;
   let pendingDetailFocus = 'heading';
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
@@ -476,9 +481,9 @@
 
   function renderStats() {
     const totalVolume = data.workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
-    els.statExercises.textContent = integerFormat.format(data.exercises.length);
-    els.statWorkouts.textContent = integerFormat.format(data.workouts.length);
-    els.statVolume.textContent = `${integerFormat.format(Math.round(totalVolume))} kg`;
+    if (els.statExercises) els.statExercises.textContent = integerFormat.format(data.exercises.length);
+    if (els.statWorkouts) els.statWorkouts.textContent = integerFormat.format(data.workouts.length);
+    if (els.statVolume) els.statVolume.textContent = `${integerFormat.format(Math.round(totalVolume))} kg`;
   }
 
   function sparklineSvg(exerciseId) {
@@ -538,13 +543,9 @@
             ${active ? '<span class="selected-badge">Vald</span>' : ''}
             <span class="exercise-chevron" aria-hidden="true">›</span>
           </button>
+          <button type="button" class="log-workout-btn exercise-log-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
           <button type="button" class="delete-exercise-btn" data-delete-id="${escapeHtml(exercise.id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">Ta bort</button>
         </article>`;
-  }
-
-  function renderExercises() {
-    els.exercisesEmpty.hidden = data.exercises.length > 0;
-    els.exerciseList.innerHTML = sortedExercises().map((exercise) => exerciseCardHtml(exercise)).join('');
   }
 
   function renderCategories() {
@@ -589,17 +590,19 @@
       if (exercise) els.detailMuscleSelect.value = normalizeMuscle(exercise.muscle, exercise.name);
     }
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
+      els.backBtn.textContent = '‹ Muskelgrupper';
     }
   }
 
   function renderLog() {
     const exercise = selectedExercise();
-    els.logEmpty.hidden = Boolean(exercise);
-    els.logForm.hidden = !exercise;
-    els.selectedExerciseName.textContent = exercise ? exercise.name : '';
-    els.selectedExerciseName.classList.add('truncate');
-    if (!els.workoutDate.value) els.workoutDate.value = localDateString();
+    if (els.logEmpty) els.logEmpty.hidden = Boolean(exercise);
+    if (els.logForm) els.logForm.hidden = !exercise;
+    if (els.selectedExerciseName) {
+      els.selectedExerciseName.textContent = exercise ? exercise.name : '';
+      els.selectedExerciseName.classList.add('truncate');
+    }
+    if (els.workoutDate && !els.workoutDate.value) els.workoutDate.value = localDateString();
 
     if (els.previousResult) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
@@ -842,7 +845,6 @@
 
   function render() {
     renderStats();
-    renderExercises();
     renderCategories();
     renderDetail();
     renderLog();
@@ -850,8 +852,9 @@
     renderHistory();
   }
 
-  function renumberSets() {
-    [...els.setsContainer.querySelectorAll('.set-row')].forEach((row, index) => {
+  function renumberSets(container = els.setsContainer) {
+    if (!container) return;
+    [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
       row.querySelector('.set-number').textContent = `Set ${number}`;
       row.querySelector('.remove-set-btn')
@@ -868,7 +871,8 @@
     });
   }
 
-  function createSetRow(values = {}) {
+  function createSetRow(values = {}, container = els.setsContainer) {
+    if (!container) return null;
     setRowCounter += 1;
     const repsId = `set-${setRowCounter}-reps`;
     const weightId = `set-${setRowCounter}-weight`;
@@ -893,20 +897,53 @@
           <button type="button" class="stepper-btn" data-field="weight" data-step="2.5" aria-label="Öka vikt">+</button>
         </div>
       </div>`;
-    els.setsContainer.appendChild(row);
-    renumberSets();
+    container.appendChild(row);
+    renumberSets(container);
     return row;
   }
 
-  function resetSets(sets = null) {
-    els.setsContainer.innerHTML = '';
+  function resetSets(sets = null, container = els.setsContainer) {
+    if (!container) return;
+    container.innerHTML = '';
     if (sets?.length) {
-      sets.forEach((set) => createSetRow(set));
+      sets.forEach((set) => createSetRow(set, container));
     } else {
-      createSetRow();
-      createSetRow();
-      createSetRow();
+      createSetRow({}, container);
+      createSetRow({}, container);
+      createSetRow({}, container);
     }
+  }
+
+  function parseSets(container) {
+    const sets = [];
+    const rows = container ? [...container.querySelectorAll('.set-row')] : [];
+    for (const [index, row] of rows.entries()) {
+      const repsInput = row.querySelector('.reps');
+      const weightInput = row.querySelector('.weight');
+      const repsValue = repsInput.value.trim();
+      const weightValue = weightInput.value.trim();
+      if (!repsValue && !weightValue) continue;
+      const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
+      if (!Number.isInteger(reps) || reps <= 0) {
+        markInvalid(repsInput, `Kontrollera reps i set ${index + 1}: minst 1 rep.`);
+        return null;
+      }
+      const weight = parseDecimal(weightValue);
+      if (!Number.isFinite(weight) || weight < 0) {
+        markInvalid(weightInput, `Kontrollera vikt i set ${index + 1}: minst 0 kg, decimalkomma går bra.`);
+        return null;
+      }
+      repsInput.removeAttribute('aria-invalid');
+      weightInput.removeAttribute('aria-invalid');
+      sets.push({ reps, weight });
+    }
+    if (!sets.length) {
+      const firstReps = container?.querySelector('.reps');
+      if (firstReps) markInvalid(firstReps, 'Fyll i minst ett giltigt set.');
+      else showToast('Fyll i minst ett giltigt set.');
+      return null;
+    }
+    return sets;
   }
 
   function prefillSetsForSelected() {
@@ -916,21 +953,10 @@
   }
 
   function showView(view) {
-    currentView = view;
-    if (els.overviewView) els.overviewView.hidden = view !== 'overview';
-    if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
-    if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
-    const activeTab = view === 'exercise' ? returnView : view;
-    for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories']]) {
-      if (!el) continue;
-      const isActive = tab === activeTab;
-      el.classList.toggle('active', isActive);
-      if (isActive) el.setAttribute('aria-current', 'page');
-      else el.removeAttribute('aria-current');
-    }
-    if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : '‹ Översikt';
-    }
+    currentView = view === 'exercise' ? 'exercise' : 'categories';
+    if (els.categoriesView) els.categoriesView.hidden = currentView !== 'categories';
+    if (els.exerciseView) els.exerciseView.hidden = currentView !== 'exercise';
+    if (els.backBtn) els.backBtn.textContent = '‹ Muskelgrupper';
   }
 
   function focusDetail() {
@@ -949,8 +975,8 @@
       let id = match[1];
       try { id = decodeURIComponent(id); } catch { /* keep raw id */ }
       if (!data.exercises.some((exercise) => exercise.id === id)) {
-        window.history.replaceState(null, '', '#/');
-        showView('overview');
+        window.history.replaceState(null, '', '#/categories');
+        showView('categories');
         render();
         return;
       }
@@ -966,27 +992,20 @@
       window.requestAnimationFrame(focusDetail);
       return;
     }
-    if (window.location.hash === '#/categories') {
-      showView('categories');
-      render();
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ left: 0, top: Math.max(0, categoriesScrollY), behavior: 'instant' });
-        els.categoriesHeading?.focus({ preventScroll: true });
-      });
-      return;
-    }
-    showView('overview');
+    // Startsida: både #/ och #/categories visar Muskelgrupper.
+    showView('categories');
     render();
-    window.requestAnimationFrame(() => window.scrollTo({ left: 0, top: Math.max(0, overviewScrollY), behavior: 'instant' }));
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ left: 0, top: Math.max(0, categoriesScrollY), behavior: 'instant' });
+      if (window.location.hash === '#/categories') {
+        els.categoriesHeading?.focus({ preventScroll: true });
+      }
+    });
   }
 
   async function openExercise(id, { focus = 'heading' } = {}) {
     if (!data.exercises.some((exercise) => exercise.id === id)) return false;
-    if (currentView === 'overview' || currentView === 'categories') {
-      returnView = currentView;
-      if (currentView === 'overview') overviewScrollY = window.scrollY;
-      else categoriesScrollY = window.scrollY;
-    }
+    if (currentView === 'categories') categoriesScrollY = window.scrollY;
     data.selectedExerciseId = id;
     historyExpanded = false;
     pendingDetailFocus = focus;
@@ -999,7 +1018,7 @@
 
   function closeExercise() {
     if (window.location.hash.startsWith('#/exercise/')) {
-      window.location.hash = returnView === 'categories' ? '#/categories' : '#/';
+      window.location.hash = '#/categories';
     } else handleRoute();
   }
 
@@ -1040,7 +1059,7 @@
     showToast(message);
   }
 
-  els.exerciseForm.addEventListener('submit', async (event) => {
+  els.exerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
     const muscle = els.exerciseMuscle.value.trim();
@@ -1064,6 +1083,11 @@
   });
 
   async function handleExerciseListClick(event) {
+    const logButton = event.target.closest('[data-log-id]');
+    if (logButton) {
+      openQuickLog(logButton.dataset.logId, logButton);
+      return;
+    }
     const deleteButton = event.target.closest('[data-delete-id]');
     if (deleteButton) {
       const exercise = data.exercises.find((item) => item.id === deleteButton.dataset.deleteId);
@@ -1079,7 +1103,7 @@
       render();
       if (wasSelected) {
         prefillSetsForSelected();
-        closeExercise();
+        if (currentView === 'exercise') closeExercise();
       }
       showToast(`${exercise.name} togs bort.`);
       return;
@@ -1091,7 +1115,6 @@
     }
   }
 
-  els.exerciseList.addEventListener('click', handleExerciseListClick);
   els.categoryList?.addEventListener('click', handleExerciseListClick);
 
   els.detailMuscleSelect?.addEventListener('change', async () => {
@@ -1116,113 +1139,180 @@
 
   els.backBtn?.addEventListener('click', closeExercise);
 
-  els.setsContainer.addEventListener('click', (event) => {
-    const removeButton = event.target.closest('.remove-set-btn');
-    if (removeButton) {
-      if (els.setsContainer.querySelectorAll('.set-row').length <= 1) {
-        showToast('Minst ett set måste finnas kvar.');
+  function attachSetContainer(container) {
+    if (!container) return;
+    container.addEventListener('click', (event) => {
+      const removeButton = event.target.closest('.remove-set-btn');
+      if (removeButton) {
+        if (container.querySelectorAll('.set-row').length <= 1) {
+          showToast('Minst ett set måste finnas kvar.');
+          return;
+        }
+        removeButton.closest('.set-row').remove();
+        renumberSets(container);
         return;
       }
-      removeButton.closest('.set-row').remove();
-      renumberSets();
-      return;
-    }
+      const stepper = event.target.closest('.stepper-btn');
+      if (!stepper) return;
+      const row = stepper.closest('.set-row');
+      const input = row.querySelector(stepper.dataset.field === 'weight' ? '.weight' : '.reps');
+      const step = Number(stepper.dataset.step);
+      input.removeAttribute('aria-invalid');
+      if (stepper.dataset.field === 'weight') {
+        const current = parseDecimal(input.value);
+        const next = Math.max(0, Math.round(((Number.isFinite(current) ? current : 0) + step) * 10) / 10);
+        input.value = formatWeightInput(next);
+      } else {
+        const current = Number(input.value);
+        const base = Number.isInteger(current) && current > 0 ? current : 0;
+        input.value = String(Math.max(1, base + step));
+      }
+      input.focus({ preventScroll: true });
+      input.select?.();
+    });
+    container.addEventListener('input', (event) => {
+      if (event.target.matches('.reps, .weight')) {
+        event.target.removeAttribute('aria-invalid');
+      }
+    });
+  }
 
-    const stepper = event.target.closest('.stepper-btn');
-    if (!stepper) return;
-    const row = stepper.closest('.set-row');
-    const input = row.querySelector(stepper.dataset.field === 'weight' ? '.weight' : '.reps');
-    const step = Number(stepper.dataset.step);
-    input.removeAttribute('aria-invalid');
-
-    if (stepper.dataset.field === 'weight') {
-      const current = parseDecimal(input.value);
-      const next = Math.max(0, Math.round(((Number.isFinite(current) ? current : 0) + step) * 10) / 10);
-      input.value = formatWeightInput(next);
-    } else {
-      const current = Number(input.value);
-      const base = Number.isInteger(current) && current > 0 ? current : 0;
-      input.value = String(Math.max(1, base + step));
-    }
-    input.focus({ preventScroll: true });
-    input.select?.();
-  });
-
-  els.setsContainer.addEventListener('input', (event) => {
-    if (event.target.matches('.reps, .weight')) {
-      event.target.removeAttribute('aria-invalid');
-    }
-  });
-
-  els.addSetBtn.addEventListener('click', () => {
-    const rows = els.setsContainer.querySelectorAll('.set-row');
+  function addSetTo(container) {
+    if (!container) return;
+    const rows = container.querySelectorAll('.set-row');
     const last = rows[rows.length - 1];
     const row = createSetRow(last ? {
       reps: last.querySelector('.reps').value,
       weight: last.querySelector('.weight').value,
-    } : {});
-    row.querySelector('.reps').focus({ preventScroll: true });
-    row.querySelector('.reps').select?.();
-  });
+    } : {}, container);
+    row?.querySelector('.reps')?.focus({ preventScroll: true });
+    row?.querySelector('.reps')?.select?.();
+  }
 
-  els.logForm.addEventListener('submit', async (event) => {
+  attachSetContainer(els.setsContainer);
+  attachSetContainer(els.quickLogSets);
+  els.addSetBtn?.addEventListener('click', () => addSetTo(els.setsContainer));
+  els.quickAddSetBtn?.addEventListener('click', () => addSetTo(els.quickLogSets));
+
+  async function saveWorkout(exercise, date, sets) {
+    const workout = { id: uid(), exerciseId: exercise.id, date, sets };
+    data.workouts.push(workout);
+    if (!await saveData()) {
+      data.workouts = data.workouts.filter((item) => item.id !== workout.id);
+      render();
+      return false;
+    }
+    render();
+    const maxWeight = Math.max(...sets.map((set) => set.weight));
+    showToast(`${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
+    return true;
+  }
+
+  els.logForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const exercise = selectedExercise();
     if (!exercise) {
       showToast('Välj en övning först.');
       return;
     }
-
     const date = els.workoutDate.value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       markInvalid(els.workoutDate, 'Välj ett giltigt datum.');
       return;
     }
     els.workoutDate.removeAttribute('aria-invalid');
-
-    const sets = [];
-    const rows = [...els.setsContainer.querySelectorAll('.set-row')];
-    for (const [index, row] of rows.entries()) {
-      const repsInput = row.querySelector('.reps');
-      const weightInput = row.querySelector('.weight');
-      const repsValue = repsInput.value.trim();
-      const weightValue = weightInput.value.trim();
-      if (!repsValue && !weightValue) continue;
-
-      const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
-      if (!Number.isInteger(reps) || reps <= 0) {
-        markInvalid(repsInput, `Kontrollera reps i set ${index + 1}: minst 1 rep.`);
-        return;
-      }
-      const weight = parseDecimal(weightValue);
-      if (!Number.isFinite(weight) || weight < 0) {
-        markInvalid(weightInput, `Kontrollera vikt i set ${index + 1}: minst 0 kg, decimalkomma går bra.`);
-        return;
-      }
-      repsInput.removeAttribute('aria-invalid');
-      weightInput.removeAttribute('aria-invalid');
-      sets.push({ reps, weight });
+    const sets = parseSets(els.setsContainer);
+    if (!sets) return;
+    if (await saveWorkout(exercise, date, sets)) {
+      els.workoutDate.value = date;
+      resetSets(sets);
     }
+  });
 
-    if (!sets.length) {
-      const firstReps = els.setsContainer.querySelector('.reps');
-      if (firstReps) markInvalid(firstReps, 'Fyll i minst ett giltigt set.');
-      else showToast('Fyll i minst ett giltigt set.');
+  function openQuickLog(exerciseId, trigger = null) {
+    const exercise = data.exercises.find((item) => item.id === exerciseId);
+    if (!exercise) return;
+    if (!els.quickLogBackdrop || !els.quickLogDialog || !els.quickLogSets) {
+      openExercise(exerciseId, { focus: 'reps' });
       return;
     }
+    quickLogExerciseId = exercise.id;
+    quickLogReturnFocus = trigger;
+    const latest = latestWorkout(exercise.id);
+    if (els.quickLogTitle) els.quickLogTitle.textContent = exercise.name;
+    if (els.quickLogMeta) {
+      els.quickLogMeta.textContent = latest
+        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
+        : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
+    }
+    if (els.quickLogDate) {
+      els.quickLogDate.value = localDateString();
+      els.quickLogDate.removeAttribute('aria-invalid');
+    }
+    resetSets(latest?.sets || null, els.quickLogSets);
+    els.quickLogBackdrop.hidden = false;
+    els.quickLogDialog.hidden = false;
+    document.body?.classList.add('modal-open');
+    window.requestAnimationFrame(() => {
+      els.quickLogSets.querySelector('.reps')?.focus({ preventScroll: true });
+    });
+  }
 
-    const workout = { id: uid(), exerciseId: exercise.id, date, sets };
-    data.workouts.push(workout);
-    if (!await saveData()) {
-      data.workouts = data.workouts.filter((item) => item.id !== workout.id);
-      render();
+  function closeQuickLog() {
+    const exerciseId = quickLogExerciseId;
+    const trigger = quickLogReturnFocus;
+    quickLogExerciseId = null;
+    quickLogReturnFocus = null;
+    if (els.quickLogBackdrop) els.quickLogBackdrop.hidden = true;
+    if (els.quickLogDialog) els.quickLogDialog.hidden = true;
+    document.body?.classList.remove('modal-open');
+    const target = (trigger && document.contains(trigger))
+      ? trigger
+      : (exerciseId ? document.querySelector(`[data-log-id="${CSS.escape(exerciseId)}"]`) : null);
+    target?.focus({ preventScroll: true });
+  }
+
+  els.quickLogCancel?.addEventListener('click', (event) => {
+    event.preventDefault();
+    closeQuickLog();
+  });
+  els.quickLogSave?.addEventListener('click', () => {
+    if (els.quickLogSave.type !== 'submit') els.quickLogForm?.requestSubmit();
+  });
+  els.quickLogBackdrop?.addEventListener('click', (event) => {
+    if (event.target === els.quickLogBackdrop) closeQuickLog();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && quickLogExerciseId) closeQuickLog();
+  });
+
+  els.quickLogForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (quickLogSaving) return;
+    const exercise = data.exercises.find((item) => item.id === quickLogExerciseId);
+    if (!exercise) {
+      closeQuickLog();
       return;
     }
-    render();
-    els.workoutDate.value = date;
-    resetSets(sets);
-    const maxWeight = Math.max(...sets.map((set) => set.weight));
-    showToast(`${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
+    const date = els.quickLogDate?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      if (els.quickLogDate) markInvalid(els.quickLogDate, 'Välj ett giltigt datum.');
+      return;
+    }
+    els.quickLogDate?.removeAttribute('aria-invalid');
+    const sets = parseSets(els.quickLogSets);
+    if (!sets) return;
+    quickLogSaving = true;
+    if (els.quickLogSave) els.quickLogSave.disabled = true;
+    try {
+      if (await saveWorkout(exercise, date, sets)) {
+        showView('categories');
+        closeQuickLog();
+      }
+    } finally {
+      quickLogSaving = false;
+      if (els.quickLogSave) els.quickLogSave.disabled = false;
+    }
   });
 
   function setMetric(nextMetric) {
@@ -1238,7 +1328,7 @@
     renderHistory();
   });
 
-  els.historyList.addEventListener('click', async (event) => {
+  els.historyList?.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete-workout-id]');
     if (!button || !window.confirm('Ta bort det här passet?')) return;
     data.workouts = data.workouts.filter((workout) => workout.id !== button.dataset.deleteWorkoutId);
@@ -1248,7 +1338,7 @@
     showToast('Passet togs bort.');
   });
 
-  els.demoBtn.addEventListener('click', async () => {
+  els.demoBtn?.addEventListener('click', async () => {
     const demo = [
       { name: 'Bänkpress', muscle: 'Bröst', entries: [[21, [[8, 50], [8, 50], [6, 55]]], [14, [[8, 55], [7, 57.5], [6, 60]]], [7, [[8, 60], [8, 60], [6, 62.5]]], [0, [[8, 62.5], [7, 65], [6, 65]]]] },
       { name: 'Knäböj', muscle: 'Ben', entries: [[20, [[8, 60], [8, 60], [6, 65]]], [13, [[8, 65], [7, 70], [6, 70]]], [6, [[8, 70], [8, 72.5], [6, 75]]], [0, [[8, 75], [7, 77.5], [6, 80]]]] },
@@ -1280,7 +1370,7 @@
     showToast('Exempeldata lades till.');
   });
 
-  els.exportBtn.addEventListener('click', () => {
+  els.exportBtn?.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1295,7 +1385,7 @@
 
   els.importBtn?.addEventListener('click', () => els.importInput.click());
 
-  els.importInput.addEventListener('change', async () => {
+  els.importInput?.addEventListener('change', async () => {
     const file = els.importInput.files?.[0];
     if (!file) return;
     try {
@@ -1319,20 +1409,20 @@
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredInstallPrompt = event;
-    els.installBtn.hidden = false;
+    if (els.installBtn) els.installBtn.hidden = false;
   });
 
-  els.installBtn.addEventListener('click', async () => {
+  els.installBtn?.addEventListener('click', async () => {
     if (!deferredInstallPrompt) return;
     deferredInstallPrompt.prompt();
     await deferredInstallPrompt.userChoice.catch(() => null);
     deferredInstallPrompt = null;
-    els.installBtn.hidden = true;
+    if (els.installBtn) els.installBtn.hidden = true;
   });
 
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
-    els.installBtn.hidden = true;
+    if (els.installBtn) els.installBtn.hidden = true;
   });
 
   function showUpdateBanner() {
@@ -1425,7 +1515,7 @@
 
   window.addEventListener('hashchange', handleRoute);
 
-  els.workoutDate.value = localDateString();
+  if (els.workoutDate) els.workoutDate.value = localDateString();
   (async () => {
     await initData();
     if (mainEl) { mainEl.inert = false; mainEl.removeAttribute('aria-busy'); }

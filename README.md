@@ -3,8 +3,8 @@
 En PWA för Android/Chrome där du trackar dina gymövningar med set, reps och vikt och följer progressionen över tid.
 
 ## Funktioner
-- Översikt med alla övningar och mini-progression; tryck på en övning för detaljvy
-- Muskelgrupper via bottennavigation: Bröst, Rygg, Ben, Axlar, Armar, Mage och Övrigt, med övningarna under varje grupptitel
+- Muskelgrupper som startsida: Bröst, Rygg, Ben, Axlar, Armar, Mage och Övrigt, med övningarna under varje grupptitel
+- Snabblogga nytt pass direkt från varje övningskort med + Logga pass; tryck på kortet för detaljvy med chart
 - Mjuk linje-/areachart för progression per övning
 - Modernt, stilrent mobil-UI med snabb loggning
 - Snabbval för vanliga övningar, set förifyllda från förra passet och +/- för reps/vikt
