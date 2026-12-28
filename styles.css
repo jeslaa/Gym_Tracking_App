@@ -2765,3 +2765,77 @@ html,body{background:#000 !important}
 #categoryList .category-row,#categoryList [data-category-toggle]{
   background:#0e0e10 !important;background-image:none !important;
 }
+
+/* Samma Svart premium-tema över hela appen */
+:root{color-scheme:dark;--bg:#000;--card:#0e0e10;--card-2:#151517;--inset:#151517;--line:#26262b;--line-strong:#34343a;--text:#fff;--muted:#9ca3af;--faint:#71717a;--lime:#a3e635;--lime-text:#000;--shadow:none}
+html,body,.app-shell,.app-header,main,.view,.overview-view,.categories-view,.templates-view,.stopwatch-view,#viewGarmin{
+  background:#000 !important;background-image:none !important;color:#fff;
+}
+body{overflow-x:clip}
+.card,.compact-card,.data-card,.categories-card,.templates-card,.weekly-section,.stopwatch-card,
+.exercise-form,.selected-exercise,.progression-chart,.history-item,#historySection,
+.template-card,.template-run-item,.lap-item,#garminGrid>.garmin-card,.garmin-card,
+.modal-dialog,.bottom-sheet,#quickLogDialog,#editExerciseDialog,#editWorkoutDialog,#templateEditorDialog,
+.category-section,.category-panel{
+  background:#0e0e10 !important;background-image:none !important;
+  border:1px solid #26262b !important;border-radius:18px;box-shadow:none !important;color:#fff;
+}
+.exercise-item,.set-row,.kpi-row>*,.kpi-item,.pr-item,.previous-result,.empty,
+.template-picker-item,.template-selected-item,.template-exercise-option,
+.weekly-row,.history-latest,.storage-info,.data-note,#garminStatus,.garmin-status,
+input,select,textarea,.category-search,#categorySearch{
+  background:#151517 !important;background-image:none !important;
+  border:1px solid #26262b !important;color:#fff !important;box-shadow:none !important;
+}
+input::placeholder,textarea::placeholder{color:#71717a}
+h1,h2,h3,.section-heading,.weekly-title,.templates-heading,.history-heading,
+.exercise-name,.category-title,.detail-title-wrap,.stopwatch-time,.garmin-kpi-value{color:#fff !important}
+.muted,.subtitle,.detail-meta,.exercise-last,.category-week,.weekly-label,.weekly-value,
+.history-note,.modal-meta,.garmin-card-sub,.garmin-kpi-label,.garmin-kpi-meta,
+.progression-text,.chart-axis-label,.chart-x-label,.chart-y-label,.chart-label,.chart-unit,
+.stopwatch-status,.template-count,.storage-info,.data-note{color:#9ca3af !important}
+.primary,.install-btn,.log-workout-btn,.template-log-btn,.stopwatch-actions .primary,
+#newTemplateBtn,.segmented button[aria-pressed="true"]{
+  background:#a3e635 !important;background-image:none !important;color:#000 !important;
+  border:0 !important;font-weight:700;box-shadow:none !important;
+}
+.ghost,.small-btn,.stepper-btn,.back-btn,.history-more-btn,.history-all-btn,.history-collapse-btn,
+#historyMoreBtn,#historyShowAllBtn,#historyCollapseBtn,#editExerciseBtn,.edit-workout-btn{
+  background:#151517 !important;background-image:none !important;color:#fff !important;
+  border:1px solid #26262b !important;box-shadow:none !important;
+}
+.danger,.delete-exercise-btn{background:transparent !important;color:#f87171 !important;border:1px solid rgb(248 113 113/.45) !important}
+.category-chevron,.exercise-card-arrow,.back-btn,.weekly-heading .chevron,#weeklyToggle .chevron,
+#garminToggle .chevron,.history-toggle .chevron{color:#9ca3af !important}
+.category-chevron svg,.back-btn svg{stroke:#9ca3af !important}
+.bottom-nav{
+  background:#000 !important;background-image:none !important;
+  border-top:1px solid #26262b !important;box-shadow:none !important;
+}
+.bottom-nav-item{color:#9ca3af !important;background:transparent !important}
+.bottom-nav-item.active{color:#a3e635 !important;background:transparent !important}
+.bottom-nav-item.active::before{background:#a3e635 !important}
+.toast,.update-banner{
+  background:#151517 !important;background-image:none !important;color:#fff !important;
+  border:1px solid #26262b !important;box-shadow:none !important;
+}
+.modal-backdrop{background:rgb(0 0 0/.72) !important}
+.progression-track,.weekly-bar,.muscle-tile-bar,.tile-volume-track{background:#26262b !important}
+.progression-fill,#templateProgressFill,.template-progress-fill{background:#a3e635 !important;background-image:none !important}
+.chart-gridline{stroke:#26262b !important}
+.pr-badge,.selected-badge{background:#a3e635 !important;color:#000 !important;border:0 !important}
+.brand-mark{background:#151517 !important;color:#a3e635 !important;border:1px solid #26262b !important;box-shadow:none !important}
+.segmented{background:#151517 !important;border:1px solid #26262b !important}
+.segmented button{color:#9ca3af !important;background:transparent !important}
+.stopwatch-time{background:none !important;-webkit-text-fill-color:#fff;color:#fff !important}
+
+/* Samma tema fix efter QA: högre specificitet */
+.overview-view .exercises-card,.overview-view .data-card{background:#0e0e10 !important;background-image:none !important}
+.category-list .category-section.open,.category-list .category-section.active,.category-list .category-section.is-open{background-color:#0e0e10 !important}
+.category-section.is-open .category-body,.category-section.open .category-body{background:#0e0e10 !important}
+#quickLogNote,#workoutNote,#editWorkoutNote,#categorySearch,#viewGarmin .garmin-settings input{background:#151517 !important}
+.template-run-item.done .template-log-btn{background:#a3e635 !important;color:#000 !important}
+.category-chevron{background:transparent !important}
+#categoryList .category-row:active{background:#0e0e10 !important}
+.category-list .category-section.is-open .category-body{background:#0e0e10 !important}
+.category-list .category-chevron,[aria-expanded="true"] .category-chevron{background:transparent !important}
