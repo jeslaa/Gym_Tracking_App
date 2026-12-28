@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '20';
+  const APP_VERSION = '21';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2525,6 +2525,14 @@
     const clamped = percent === null || !Number.isFinite(percent) ? 0 : Math.min(100, Math.max(0, percent));
     bar.style.width = `${clamped}%`;
   }
+  function setGarminStepsBar(percent) {
+    const bar = $('garminStepsBar');
+    if (!bar) return;
+    const pct = percent === null || !Number.isFinite(percent) ? 0 : percent;
+    bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    bar.classList.remove('steps-low', 'steps-mid', 'steps-high', 'steps-done');
+    bar.classList.add(pct < 30 ? 'steps-low' : pct <= 50 ? 'steps-mid' : pct < 100 ? 'steps-high' : 'steps-done');
+  }
   function renderGarminOverview(cache = loadGarminCache()) {
     const data = cache?.data || null;
     const updated = garminEl('garminStatus');
@@ -2573,7 +2581,7 @@
     setGarminBar('garminBodyBatteryBar', bodyBattery);
     setGarminBar('garminHrvBar', hrv);
     setGarminBar('garminStressBar', stress);
-    setGarminBar('garminStepsBar', steps === null ? null : (steps / stepGoal) * 100);
+    setGarminStepsBar(steps === null ? null : (steps / (stepGoal || 10000)) * 100);
     setGarminBar('garminRestingHrBar', restingHr);
     const overview = garminEl('garminGrid');
     if (overview && !renderedField) {
