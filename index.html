@@ -8,8 +8,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=10">
-  <script src="app.js?v=10" defer></script>
+  <link rel="stylesheet" href="styles.css?v=11">
+  <script src="app.js?v=11" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -168,6 +168,10 @@
             <span>Set</span><span>Reps</span><span>Vikt (kg)</span><span></span>
           </div>
           <div id="setsContainer" class="sets-container"></div>
+          <div class="field note-field">
+            <label for="workoutNote">Kommentar</label>
+            <textarea id="workoutNote" name="workoutNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
+          </div>
 
           <div class="button-row log-actions">
             <button id="addSetBtn" class="ghost" type="button">+ Lägg till set</button>
@@ -212,6 +216,10 @@
           <input id="quickLogDate" name="quickLogDate" type="date" required>
         </div>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
+        <div class="field note-field">
+          <label for="quickLogNote">Kommentar</label>
+          <textarea id="quickLogNote" name="quickLogNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
+        </div>
         <div class="button-row modal-actions">
           <button id="quickAddSetBtn" class="ghost" type="button">+ Lägg till set</button>
           <button id="quickLogCancel" class="ghost" type="button">Avbryt</button>
@@ -258,6 +266,10 @@
           <input id="editWorkoutDate" name="editWorkoutDate" type="date" required>
         </div>
         <div id="editWorkoutSets" class="sets-container edit-workout-sets"></div>
+        <div class="field note-field">
+          <label for="editWorkoutNote">Kommentar</label>
+          <textarea id="editWorkoutNote" name="editWorkoutNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
+        </div>
         <div class="button-row modal-actions">
           <button id="editWorkoutAddSetBtn" class="ghost" type="button">+ Lägg till set</button>
           <button id="editWorkoutCancel" class="ghost" type="button">Avbryt</button>

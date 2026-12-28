@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '10';
+  const APP_VERSION = '11';
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Armar', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
   const DB_VERSION = 1;
@@ -43,6 +43,7 @@
     editWorkoutForm: $('editWorkoutForm'),
     editWorkoutDate: $('editWorkoutDate'),
     editWorkoutSets: $('editWorkoutSets'),
+    editWorkoutNote: $('editWorkoutNote'),
     editWorkoutAddSetBtn: $('editWorkoutAddSetBtn'),
     editWorkoutCancel: $('editWorkoutCancel'),
     editWorkoutSave: $('editWorkoutSave'),
@@ -53,6 +54,7 @@
     quickLogForm: $('quickLogForm'),
     quickLogDate: $('quickLogDate'),
     quickLogSets: $('quickLogSets'),
+    quickLogNote: $('quickLogNote'),
     quickAddSetBtn: $('quickAddSetBtn'),
     quickLogCancel: $('quickLogCancel'),
     quickLogSave: $('quickLogSave'),
@@ -70,6 +72,7 @@
     selectedExerciseName: $('selectedExerciseName'),
     previousResult: $('previousResult'),
     workoutDate: $('workoutDate'),
+    workoutNote: $('workoutNote'),
     setsContainer: $('setsContainer'),
     addSetBtn: $('addSetBtn'),
     progressEmpty: $('progressEmpty'),
@@ -209,6 +212,10 @@
     return inferMuscleFromName(exerciseName) || 'Övrigt';
   }
 
+  function normalizeNote(value) {
+    return String(value ?? '').trim().slice(0, 500);
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error('Ogiltig data');
@@ -241,7 +248,10 @@
         .map((set) => ({ reps: Number(set.reps), weight: Number(set.weight) }))
         .filter((set) => Number.isInteger(set.reps) && set.reps > 0 && Number.isFinite(set.weight) && set.weight >= 0);
       if (!sets.length) continue;
-      workouts.push({ id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets });
+      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets };
+      const note = normalizeNote(item.note);
+      if (note) workout.note = note;
+      workouts.push(workout);
     }
 
     const selectedExerciseId = exerciseIds.has(String(raw.selectedExerciseId))
@@ -261,12 +271,15 @@
   }
 
   function compactWorkout(workout) {
-    return {
+    const record = {
       i: workout.id,
       x: workout.exerciseId,
       d: workout.date,
       s: workout.sets.map((set) => [set.reps, set.weight]),
     };
+    const note = normalizeNote(workout.note);
+    if (note) record.n = note;
+    return record;
   }
 
   function expandData(exercises, workouts, selectedExerciseId) {
@@ -281,6 +294,7 @@
         id: item.i,
         exerciseId: item.x,
         date: item.d,
+        note: item.n,
         sets: Array.isArray(item.s)
           ? item.s.map((set) => Array.isArray(set)
             ? { reps: set[0], weight: set[1] }
@@ -893,6 +907,7 @@
           <strong class="history-date truncate">${escapeHtml(formatDate(workout.date))}</strong>
           <span class="history-sets break-words">${escapeHtml(formatSets(workout))}</span>
           <span>Volym: ${escapeHtml(formatKg(workoutVolume(workout)))}</span>
+          ${workout.note ? `<span class="history-note break-words">${escapeHtml(workout.note)}</span>` : ''}
         </div>
         <button type="button" class="edit-workout-btn" data-edit-workout-id="${escapeHtml(workout.id)}" aria-label="Redigera pass ${escapeHtml(formatDate(workout.date))}">Redigera</button>
         <button type="button" class="delete-workout-btn" data-delete-workout-id="${escapeHtml(workout.id)}" aria-label="Ta bort pass ${escapeHtml(formatDate(workout.date))}">Ta bort</button>
@@ -1269,8 +1284,10 @@
   els.quickAddSetBtn?.addEventListener('click', () => addSetTo(els.quickLogSets));
   els.editWorkoutAddSetBtn?.addEventListener('click', () => addSetTo(els.editWorkoutSets));
 
-  async function saveWorkout(exercise, date, sets) {
+  async function saveWorkout(exercise, date, sets, note = '') {
     const workout = { id: uid(), exerciseId: exercise.id, date, sets };
+    const normalizedNote = normalizeNote(note);
+    if (normalizedNote) workout.note = normalizedNote;
     data.workouts.push(workout);
     if (!await saveData()) {
       data.workouts = data.workouts.filter((item) => item.id !== workout.id);
@@ -1295,8 +1312,9 @@
     els.workoutDate.removeAttribute('aria-invalid');
     const sets = parseSets(els.setsContainer);
     if (!sets) return;
-    if (await saveWorkout(exercise, date, sets)) {
+    if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '')) {
       els.workoutDate.value = date;
+      if (els.workoutNote) els.workoutNote.value = '';
       resetSets(sets);
     }
   });
@@ -1343,6 +1361,7 @@
       els.quickLogDate.value = localDateString();
       els.quickLogDate.removeAttribute('aria-invalid');
     }
+    if (els.quickLogNote) els.quickLogNote.value = '';
     resetSets(latest?.sets || null, els.quickLogSets);
     openModal(els.quickLogBackdrop, els.quickLogDialog);
     window.requestAnimationFrame(() => {
@@ -1385,7 +1404,10 @@
     quickLogSaving = true;
     if (els.quickLogSave) els.quickLogSave.disabled = true;
     try {
-      if (await saveWorkout(exercise, date, sets)) closeQuickLog();
+      if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '')) {
+        if (els.quickLogNote) els.quickLogNote.value = '';
+        closeQuickLog();
+      }
     } finally {
       quickLogSaving = false;
       if (els.quickLogSave) els.quickLogSave.disabled = false;
@@ -1470,6 +1492,7 @@
       els.editWorkoutDate.value = workout.date;
       els.editWorkoutDate.removeAttribute('aria-invalid');
     }
+    if (els.editWorkoutNote) els.editWorkoutNote.value = workout.note || '';
     resetSets(workout.sets, els.editWorkoutSets);
     openModal(els.editWorkoutBackdrop, els.editWorkoutDialog);
     window.requestAnimationFrame(() => {
@@ -1508,12 +1531,17 @@
     els.editWorkoutDate?.removeAttribute('aria-invalid');
     const sets = parseSets(els.editWorkoutSets);
     if (!sets) return;
-    const previous = { date: workout.date, sets: JSON.parse(JSON.stringify(workout.sets)) };
+    const previous = { date: workout.date, sets: JSON.parse(JSON.stringify(workout.sets)), note: workout.note };
     workout.date = date;
     workout.sets = sets;
+    const note = normalizeNote(els.editWorkoutNote?.value || '');
+    if (note) workout.note = note;
+    else delete workout.note;
     if (!await saveData()) {
       workout.date = previous.date;
       workout.sets = previous.sets;
+      if (previous.note) workout.note = previous.note;
+      else delete workout.note;
       render();
       return;
     }
