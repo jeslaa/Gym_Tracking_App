@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '34';
+  const APP_VERSION = '35';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -991,11 +991,13 @@
     return `
         <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}">
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
+            <span class="exercise-icon-box" aria-hidden="true"><svg class="exercise-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span>
             <span class="exercise-main exercise-card-main">
               <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
               <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
             </span>
             ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
+            <span class="exercise-card-arrow" style="color:#9ca3af" aria-hidden="true">›</span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
           <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
@@ -1053,8 +1055,8 @@
       const [accent, accent2] = MUSCLE_TILE_STYLE[group] || MUSCLE_TILE_STYLE['Övrigt'];
       const shown = searching ? exercises : all;
       const countText = searching
-        ? `${exercises.length} av ${all.length}`
-        : `${all.length}`;
+        ? `${exercises.length} av ${all.length} övningar`
+        : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
       const countLabel = searching
         ? `${exercises.length} av ${all.length} övningar`
         : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
