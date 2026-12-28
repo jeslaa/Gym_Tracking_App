@@ -1441,3 +1441,5 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
     transition:none!important;animation:none!important;
   }
 }
+
+#historyLatestSummary{padding:0 16px 12px;margin:0}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '14';
+  const APP_VERSION = '15';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1307,9 +1307,11 @@
 
     if (els.historyToggle) {
       els.historyToggle.hidden = total === 0;
-      els.historyToggle.textContent = historyExpanded ? 'Dölj historik' : 'Visa historik';
       els.historyToggle.setAttribute('aria-expanded', String(historyExpanded));
+      els.historyToggle.setAttribute('aria-label', historyExpanded ? 'Dölj historik' : 'Visa historik');
     }
+    const contentEl = els.historyContent || $('historyContent');
+    if (contentEl) contentEl.hidden = !historyExpanded || total === 0;
     const countEl = els.historyCount || $('historyCount');
     if (countEl) countEl.textContent = total === 1 ? '1 pass' : `${total} pass`;
     const statusEl = els.historyStatus || $('historyStatus');
