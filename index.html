@@ -8,8 +8,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=23">
-  <script src="app.js?v=23" defer></script>
+  <link rel="stylesheet" href="styles.css?v=24">
+  <script src="app.js?v=24" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -94,7 +94,7 @@
         <p id="categorySearchStatus" class="category-search-status" aria-live="polite"></p>
         <p id="categoryNoResults" class="empty" hidden>Inga övningar matchar sökningen.</p>
         <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning under Ny övning.</p>
-        <div id="categoryList" class="category-list"></div>
+        <div id="categoryList" class="category-list category-dropdown-list"></div>
       </section>
 
     </div>
@@ -237,7 +237,9 @@
 
     <div id="exerciseView" class="view exercise-view" hidden>
       <div class="detail-topbar">
-        <button id="backBtn" class="back-btn" type="button">‹ Muskelgrupper</button>
+        <button id="backBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka" title="Tillbaka">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <div class="detail-title-wrap">
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
           <p id="detailMeta" class="detail-meta"></p>

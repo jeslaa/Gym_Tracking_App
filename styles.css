@@ -1695,3 +1695,106 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
 #garminStepsBar.steps-high{background-color:#fde047;background-image:none;box-shadow:none;opacity:1}
 #garminStepsBar.steps-done{background-color:#22c55e;background-image:none;box-shadow:none;opacity:1}
 @media (prefers-reduced-motion:reduce){#garminStepsBar{transition:none}}
+
+/* Muskelgrupp-dropdown + ikon-tillbakaknapp */
+.category-list{gap:10px}
+.category-list .category-section{
+  --group-accent:var(--lime);
+  gap:0;padding:6px;border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(165deg,var(--card-2),var(--card) 72%);
+  box-shadow:inset 3px 0 0 var(--group-accent);
+  overflow:hidden;
+}
+.category-list .category-section:nth-child(1){--group-accent:#fb7185}
+.category-list .category-section:nth-child(2){--group-accent:#60a5fa}
+.category-list .category-section:nth-child(3){--group-accent:#a6e86b}
+.category-list .category-section:nth-child(4){--group-accent:#fbbf24}
+.category-list .category-section:nth-child(5){--group-accent:#a78bfa}
+.category-list .category-section:nth-child(6){--group-accent:#22d3ee}
+.category-list .category-section:nth-child(7){--group-accent:#2dd4bf}
+.category-list .category-section:nth-child(8){--group-accent:#94a3b8}
+.category-list .category-heading,
+.category-list .category-toggle{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:52px;
+  margin:0;padding:10px 12px;border:0;border-radius:13px;
+  background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:background .18s ease;
+}
+.category-list .category-heading:hover,
+.category-list .category-toggle:hover{background:rgb(255 255 255/.04)}
+.category-list .category-heading:active,
+.category-list .category-toggle:active{background:rgb(255 255 255/.07)}
+.category-list .category-heading:focus-visible,
+.category-list .category-toggle:focus-visible{outline:2px solid var(--group-accent);outline-offset:-2px}
+.category-list .category-heading>button{
+  display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;
+  padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;
+}
+.category-list .category-title{
+  display:flex;align-items:center;gap:9px;flex:1 1 auto;min-width:0;
+  font-size:1.02rem;font-weight:800;letter-spacing:-.015em;
+}
+.category-list .category-title::before{
+  content:"";flex:0 0 auto;width:9px;height:9px;border-radius:50%;
+  background:var(--group-accent);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--group-accent) 18%,transparent);
+}
+.category-list .category-count{
+  flex:0 0 auto;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--group-accent) 38%,transparent);
+  background:color-mix(in srgb,var(--group-accent) 14%,transparent);
+  color:color-mix(in srgb,var(--group-accent) 72%,white);
+  font-size:.74rem;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.category-list .category-chevron,
+.category-list .chevron{
+  flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;
+  background:rgb(255 255 255/.06);color:var(--group-accent);
+  font-size:1rem;line-height:1;
+  transition:transform .32s cubic-bezier(.22,1,.36,1),background .18s ease;
+}
+.category-list .category-chevron svg,
+.category-list .chevron svg{width:16px;height:16px;display:block}
+.category-list .category-section.collapsed .category-chevron,
+.category-list .category-section.collapsed .chevron,
+.category-list .category-section:not(.open):not(.expanded) [aria-expanded="false"] .category-chevron,
+.category-list .category-section:not(.open):not(.expanded) [aria-expanded="false"] .chevron,
+.category-list [aria-expanded="false"]>.category-chevron,
+.category-list [aria-expanded="false"]>.chevron{transform:rotate(-90deg)}
+.category-list .category-content,
+.category-list .category-body{
+  display:grid;grid-template-rows:1fr;opacity:1;min-height:0;
+  transition:grid-template-rows .34s cubic-bezier(.22,1,.36,1),opacity .24s ease;
+}
+.category-list .category-content>*,
+.category-list .category-body>*{min-height:0;overflow:hidden}
+.category-list .category-section.collapsed .category-content,
+.category-list .category-section.collapsed .category-body,
+.category-list .category-section[aria-expanded="false"] .category-content,
+.category-list .category-section[aria-expanded="false"] .category-body{
+  grid-template-rows:0fr;opacity:0;pointer-events:none;
+}
+.category-list .category-exercise-list{padding:2px 2px 4px;gap:8px}
+.category-list .category-empty{margin:2px 2px 4px}
+
+/* Tillbaka: rund ikonknapp utan text */
+.detail-topbar .back-btn,.back-btn{
+  flex:0 0 auto;display:grid;place-items:center;
+  width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;
+  padding:0;border-radius:50%;overflow:hidden;white-space:nowrap;
+  background:var(--card);color:var(--text);border:1px solid var(--line-strong);
+  box-shadow:0 6px 18px rgb(0 0 0/.24);
+  transition:border-color .16s ease,color .16s ease,background .16s ease,transform .16s ease;
+}
+.back-btn svg{width:22px;height:22px;display:block;flex:none}
+.back-btn .back-icon{font-size:1.45rem;line-height:1;font-weight:600}
+.back-btn .back-label{display:none}
+.back-btn:hover{border-color:rgb(166 232 107/.55);color:var(--lime);background:var(--card-2)}
+.back-btn:active{transform:scale(.94)}
+.back-btn:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){
+  .category-list .category-chevron,.category-list .chevron,
+  .category-list .category-content,.category-list .category-body,
+  .back-btn{transition:none}
+}

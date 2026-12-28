@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION = '23';
+  const APP_VERSION = '24';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -182,6 +182,7 @@
   let quickLogSaving = false;
   let quickLogOnSaved = null;
   let categorySearchQuery = '';
+  const categoryOpenState = new Map();
   let editingTemplateId = null;
   let templateDraftExerciseIds = [];
   let templateEditorReturnFocus = null;
@@ -1023,13 +1024,18 @@
       const body = exercises.length
         ? `<div class="exercise-list category-exercise-list">${exercises.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
+      const isOpen = searching ? exercises.length > 0
+        : (categoryOpenState.has(group) ? categoryOpenState.get(group) : all.length > 0);
       return `
-        <section class="category-section" aria-label="${escapeHtml(group)}">
-          <div class="category-heading">
-            <h3 class="category-title">${escapeHtml(group)}</h3>
-            <span class="category-count">${escapeHtml(countText)}</span>
-          </div>
-          ${body}
+        <section class="category-section${isOpen ? ' is-open' : ''}" aria-label="${escapeHtml(group)}">
+          <h3 class="category-heading-wrap">
+            <button type="button" class="category-heading category-toggle" data-category-toggle="${escapeHtml(group)}" aria-expanded="${isOpen}">
+              <span class="category-title">${escapeHtml(group)}</span>
+              <span class="category-count">${escapeHtml(countText)}</span>
+              <span class="category-chevron" aria-hidden="true">⌄</span>
+            </button>
+          </h3>
+          <div class="category-body"${isOpen ? '' : ' hidden'}>${body}</div>
         </section>`;
     }).join('');
     categoryList.innerHTML = sections;
@@ -1058,7 +1064,9 @@
     }
     if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : returnView === 'templates' ? '‹ Mallar' : returnView === 'templateRun' ? '‹ Passet' : '‹ Ny övning';
+      els.backBtn.innerHTML = '<span class="back-icon" aria-hidden="true">‹</span>';
+      els.backBtn.setAttribute('aria-label', 'Tillbaka');
+      els.backBtn.title = 'Tillbaka';
     }
   }
 
@@ -1509,7 +1517,9 @@
       else el.removeAttribute('aria-current');
     }
     if (els.backBtn) {
-      els.backBtn.textContent = returnView === 'categories' ? '‹ Muskelgrupper' : returnView === 'templates' ? '‹ Mallar' : returnView === 'templateRun' ? '‹ Passet' : '‹ Ny övning';
+      els.backBtn.innerHTML = '<span class="back-icon" aria-hidden="true">‹</span>';
+      els.backBtn.setAttribute('aria-label', 'Tillbaka');
+      els.backBtn.title = 'Tillbaka';
     }
   }
 
@@ -1715,6 +1725,18 @@
 
 
   async function handleExerciseListClick(event) {
+    const categoryToggle = event.target.closest('[data-category-toggle]');
+    if (categoryToggle) {
+      const group = categoryToggle.dataset.categoryToggle;
+      const section = categoryToggle.closest('.category-section');
+      const body = section?.querySelector('.category-body');
+      const nextOpen = categoryToggle.getAttribute('aria-expanded') !== 'true';
+      categoryOpenState.set(group, nextOpen);
+      categoryToggle.setAttribute('aria-expanded', String(nextOpen));
+      section?.classList.toggle('is-open', nextOpen);
+      if (body) body.hidden = !nextOpen;
+      return;
+    }
     const favoriteButton = event.target.closest('[data-favorite-id]');
     if (favoriteButton) {
       const exercise = data.exercises.find((item) => item.id === favoriteButton.dataset.favoriteId);
