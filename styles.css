@@ -2893,3 +2893,48 @@ h1,h2,h3,.section-heading,.weekly-title,.templates-heading,.history-heading,
   #categoryList .category-panel,#categoryList .category-body{padding:14px !important}
   #categoryList .exercise-item{padding:12px !important}
 }
+
+/* Ytterkort-padding: tydlig luft mellan ytterkant och innerkort */
+.view > .card,
+.view > section.card,
+.overview-view > .card,
+.categories-view > .categories-card,
+.templates-view > .templates-card,
+.template-run-view > .template-run-card,
+.stopwatch-view > .stopwatch-card,
+#viewGarmin > .card{
+  box-sizing:border-box;
+  max-width:100%;
+  padding:20px 20px 20px !important;
+}
+.categories-card .section-heading{margin:0 0 16px}
+.categories-card .category-search{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  margin:0 0 16px;
+}
+.categories-card #categorySearch{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+}
+.categories-card #categoryList{
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  margin:4px 0 0;
+  padding:0;
+}
+.categories-card .category-search-status{margin:0 0 8px}
+.categories-card .empty{margin:0 0 14px}
+@media (max-width:360px){
+  .view > .card,
+  .view > section.card,
+  .overview-view > .card,
+  .categories-view > .categories-card,
+  .templates-view > .templates-card,
+  .template-run-view > .template-run-card,
+  .stopwatch-view > .stopwatch-card,
+  #viewGarmin > .card{padding:18px 18px 18px !important}
+}
