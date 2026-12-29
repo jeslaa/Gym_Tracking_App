@@ -3888,3 +3888,14 @@ html,body{overflow-x:clip !important}
 @media (max-width:380px){
   #categoryList .category-row,#categoryList [data-category-toggle]{min-height:46px !important;padding:7px 12px !important}
 }
+
+/* V50: sökbar och muskelgrupp-kort exakt lika breda, bredare/kompaktare/fyrkantigare */
+.categories-view>.categories-card{padding-inline:14px !important}
+.categories-card .category-search,.categories-card #categorySearch,.categories-card #categoryList,#categoryList .category-section{box-sizing:border-box !important;width:100% !important;max-width:100% !important;margin-inline:0 !important}
+.categories-card #categoryList{padding-inline:0 !important;gap:6px !important}
+#categoryList .category-section{border-radius:3px !important}
+#categoryList .category-row,#categoryList [data-category-toggle]{box-sizing:border-box !important;width:100% !important;min-height:44px !important;padding:7px 12px !important;border-radius:3px !important}
+#categoryList .category-section.is-open .category-row,#categoryList .category-section.open .category-row{border-radius:3px 3px 0 0 !important}
+#categoryList .category-panel,#categoryList .category-body{border-radius:0 0 3px 3px !important}
+@media (max-width:380px){.categories-view>.categories-card{padding-inline:10px !important}#categoryList .category-row,#categoryList [data-category-toggle]{min-height:42px !important;padding:6px 10px !important}}
+.category-search{border:0!important;background:transparent!important;box-shadow:none!important}
