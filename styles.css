@@ -3955,3 +3955,73 @@ html,body{overflow-x:clip !important}
     height:48px !important;min-height:48px !important;max-height:48px !important;padding:6px 10px !important;
   }
 }
+
+/* V53: gruppkort gap 3px + helt fyrkantiga (radie 0) — SISTA block, vinner över alla tidigare overrides.
+   Tidigare gap satte bara #categoryList{gap} men listan kunde vara display:block,
+   så gapet slog inte igenom; nu tvingas flex-column + gap + nollställd kortmargin. */
+#categoryList,
+.category-list#categoryList,
+.categories-card #categoryList,
+#categoryList.category-dropdown-list,
+#categoryList.muscle-group-list,
+.category-list{
+  display:flex !important;flex-direction:column !important;
+  gap:3px !important;row-gap:3px !important;column-gap:0 !important;
+}
+#categoryList .category-section,
+.categories-card #categoryList .category-section,
+.category-list .category-section{
+  margin-top:0 !important;margin-bottom:0 !important;
+  border-radius:0 !important;
+  border-start-start-radius:0 !important;border-start-end-radius:0 !important;
+  border-end-start-radius:0 !important;border-end-end-radius:0 !important;
+}
+#categoryList .category-row,
+#categoryList [data-category-toggle],
+.categories-card #categoryList .category-row,
+.categories-card #categoryList [data-category-toggle],
+#categoryList .category-section.is-open .category-row,
+#categoryList .category-section.open .category-row,
+#categoryList .category-section.active .category-row,
+.category-list .category-section .category-row,
+.category-list [data-category-toggle]{
+  border-radius:0 !important;
+  border-start-start-radius:0 !important;border-start-end-radius:0 !important;
+  border-end-start-radius:0 !important;border-end-end-radius:0 !important;
+}
+#categoryList .category-panel,
+#categoryList .category-body,
+#categoryList .category-section.is-open .category-panel,
+#categoryList .category-section.is-open .category-body,
+#categoryList .category-section.open .category-panel,
+#categoryList .category-section.open .category-body,
+.category-list .category-panel,
+.category-list .category-body,
+.category-list .category-section.is-open .category-body,
+.category-list .category-section.open .category-body{
+  border-radius:0 !important;
+  border-start-start-radius:0 !important;border-start-end-radius:0 !important;
+  border-end-start-radius:0 !important;border-end-end-radius:0 !important;
+}
+#categoryList .exercise-card,
+#categoryList .exercise-item,
+#categoryList .category-exercise-list .exercise-item,
+#categoryList .exercise-list .exercise-item,
+.exercise-card,
+.category-exercise-list .exercise-item,
+#categoryList .exercise-icon-box,
+.exercise-icon-box{
+  border-radius:0 !important;
+  border-start-start-radius:0 !important;border-start-end-radius:0 !important;
+  border-end-start-radius:0 !important;border-end-end-radius:0 !important;
+}
+@media (max-width:380px){
+  #categoryList,.categories-card #categoryList,.category-list{gap:3px !important;row-gap:3px !important}
+  #categoryList .category-section,#categoryList .category-row,#categoryList [data-category-toggle],
+  #categoryList .category-panel,#categoryList .category-body,
+  #categoryList .exercise-card,#categoryList .exercise-item{border-radius:0 !important}
+}
+.categories-card .category-search{margin-bottom:6px!important}
+.categories-card #categoryList{margin-top:0!important}
+.categories-card .category-section{box-shadow:0 4px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18)!important}
+.categories-card .exercise-card,.categories-card .exercise-item{margin-bottom:0!important}
