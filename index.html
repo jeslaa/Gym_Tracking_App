@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=75">
-  <script src="app.js?v=75" defer></script>
+  <link rel="stylesheet" href="styles.css?v=77">
+  <script src="app.js?v=77" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -399,10 +399,9 @@
           <p id="progressionText" class="progression-text"></p>
 
           <p id="progressionInsight" class="progression-insight" aria-live="polite"></p>
-          <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass"></div>
+          <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass – en punkt per pass med vikt och reps"></div>
           <div id="progressionLegend" class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">
-            <span class="legend-item legend-item--weight" data-series="weight"><span class="legend-swatch legend-swatch--weight" aria-hidden="true"></span>Vikt</span>
-            <span class="legend-item legend-item--reps" data-series="reps"><span class="legend-swatch legend-swatch--reps" aria-hidden="true"></span>Reps</span>
+            <span class="legend-item legend-item--combined" data-series="combined"><span class="legend-swatch legend-swatch--combined" aria-hidden="true"></span>En punkt per pass · vikt × reps (bästa set)</span>
           </div>
 
         </div>

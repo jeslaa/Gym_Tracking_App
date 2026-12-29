@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='75';
+  const APP_VERSION='77';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -209,7 +209,7 @@
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
-  const inlineStopwatches = []; // exakt en stoppurklocka per loggyta (detalj, snabblogg, mall)
+  const inlineStopwatches = []; // exakt en stoppurklocka per loggyta (snabblogg, mall)
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
   document.documentElement.style.overflowX = 'clip';
@@ -406,8 +406,8 @@
       btn.id = 'metricStrengthBtn';
       btn.className = 'segmented-btn';
       btn.type = 'button';
-      btn.textContent = 'Styrka';
-      btn.title = 'Estimerad 1RM från reps, vikt och RIR (Epley)';
+      btn.textContent = 'Vikt + reps';
+      btn.title = 'En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp';
       btn.setAttribute('aria-pressed', 'false');
       els.metricVolumeBtn.parentNode.insertBefore(btn, els.metricVolumeBtn);
       els.metricStrengthBtn = btn;
@@ -939,28 +939,49 @@
     return workout.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
   }
 
-  // Intelligent strength estimate: Epley 1RM from the best set, where logged
-  // RIR counts as extra reps you had left, so reps AND weight move the curve.
+  // One combined progression score per set (Epley-like): raising the weight
+  // OR the reps always raises the score, so the single chart line moves up.
+  // The +1 kg baseline keeps bodyweight sets (0 kg) moving with reps too,
+  // and there is no reps cap that would flatten extra reps.
+  function progressionScore(weight, reps, rir = 0) {
+    const effectiveReps = reps + (normalizeRir(rir) || 0);
+    if (!(reps > 0) || !(weight >= 0)) return 0;
+    return (weight + 1) * (1 + effectiveReps / 30) - 1;
+  }
+
   function estimatedOneRm(workout) {
-    const rir = normalizeRir(workout.rir) || 0;
-    return workout.sets.reduce((best, set) => {
-      if (!(set.weight > 0) || !(set.reps > 0)) return best;
-      const effectiveReps = Math.min(set.reps + rir, 15);
-      const estimate = effectiveReps <= 1 ? set.weight : set.weight * (1 + effectiveReps / 30);
-      return Math.max(best, estimate);
-    }, 0);
+    return workout.sets.reduce((best, set) =>
+      Math.max(best, progressionScore(set.weight, set.reps, workout.rir)), 0);
   }
 
   function bestSetByOneRm(workout) {
-    const rir = normalizeRir(workout.rir) || 0;
     let best = null;
     for (const set of workout.sets) {
-      const effectiveReps = Math.min(set.reps + rir, 15);
-      const estimate = set.weight > 0
-        ? (effectiveReps <= 1 ? set.weight : set.weight * (1 + effectiveReps / 30)) : 0;
-      if (!best || estimate > best.estimate) best = { ...set, estimate };
+      const estimate = progressionScore(set.weight, set.reps, workout.rir);
+      if (!best || estimate > best.estimate
+        || (estimate === best.estimate && set.reps > best.reps)) {
+        best = { ...set, estimate };
+      }
     }
     return best;
+  }
+
+  // "60 kg × 8 reps" — the indication always shows weight and reps together.
+  function formatWeightReps(point) {
+    if (!point || !Number.isFinite(point.weight) || !Number.isFinite(point.reps)) return '–';
+    return `${formatKg(point.weight)} × ${point.reps} reps`;
+  }
+
+  function formatSigned(value, unit) {
+    return `${value > 0 ? '+' : ''}${numberFormat.format(value)} ${unit}`;
+  }
+
+  // Change in both dimensions, e.g. "+2,5 kg · +1 rep".
+  function formatWeightRepsChange(from, to) {
+    if (!from || !to) return '–';
+    const repsChange = to.reps - from.reps;
+    return `${formatSigned(to.weight - from.weight, 'kg')} · `
+      + `${repsChange > 0 ? '+' : ''}${repsChange} ${Math.abs(repsChange) === 1 ? 'rep' : 'reps'}`;
   }
 
   function formatSets(workout) {
@@ -1392,7 +1413,7 @@
 
 
   function sparklineSvg(exerciseId) {
-    const points = progressionPoints(exerciseId, 'maxWeight');
+    const points = progressionPoints(exerciseId, 'strength');
     if (points.length < 2) return '';
     const width = 96;
     const height = 32;
@@ -1423,12 +1444,10 @@
   }
 
   function trendText(exerciseId) {
-    const points = progressionPoints(exerciseId, 'maxWeight');
+    const points = progressionPoints(exerciseId, 'strength');
     if (!points.length) return 'Ingen progression ännu';
-    if (points.length === 1) return `Start ${formatKg(points[0].value)}`;
-    const change = points[points.length - 1].value - points[0].value;
-    const sign = change > 0 ? '+' : '';
-    return `${sign}${numberFormat.format(change)} kg sedan start`;
+    if (points.length === 1) return `Start ${formatWeightReps(points[0])}`;
+    return `${formatWeightRepsChange(points[0], points[points.length - 1])} sedan start`;
   }
 
   function exerciseCardHtml(exercise, { showMuscle = true, canReorder = false } = {}) {
@@ -1607,27 +1626,48 @@
     }
   }
 
+  // One point per date. Every point carries the weight AND reps of the set
+  // behind it, so the single line and its indication show both together.
   function progressionPoints(exerciseId, currentMetric) {
     const byDate = new Map();
     for (const workout of data.workouts.filter((item) => item.exerciseId === exerciseId)) {
-      const value = currentMetric === 'volume'
-        ? workoutVolume(workout)
-        : currentMetric === 'strength'
-          ? estimatedOneRm(workout)
-          : currentMetric === 'reps'
-            ? Math.max(...workout.sets.map((set) => set.reps))
-            : Math.max(...workout.sets.map((set) => set.weight));
+      const best = bestSetByOneRm(workout);
+      if (!best) continue;
+      let point;
+      if (currentMetric === 'volume') {
+        point = { date: workout.date, value: workoutVolume(workout), weight: best.weight, reps: best.reps, score: best.estimate };
+      } else if (currentMetric === 'reps') {
+        const set = workout.sets.reduce((x, y) =>
+          (y.reps > x.reps || (y.reps === x.reps && y.weight > x.weight) ? y : x));
+        point = { date: workout.date, value: set.reps, weight: set.weight, reps: set.reps, score: progressionScore(set.weight, set.reps, workout.rir) };
+      } else if (currentMetric === 'maxWeight') {
+        const set = workout.sets.reduce((x, y) =>
+          (y.weight > x.weight || (y.weight === x.weight && y.reps > x.reps) ? y : x));
+        point = { date: workout.date, value: set.weight, weight: set.weight, reps: set.reps, score: progressionScore(set.weight, set.reps, workout.rir) };
+      } else { // 'strength': combined weight+reps score of the best set
+        point = { date: workout.date, value: best.estimate, weight: best.weight, reps: best.reps, score: best.estimate };
+      }
       const previous = byDate.get(workout.date);
-      byDate.set(workout.date, previous === undefined
-        ? value
-        : (currentMetric === 'volume' ? previous + value : Math.max(previous, value)));
+      if (!previous) {
+        byDate.set(workout.date, point);
+      } else if (currentMetric === 'volume') {
+        byDate.set(workout.date, {
+          ...previous, value: previous.value + point.value,
+          ...(point.score > previous.score ? { weight: point.weight, reps: point.reps, score: point.score } : {}),
+        });
+      } else if (point.value > previous.value
+        || (point.value === previous.value && point.score > previous.score)) {
+        byDate.set(workout.date, point);
+      }
     }
-    return [...byDate.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, value]) => ({ date, value }));
+    return [...byDate.values()].sort((x, y) => x.date.localeCompare(y.date));
   }
 
   function renderMetricButtons() {
+    if (els.metricStrengthBtn) {
+      els.metricStrengthBtn.textContent = 'Vikt + reps';
+      els.metricStrengthBtn.title = 'En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp';
+    }
     els.metricMaxBtn?.setAttribute('aria-pressed', String(metric === 'maxWeight'));
     els.metricVolumeBtn?.setAttribute('aria-pressed', String(metric === 'volume'));
     els.metricMaxBtn?.classList.toggle('active', metric === 'maxWeight');
@@ -1742,18 +1782,14 @@
       body = `<path class="chart-area" d="${area}" fill="url(#${gradientId})"></path>
         <path class="chart-line" d="${line}" fill="none" stroke="url(#${gradientId}-line)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>`;
     }
-    const record = personalRecords(exerciseId);
-    const recordItem = record ? (metric === 'volume' ? record.volume : record.maxWeight) : null;
     const prIndex = points.length > 1
-      ? (metric === 'strength'
-        ? points.reduce((best, point, index) => (point.value > points[best].value ? index : best), 0)
-        : (recordItem ? points.findIndex((point) => point.date === recordItem.date) : -1))
+      ? points.reduce((best, point, index) => (point.value > points[best].value ? index : best), 0)
       : -1;
-    const prMarker = prIndex >= 0 ? `<circle class="chart-point-pr" cx="${coords[prIndex][0].toFixed(1)}" cy="${coords[prIndex][1].toFixed(1)}" r="8" fill="#FB923C" fill-opacity="0.16" stroke="#FB923C" stroke-width="2"></circle>
+    const prMarker = prIndex >= 0 && prIndex !== latestIndex ? `<circle class="chart-point-pr" cx="${coords[prIndex][0].toFixed(1)}" cy="${coords[prIndex][1].toFixed(1)}" r="8" fill="#FB923C" fill-opacity="0.16" stroke="#FB923C" stroke-width="2"><title>Bästa: ${escapeHtml(formatWeightReps(points[prIndex]))} · ${escapeHtml(formatDate(points[prIndex].date))}</title></circle>
       <text class="chart-pr-label" x="${coords[prIndex][0].toFixed(1)}" y="${(coords[prIndex][1] < margin.top + 26 ? coords[prIndex][1] + 26 : coords[prIndex][1] - 14).toFixed(1)}" text-anchor="${coords[prIndex][0] > width - 40 ? 'end' : coords[prIndex][0] < 44 ? 'start' : 'middle'}" fill="#FB923C" font-weight="700">PR</text>` : '';
     const pointRadius = points.length > 24 ? 2.5 : 3;
     const dots = coords.map(([x, y], index) => index === latestIndex ? '' :
-      `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}" fill="#111113" stroke="#22D3EE" stroke-width="2"></circle>`).join('');
+      `<circle class="chart-point" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}" fill="#111113" stroke="#22D3EE" stroke-width="2"><title>${escapeHtml(formatWeightReps(points[index]))} · ${escapeHtml(formatDate(points[index].date))}</title></circle>`).join('');
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:100%;height:auto" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="${gradientId}-line" x1="0" y1="0" x2="1" y2="0">
@@ -1767,121 +1803,33 @@
           <stop offset="100%" stop-color="#A78BFA" stop-opacity="0.08"></stop>
         </linearGradient>
       </defs>
-      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A1A1AA">kg</text>
+      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A1A1AA">${metric === 'reps' ? 'reps' : 'kg'}</text>
       ${grid}${body}${dots}${prMarker}
       <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7" fill="#111113" stroke="#A78BFA" stroke-width="2.5"></circle>
-      <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5" fill="#A78BFA"></circle>
-      <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 44 ? 'end' : 'middle'}" fill="#F4F4F5" font-weight="700">${escapeHtml(formatKg(points[latestIndex].value))}</text>
+      <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5" fill="#A78BFA"><title>Senaste: ${escapeHtml(formatWeightReps(points[latestIndex]))} · ${escapeHtml(formatDate(points[latestIndex].date))}</title></circle>
+      <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 90 ? 'end' : latestX < 90 ? 'start' : 'middle'}" fill="#F4F4F5" font-weight="700">${escapeHtml(formatWeightReps(points[latestIndex]))}</text>
       ${xLabels}
     </svg>`;
   }
 
 
-  // Both reps AND weight in one chart: per date, the best set (by estimated
-  // 1RM, RIR included) gives a paired reps + weight point.
-  function dualProgressionPoints(exerciseId) {
-    const byDate = new Map();
-    for (const workout of data.workouts.filter((item) => item.exerciseId === exerciseId)) {
-      const best = bestSetByOneRm(workout);
-      if (!best) continue;
-      const point = { date: workout.date, weight: best.weight, reps: best.reps, estimate: best.estimate };
-      const previous = byDate.get(workout.date);
-      if (!previous || point.estimate > previous.estimate
-        || (point.estimate === previous.estimate && point.reps > previous.reps)) {
-        byDate.set(workout.date, point);
-      }
-    }
-    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-  }
-
-  function progressionLegendHtml(dualPoints) {
-    if (!dualPoints.length) return '';
-    const latest = dualPoints[dualPoints.length - 1];
-    const bestWeight = Math.max(...dualPoints.map((point) => point.weight));
-    const bestReps = Math.max(...dualPoints.map((point) => point.reps));
-    const item = (series, color, label, value) =>
-      `<span class="legend-item legend-item--${series}" data-series="${series}" style="display:inline-flex;align-items:center;gap:6px">` +
-      `<span class="legend-swatch legend-swatch--${series}" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:${color}"></span>` +
-      `<span><strong style="color:${color}">${label}</strong> ${escapeHtml(value)}</span></span>`;
+  // Indication under the single line: latest, best and change — always
+  // weight and reps together, never one without the other.
+  function progressionLegendHtml(points) {
+    if (!points.length) return '';
+    const latest = points[points.length - 1];
+    const best = points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
+    const item = (label, value) =>
+      `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
+      `<span><strong>${label}</strong> ${escapeHtml(value)}</span></span>`;
     return `<span class="progression-legend-items" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">` +
-      item('weight', '#A3E635', 'Vikt', `senaste ${formatKg(latest.weight)} · bästa ${formatKg(bestWeight)}`) +
-      item('reps', '#22D3EE', 'Reps', `senaste ${latest.reps} · bästa ${bestReps}`) +
-      `<span class="legend-note" style="opacity:.75">Bästa set per pass · ${escapeHtml(formatDate(latest.date))}</span></span>`;
-  }
-
-  function renderDualLineChart(dualPoints, exerciseId) {
-    const width = 360;
-    const height = 220;
-    const margin = { left: 38, right: 38, top: 16, bottom: 30 };
-    const plotWidth = width - margin.left - margin.right;
-    const plotHeight = height - margin.top - margin.bottom;
-    const baseline = margin.top + plotHeight;
-    const weightDomain = chartDomain(dualPoints.map((point) => ({ value: point.weight })));
-    const repsDomain = chartDomain(dualPoints.map((point) => ({ value: point.reps })));
-    const times = dualPoints.map((point) => Date.parse(`${point.date}T00:00:00Z`));
-    const minTime = Math.min(...times);
-    const maxTime = Math.max(...times);
-    const xFor = (index) => dualPoints.length === 1 || minTime === maxTime
-      ? margin.left + plotWidth / 2
-      : margin.left + ((times[index] - minTime) / (maxTime - minTime)) * plotWidth;
-    const yFor = (value, domain) =>
-      margin.top + (1 - (value - domain.min) / (domain.max - domain.min)) * plotHeight;
-    const weightCoords = dualPoints.map((point, index) => [xFor(index), yFor(point.weight, weightDomain)]);
-    const repsCoords = dualPoints.map((point, index) => [xFor(index), yFor(point.reps, repsDomain)]);
-    // Both lines always visible; the selected metric only highlights its line.
-    const weightOpacity = metric === 'reps' ? 0.35 : 1;
-    const repsOpacity = metric === 'maxWeight' ? 0.35 : 1;
-    const grid = weightDomain.ticks.map((tick) => {
-      const y = yFor(tick, weightDomain);
-      return `<line class="chart-gridline" x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}" stroke="#2A2A2E" stroke-width="1"></line>
-        <text class="chart-axis-label chart-y-label" x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle" fill="#A3E635">${escapeHtml(formatAxisValue(tick))}</text>`;
-    }).join('');
-    const repsLabels = repsDomain.ticks.map((tick) => {
-      const y = yFor(tick, repsDomain);
-      return `<text class="chart-axis-label chart-y-label chart-y-label--reps" x="${width - margin.right + 8}" y="${y.toFixed(1)}" text-anchor="start" dominant-baseline="middle" fill="#22D3EE">${escapeHtml(formatAxisValue(tick))}</text>`;
-    }).join('');
-    const labelIndexes = [...new Set(
-      Array.from({ length: Math.min(5, dualPoints.length) }, (_, i) =>
-        Math.round(i * (dualPoints.length - 1) / Math.max(1, Math.min(5, dualPoints.length) - 1))),
-    )];
-    const xLabels = labelIndexes.map((index) => {
-      const anchor = index === 0 ? 'start' : index === dualPoints.length - 1 ? 'end' : 'middle';
-      return `<text class="chart-axis-label chart-x-label" x="${weightCoords[index][0].toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="#A1A1AA">${escapeHtml(formatDayMonth(dualPoints[index].date))}</text>`;
-    }).join('');
-    const latestIndex = dualPoints.length - 1;
-    const latest = dualPoints[latestIndex];
-    let body = '';
-    if (dualPoints.length === 1) {
-      body = `<text class="chart-single-text" x="${width / 2}" y="${margin.top + 18}" text-anchor="middle" fill="#A1A1AA">Logga ett pass till för att se progressionen</text>`;
-    } else {
-      const weightLine = smoothPath(weightCoords, margin.top, baseline);
-      const repsLine = smoothPath(repsCoords, margin.top, baseline);
-      const area = `${weightLine} L${weightCoords[latestIndex][0].toFixed(1)},${baseline} L${weightCoords[0][0].toFixed(1)},${baseline} Z`;
-      body = `<path class="chart-area chart-area--weight" d="${area}" fill="#A3E635" fill-opacity="0.12" opacity="${weightOpacity}"></path>
-        <path class="chart-line chart-line--weight" data-series="weight" d="${weightLine}" fill="none" stroke="#A3E635" stroke-width="${metric === 'maxWeight' ? 3.5 : 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${weightOpacity}"></path>
-        <path class="chart-line chart-line--reps" data-series="reps" d="${repsLine}" fill="none" stroke="#22D3EE" stroke-width="${metric === 'reps' ? 3.5 : 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${repsOpacity}"></path>`;
-    }
-    const pointRadius = dualPoints.length > 24 ? 2.5 : 3;
-    const dots = (coords, color, opacity, series) => coords.map(([x, y], index) => index === latestIndex ? '' :
-      `<circle class="chart-point chart-point--${series}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}" fill="#111113" stroke="${color}" stroke-width="2" opacity="${opacity}"></circle>`).join('');
-    const [latestWeightX, latestWeightY] = weightCoords[latestIndex];
-    const [latestRepsX, latestRepsY] = repsCoords[latestIndex];
-    const weightLabelY = latestWeightY < margin.top + 24 ? latestWeightY + 24 : latestWeightY - 14;
-    const repsLabelY = latestRepsY > baseline - 24 ? latestRepsY - 14 : latestRepsY + 24;
-    const anchorFor = (x) => x > width - margin.right - 6 ? 'end' : 'middle';
-    return `<svg class="chart-svg chart-svg--dual" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:100%;height:auto" aria-hidden="true" focusable="false">
-      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A3E635">kg</text>
-      <text class="chart-axis-label chart-unit" x="${width - margin.right + 8}" y="10" text-anchor="start" fill="#22D3EE">reps</text>
-      ${grid}${repsLabels}${body}
-      ${dots(weightCoords, '#A3E635', weightOpacity, 'weight')}${dots(repsCoords, '#22D3EE', repsOpacity, 'reps')}
-      <circle class="chart-point-latest" cx="${latestWeightX.toFixed(1)}" cy="${latestWeightY.toFixed(1)}" r="7" fill="#111113" stroke="#A3E635" stroke-width="2.5" opacity="${weightOpacity}"></circle>
-      <circle cx="${latestWeightX.toFixed(1)}" cy="${latestWeightY.toFixed(1)}" r="3.5" fill="#A3E635" opacity="${weightOpacity}"></circle>
-      <text class="chart-latest-value chart-latest-value--weight" x="${latestWeightX.toFixed(1)}" y="${weightLabelY.toFixed(1)}" text-anchor="${anchorFor(latestWeightX)}" fill="#A3E635" font-weight="700">${escapeHtml(formatKg(latest.weight))}</text>
-      <circle class="chart-point-latest" cx="${latestRepsX.toFixed(1)}" cy="${latestRepsY.toFixed(1)}" r="7" fill="#111113" stroke="#22D3EE" stroke-width="2.5" opacity="${repsOpacity}"></circle>
-      <circle cx="${latestRepsX.toFixed(1)}" cy="${latestRepsY.toFixed(1)}" r="3.5" fill="#22D3EE" opacity="${repsOpacity}"></circle>
-      <text class="chart-latest-value chart-latest-value--reps" x="${latestRepsX.toFixed(1)}" y="${repsLabelY.toFixed(1)}" text-anchor="${anchorFor(latestRepsX)}" fill="#22D3EE" font-weight="700">${latest.reps} reps</text>
-      ${xLabels}
-    </svg>`;
+      `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
+      `<span class="legend-swatch" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:linear-gradient(90deg,#A3E635,#22D3EE,#A78BFA)"></span>` +
+      `<span><strong>Vikt + reps</strong> en linje – tyngre vikt eller fler reps går upp</span></span>` +
+      item('Senaste', `${formatWeightReps(latest)} · ${formatDate(latest.date)}`) +
+      item('Bästa set', `${formatWeightReps(best)} · ${formatDate(best.date)}`) +
+      (points.length > 1 ? item('Sedan start', formatWeightRepsChange(points[0], latest)) : '') +
+      `</span>`;
   }
 
   function progressionInsight(exercise, points) {
@@ -1889,8 +1837,8 @@
     const best = latestWorkoutForExercise ? bestSetByOneRm(latestWorkoutForExercise) : null;
     const rirText = latestWorkoutForExercise && normalizeRir(latestWorkoutForExercise.rir) !== null
       ? `, ${formatRir(latestWorkoutForExercise.rir)}` : '';
-    const base = best && best.estimate > 0
-      ? `Bästa set senast: ${best.reps}×${formatKg(best.weight)}${rirText} ≈ ${formatKg(best.estimate)} 1RM.`
+    const base = best
+      ? `Bästa set senast: ${formatWeightReps(best)}${rirText}${best.weight > 0 ? ` ≈ ${formatKg(best.estimate)} 1RM` : ''}.`
       : '';
     if (points.length < 2) return `${base} Logga fler pass för trendanalys.`.trim();
     const latest = points[points.length - 1].value;
@@ -1913,7 +1861,7 @@
     const exercise = selectedExercise();
     const points = exercise ? progressionPoints(exercise.id, metric) : [];
     const hasData = Boolean(exercise && points.length);
-    const metricLabel = metric === 'volume' ? 'Total volym' : metric === 'strength' ? 'Est. 1RM' : metric === 'reps' ? 'Max reps' : 'Maxvikt';
+    const metricLabel = metric === 'volume' ? 'Total volym' : metric === 'strength' ? 'Vikt + reps' : metric === 'reps' ? 'Max reps' : 'Maxvikt';
     const formatMetricValue = (value) => metric === 'reps' ? `${numberFormat.format(value)} reps` : formatKg(value);
 
     if (els.progressEmpty) els.progressEmpty.hidden = hasData;
@@ -1933,44 +1881,46 @@
     }
 
     if (els.progressExerciseName) { els.progressExerciseName.textContent = exercise.name; els.progressExerciseName.classList.add('truncate'); }
-    const first = points[0].value;
-    const latest = points[points.length - 1].value;
+    const firstPoint = points[0];
+    const latestPoint = points[points.length - 1];
+    const bestPoint = points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
+    const first = firstPoint.value;
+    const latest = latestPoint.value;
     const best = Math.max(...points.map((point) => point.value));
     const change = latest - first;
-    const changeText = `${change > 0 ? '+' : ''}${numberFormat.format(change)}${metric === 'reps' ? ' reps' : ' kg'}`;
+    // Indication shows both dimensions: weight change and reps change.
+    const changeText = formatWeightRepsChange(firstPoint, latestPoint);
     const percentText = first === 0
       ? (latest === 0 ? '0 %' : 'ej beräkningsbar från 0')
       : `${change > 0 ? '+' : ''}${numberFormat.format((change / first) * 100)} %`;
 
-    if (els.kpiLatest) els.kpiLatest.textContent = formatMetricValue(latest);
-    if (els.kpiChange) els.kpiChange.textContent = `${changeText} (${percentText})`;
-    if (els.kpiBest) els.kpiBest.textContent = formatMetricValue(best);
+    if (els.kpiLatest) els.kpiLatest.textContent = formatWeightReps(latestPoint);
+    if (els.kpiChange) els.kpiChange.textContent = points.length > 1 ? changeText : '–';
+    if (els.kpiBest) els.kpiBest.textContent = formatWeightReps(bestPoint);
 
     if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
     const insightEl = els.progressionInsight || $('progressionInsight');
     const insightText = progressionInsight(exercise, progressionPoints(exercise.id, 'strength'));
     if (insightEl) insightEl.textContent = insightText;
     if (els.progressionText) els.progressionText.textContent =
-      `${metricLabel} för ${exercise.name}: senaste ${formatMetricValue(latest)}, ` +
-      `förändring sedan första ${changeText} (${percentText}), bästa ${formatMetricValue(best)}.` +
+      `${metricLabel} för ${exercise.name}: en punkt per pass och en linje för vikt + reps – ` +
+      `tyngre vikt eller fler reps flyttar grafen upp. Senaste ${formatWeightReps(latestPoint)}, ` +
+      `förändring sedan första ${changeText} (${percentText}), bästa set ${formatWeightReps(bestPoint)}.` +
       (insightEl ? '' : ` ${insightText}`);
 
     els.progressionChart?.setAttribute('role', 'img');
-    const dualPoints = dualProgressionPoints(exercise.id);
-    const latestDual = dualPoints[dualPoints.length - 1];
     els.progressionChart?.setAttribute(
       'aria-label',
-      `Progression för ${exercise.name} med vikt och reps samtidigt, ${metricLabel.toLocaleLowerCase('sv-SE')}: ` +
+      `Progression för ${exercise.name}, ${metricLabel.toLocaleLowerCase('sv-SE')}: en punkt per pass, en linje för vikt och reps. ` +
       `${points.length} ${points.length === 1 ? 'mätpunkt' : 'mätpunkter'}, ` +
-      `från ${formatMetricValue(first)} ${formatDate(points[0].date)} till ${formatMetricValue(latest)} ` +
-      `${formatDate(points[points.length - 1].date)}. Bästa är ${formatMetricValue(best)}.` +
-      (latestDual ? ` Senaste bästa set: ${latestDual.reps} reps × ${formatKg(latestDual.weight)}.` : ''),
+      `från ${formatWeightReps(firstPoint)} ${formatDate(firstPoint.date)} till ${formatWeightReps(latestPoint)} ` +
+      `${formatDate(latestPoint.date)}. Förändring ${changeText}. Bästa set ${formatWeightReps(bestPoint)}.`,
     );
 
     if (els.progressionChart) {
       const legendEl = els.progressionLegend || $('progressionLegend');
-      const legendHtml = progressionLegendHtml(dualPoints);
-      els.progressionChart.innerHTML = (dualPoints.length ? renderDualLineChart(dualPoints, exercise.id) : renderLineChart(points, exercise.id))
+      const legendHtml = progressionLegendHtml(points);
+      els.progressionChart.innerHTML = renderLineChart(points, exercise.id)
         + (legendEl ? '' : `<div class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">${legendHtml}</div>`);
       if (legendEl) legendEl.innerHTML = legendHtml;
     }
@@ -3741,8 +3691,9 @@
   }
 
 
-  // --- Stoppur i loggningen: exakt en klocka per loggyta (detalj,
-  // snabblogg, mall), kopplad till samma timer som Stoppur-fliken.
+  // --- Stoppur i loggningen: exakt en klocka per loggyta (snabblogg,
+  // mall), kopplad till samma timer som Stoppur-fliken. Ingen klocka
+  // inuti övnings-delsidan (detalj).
   // HTML:ens [data-log-clock] kopplas när den finns; JS injicerar
   // bara en klocka på ytor som saknar en — aldrig en andra.
   function renderInlineStopwatches(elapsed = stopwatchElapsed()) {
@@ -3889,9 +3840,15 @@
 
   function ensureInlineStopwatches() {
     ensureInlineStopwatchStyles();
+    // Inget stoppur inuti övnings-delsidan: ta bort ev. HTML-klocka där
+    // (snabblogg/mallpass berörs inte, även om de skulle ligga nästlade).
+    const detailRoot = els.exerciseView || els.logSection;
+    detailRoot?.querySelectorAll('[data-log-clock],[data-inline-stopwatch],.inline-stopwatch')
+      .forEach((clock) => {
+        if (els.quickLogDialog?.contains(clock) || els.templateRunView?.contains(clock)) return;
+        clock.remove();
+      });
     const surfaces = [
-      { container: els.logSection,
-        insert: (root) => (els.logForm || els.logSection).prepend(root) },
       { container: els.quickLogDialog || els.quickLogForm,
         insert: (root) => (els.quickLogForm || els.quickLogDialog)?.prepend(root) },
       { container: els.templateRunView,

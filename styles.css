@@ -4464,3 +4464,32 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
   .template-add-swap-btn{transition:none}
   .template-add-swap-btn:active{transform:none}
 }
+
+/* v76: progression = EN punkt per pass (vikt × reps, bästa set).
+   En serie, en legendpost. Fallback: om äldre dual-markup renderas
+   döljs reps-serien så bara en punkt/linje syns. */
+#progressContent .progression-legend,#progressContent .chart-legend{
+  display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;
+  margin:10px 0 2px;color:#d4d4d8;font-size:.8rem;font-weight:700;text-align:center}
+#progressionLegend .legend-item--combined{display:inline-flex;align-items:center;gap:7px;min-width:0}
+#progressionLegend .legend-swatch--combined{
+  flex:none;width:11px;height:11px;border-radius:50%;background:#a3e635;
+  box-shadow:0 0 0 2px #111113,0 0 0 3.5px #22d3ee,0 0 10px rgb(163 230 53/.45)}
+#progressionLegend .legend-item--weight,#progressionLegend .legend-item--reps{display:none!important}
+/* Kombinerad punkt + etikett (t.ex. "80 kg × 8") från app.js */
+#progressionChart .chart-point--combined,#progressionChart .progression-point--combined{
+  fill:#111113;stroke:#a3e635;stroke-width:2.5}
+#progressionChart .chart-point-latest--combined{fill:#a3e635;stroke:#111113;stroke-width:2}
+#progressionChart .chart-line--combined,#progressionChart .progression-line--combined{
+  stroke:#a3e635;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#progressionChart .chart-area--combined{fill:rgb(163 230 53/.14);stroke:none}
+#progressionChart :is(.chart-point-label,.chart-combined-label,.chart-latest-value--combined){
+  fill:#f4f4f5;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;
+  paint-order:stroke;stroke:#000;stroke-width:3px;stroke-linejoin:round}
+/* Fallback mot gammal dual-graf: göm hela cyan reps-serien (linje,
+   punkter, senaste-ring, axel + etiketter) → kvar blir en punkt/pass. */
+#progressionChart .chart-svg--dual :is(.chart-line--reps,.chart-point--reps,
+  .chart-latest-value--reps,.chart-y-label--reps){display:none!important}
+#progressionChart .chart-svg--dual circle[stroke="#22D3EE"],
+#progressionChart .chart-svg--dual circle[fill="#22D3EE"],
+#progressionChart .chart-svg--dual text[fill="#22D3EE"]{display:none!important}
