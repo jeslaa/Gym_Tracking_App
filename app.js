@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='59';
+  const APP_VERSION='60';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2180,6 +2180,22 @@
 
   function attachSetContainer(container) {
     if (!container) return;
+    // +/- ska aldrig fokusera sifferrutan (och därmed öppna tangentbordet):
+    // preventDefault på pointerdown/mousedown stoppar fokusflytten, men
+    // click-eventet nedan körs ändå. Touch täcks av pointerdown; på
+    // touchstart blurar vi bara en redan fokuserad ruta (preventDefault där
+    // skulle döda click på mobil).
+    const preventStepperFocus = (event) => {
+      if (event.target.closest('.stepper-btn')) event.preventDefault();
+    };
+    container.addEventListener('pointerdown', preventStepperFocus);
+    container.addEventListener('mousedown', preventStepperFocus);
+    container.addEventListener('touchstart', (event) => {
+      if (event.target.closest('.stepper-btn')
+        && document.activeElement?.matches?.('.reps, .weight')) {
+        document.activeElement.blur();
+      }
+    }, { passive: true });
     container.addEventListener('click', (event) => {
       const removeButton = event.target.closest('.remove-set-btn');
       if (removeButton) {
@@ -2206,8 +2222,10 @@
         const base = Number.isInteger(current) && current > 0 ? current : 0;
         input.value = String(Math.max(1, base + step));
       }
-      input.focus({ preventScroll: true });
-      input.select?.();
+      // Fokusera INTE inputen: tangentbordet ska bara öppnas när man
+      // klickar på själva sifferrutan. Stäng det om det redan är öppet.
+      if (document.activeElement === input) input.blur();
+      stepper.blur?.();
     });
     container.addEventListener('input', (event) => {
       if (event.target.matches('.reps, .weight')) event.target.removeAttribute('aria-invalid');
