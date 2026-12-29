@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='88';
+  const APP_VERSION='90';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -116,6 +116,8 @@
     exerciseName: $('exerciseName'),
     exerciseMuscle: $('exerciseMuscle'),
     logSection: $('logSection'),
+    logToggle: $('logToggle'),
+    logContent: $('logContent'),
     logHeading: $('logHeading'),
     logEmpty: $('logEmpty'),
     logForm: $('logForm'),
@@ -176,6 +178,7 @@
   let progressionDescriptionExerciseId = null;
   let weeklyHistoryMonths = 1; // set-historik: default senaste månaden
   let historyExpanded = false;
+  let logExpanded = false; // logg-dropdown inne på övningen, gömd initiellt (v90)
   let historyVisibleCount = HISTORY_BATCH_SIZE;
   let historyExerciseId = null;
   let historyObserver = null;
@@ -1653,7 +1656,7 @@
       const weekText = `${weeklySets} set denna vecka`;
       const panelId = `categoryPanel-${group}`;
       const body = shown.length
-        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1, showLogDropdown: true })).join('')}</div>`
+        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1, showLogDropdown: false })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
       return `
         <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
@@ -1728,7 +1731,19 @@
     }
   }
 
+  // v90: loggning som dropdown inne på övningssidan (#logToggle/#logContent),
+  // gömd initiellt; muskelgrupp-listan har ingen loggknapp/dropdown.
+  function setLogExpanded(expanded) {
+    logExpanded = Boolean(expanded);
+    const toggle = els.logToggle || $('logToggle');
+    const content = els.logContent || $('logContent');
+    if (toggle) toggle.setAttribute('aria-expanded', String(logExpanded));
+    if (content) content.hidden = !logExpanded;
+    els.logSection?.classList.toggle('is-log-open', logExpanded);
+  }
+
   function renderLog() {
+    setLogExpanded(logExpanded);
     const exercise = selectedExercise();
     if (els.logEmpty) els.logEmpty.hidden = Boolean(exercise);
     if (els.logForm) els.logForm.hidden = !exercise;
@@ -2357,6 +2372,7 @@
         historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
         saveData();
       }
+      setLogExpanded(pendingDetailFocus === 'reps');
       render();
       prefillSetsForSelected();
       showView('exercise');
@@ -3880,6 +3896,10 @@
 
   els.metricVolumeBtn?.addEventListener('click', () => setMetric('volume'));
   els.metricStrengthBtn?.addEventListener('click', () => setMetric('strength'));
+
+  (els.logToggle || $('logToggle'))?.addEventListener('click', () => {
+    setLogExpanded(!logExpanded);
+  });
 
   els.historyToggle?.addEventListener('click', () => {
     historyExpanded = !historyExpanded;

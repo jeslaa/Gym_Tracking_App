@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=88">
-  <script src="app.js?v=88" defer></script>
+  <link rel="stylesheet" href="styles.css?v=90">
+  <script src="app.js?v=90" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -100,7 +100,7 @@
         <div class="section-heading">
           <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
         </div>
-        <p class="categories-subtitle">Välj en muskelgrupp för att se och logga dina övningar.</p>
+        <p class="categories-subtitle">Välj en muskelgrupp för att se dina övningar.</p>
         <div class="category-search">
           <label class="visually-hidden" for="categorySearch">Sök övning eller muskelgrupp</label>
           <input id="categorySearch" name="categorySearch" type="search" placeholder="Sök övning eller muskelgrupp" autocomplete="off" enterkeyhint="search">
@@ -414,11 +414,19 @@
         </p>
       </section>
 
+      <!-- v90: loggning ENDAST inne på övningssidan, som dropdown gömd
+           initiellt. Kontrakt mot app.js: #logToggle togglar
+           #logContent.hidden + aria-expanded (och .is-log-open på
+           #logSection); vid öppning av övningssidan återställs stängt
+           läge (aria-expanded="false", #logContent hidden). Ingen
+           "Logga pass"-knapp/dropdown i muskelgrupp-listan. -->
       <section id="logSection" class="card compact-card log-card" aria-labelledby="logHeading">
-        <div class="section-heading">
-          <h2 id="logHeading" tabindex="-1">Logga pass</h2>
-        </div>
+        <button id="logToggle" class="log-toggle" type="button" data-log-toggle aria-expanded="false" aria-controls="logContent">
+          <span id="logHeading" class="log-heading">Logga pass</span>
+          <span class="log-chevron" aria-hidden="true">⌄</span>
+        </button>
 
+        <div id="logContent" class="log-content" data-log-content hidden>
         <p id="logEmpty" class="empty" hidden>Välj en övning under Muskelgrupper.</p>
 
         <form id="logForm" hidden>
@@ -475,6 +483,7 @@
             <button id="saveWorkoutBtn" class="primary grow-button" type="submit">Spara pass</button>
           </div>
         </form>
+        </div>
       </section>
       <section class="card compact-card history-card" aria-labelledby="historyHeading">
         <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false" aria-controls="historyContent">
@@ -573,64 +582,6 @@
     </div>
   </div>
 
-  <!-- v88: "Logga pass" på egen rad under övningen i muskelgrupp-dropdownen;
-       loggpanelen fälls ut under knappen i övningskortet. Klonas av app.js in i
-       kortet (efter .log-workout-btn), gömd initiellt via hidden.
-       Logga-knappen togglar hidden + aria-expanded; kortet får .is-log-open.
-       Inga id:n här inne (klonas per övning) — använd data-attribut/klasser. -->
-  <template id="exerciseLogTemplate">
-    <div class="exercise-log-dropdown exercise-log-panel" data-exercise-log-panel hidden>
-      <form class="exercise-log-form" data-exercise-log-form>
-        <p class="exercise-log-meta muted" data-exercise-log-meta aria-live="polite"></p>
-        <div class="log-clock" data-log-clock role="group" aria-label="Stoppur för vila mellan set">
-          <span class="log-clock-main">
-            <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Vila</span></span>
-            <output class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
-          </span>
-          <span class="log-clock-actions">
-            <button class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
-            <button class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </span>
-        </div>
-        <div class="field date-field">
-          <label>Datum
-            <input name="exerciseLogDate" data-exercise-log-date type="date" required>
-          </label>
-        </div>
-        <div class="sets-container exercise-log-sets" data-exercise-log-sets></div>
-        <div class="field rir-field">
-          <label>RIR <span class="rir-optional">(valfritt)</span>
-            <select name="exerciseLogRir" data-exercise-log-rir class="rir-select">
-              <option value="">Ej angiven</option>
-              <option value="0">0 – till failure</option>
-              <option value="1">1 rep kvar</option>
-              <option value="2">2 reps kvar</option>
-              <option value="3">3 reps kvar</option>
-              <option value="4">4 reps kvar</option>
-              <option value="5">5+ reps kvar</option>
-            </select>
-          </label>
-          <p class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
-        </div>
-        <div class="field exercise-note-field permanent-note-field">
-          <label>Övningsanteckning <span class="exercise-note-optional">(sparas alltid)</span>
-            <textarea name="exerciseLogExerciseNote" data-exercise-log-exercise-note class="exercise-note-input" rows="2" maxlength="500" placeholder="T.ex. sätesinställning, grepp, lutning…"></textarea>
-          </label>
-          <p class="exercise-note-hint">Permanent för övningen – visas varje gång du loggar.</p>
-        </div>
-        <div class="field note-field">
-          <label>Kommentar
-            <textarea name="exerciseLogNote" data-exercise-log-note rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
-          </label>
-        </div>
-        <div class="button-row exercise-log-actions">
-          <button class="ghost" type="button" data-exercise-log-add-set>+ Lägg till set</button>
-          <button class="ghost" type="button" data-exercise-log-cancel>Avbryt</button>
-          <button class="primary grow-button" type="submit" data-exercise-log-save>Spara pass</button>
-        </div>
-      </form>
-    </div>
-  </template>
 
   <div id="editExerciseBackdrop" class="modal-backdrop edit-exercise-backdrop" hidden>
     <div id="editExerciseDialog" class="modal-dialog edit-exercise-dialog" role="dialog" aria-modal="true" aria-labelledby="editExerciseHeading">

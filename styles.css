@@ -4850,3 +4850,76 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
 #categoryList [data-exercise-log-panel]{
   order:4 !important;margin-top:0 !important;
 }
+
+/* v89: ingen "Logga pass"/dropdown i muskelgrupp-listan — loggning
+   endast inne på övningssidan (#logSection) som dropdown gömd
+   initiellt. Kontrakt mot app.js: #logToggle togglar
+   #logContent.hidden + aria-expanded (+ .is-log-open på #logSection),
+   återställ stängt vid öppning av övningssidan. */
+/* Lista: dölj ev. kvarvarande loggknapp/panel, kort tillbaka till en rad */
+#categoryList .log-workout-btn,
+#categoryList .exercise-log-dropdown,#categoryList .exercise-log-panel,
+#categoryList [data-exercise-log-panel]{display:none !important}
+#categoryList .exercise-item,#categoryList .exercise-card{
+  flex-wrap:nowrap !important;row-gap:0 !important;
+  min-height:54px !important;padding:8px !important;
+}
+#categoryList .exercise-select{order:1 !important}
+#categoryList .favorite-exercise-btn{order:2 !important}
+/* Övningssida: Logga pass som dropdown-rad (samma språk som Historik) */
+#logSection .log-toggle,#logToggle{
+  display:flex !important;align-items:center !important;justify-content:space-between !important;
+  gap:10px !important;width:100% !important;min-height:52px !important;
+  margin:0 !important;padding:6px 2px !important;
+  background:none !important;border:0 !important;box-shadow:none !important;
+  color:#fff !important;cursor:pointer;text-align:left;
+  -webkit-tap-highlight-color:transparent;
+}
+#logToggle .log-heading{font-size:1.28rem;line-height:1.15;font-weight:820;letter-spacing:-.025em;color:#fff}
+#logToggle .log-chevron{
+  flex:none;color:#a3e635;font-size:1.35rem;line-height:1;font-weight:800;
+  text-shadow:0 0 12px rgba(163,230,53,.55);
+  transition:transform .22s ease,color .22s ease;
+}
+#logToggle[aria-expanded="true"] .log-chevron{color:#bef264;transform:rotate(180deg)}
+#logToggle:active{transform:none;opacity:.85}
+#logToggle:focus-visible{outline:2px solid #a3e635;outline-offset:2px;border-radius:6px}
+#logSection.is-log-open{border-color:rgb(163 230 53/.45) !important}
+#logContent[hidden],.log-content[hidden]{display:none !important}
+#logContent{animation:exercise-log-in .2s ease-out}
+#logContent #logForm{margin-top:10px}
+@media (prefers-reduced-motion:reduce){
+  #logContent{animation:none}
+  #logToggle .log-chevron{transition:none}
+}
+
+/* v90: muskelgrupp-sidan kompakt som tidigare (48px grupprad, 3px gap,
+   6px rounding, övning på en rad) och INGEN loggknapp/dropdown i listan.
+   Loggning endast inne på övningssidan som dropdown (#logToggle/#logContent),
+   gömd initiellt — se v89-blocket ovan för toggle-stilen. */
+#categoryList,.categories-card #categoryList,.category-list{
+  display:flex !important;flex-direction:column !important;
+  gap:3px !important;row-gap:3px !important;
+}
+#categoryList .category-section{border-radius:6px !important;margin:0 !important}
+#categoryList .category-row,#categoryList [data-category-toggle]{
+  height:48px !important;min-height:48px !important;max-height:48px !important;
+  padding:6px 10px !important;border-radius:6px !important;
+}
+#categoryList .category-section.is-open .category-row{border-radius:6px 6px 0 0 !important}
+#categoryList .category-panel,#categoryList .category-body{border-radius:0 0 6px 6px !important}
+#categoryList .log-workout-btn,
+#categoryList .exercise-log-dropdown,#categoryList .exercise-log-panel,
+#categoryList [data-exercise-log-panel]{display:none !important}
+#categoryList .exercise-item,#categoryList .exercise-card{
+  display:flex !important;flex-wrap:nowrap !important;align-items:center !important;
+  gap:6px !important;row-gap:0 !important;
+  width:100% !important;max-width:100% !important;box-sizing:border-box !important;
+  min-height:54px !important;padding:8px !important;border-radius:6px !important;
+}
+#categoryList .exercise-select{
+  order:1 !important;flex:1 1 0 !important;min-width:0 !important;
+  height:38px !important;min-height:38px !important;max-height:38px !important;padding:2px !important;
+}
+#categoryList .favorite-exercise-btn{order:2 !important;flex:0 0 28px !important}
+#logContent[hidden]{display:none !important}
