@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='60';
+  const APP_VERSION='61';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1678,7 +1678,12 @@
   function prefillSetsForSelected() {
     const exercise = selectedExercise();
     const latest = exercise ? latestWorkout(exercise.id) : null;
-    resetSets(latest?.sets || null);
+    if (els.workoutDate) {
+      els.workoutDate.value = localDateString();
+      els.workoutDate.removeAttribute('aria-invalid');
+    }
+    if (els.workoutNote) els.workoutNote.value = '';
+    resetSets(latest?.sets?.map((set) => ({ ...set })) || null);
   }
 
   function showView(view) {
@@ -2346,11 +2351,8 @@
       els.quickLogDate.removeAttribute('aria-invalid');
     }
     if (els.quickLogNote) els.quickLogNote.value = '';
-    resetSets(latest?.sets || null, els.quickLogSets);
+    resetSets(latest?.sets?.map((set) => ({ ...set })) || null, els.quickLogSets);
     openModal(els.quickLogBackdrop, els.quickLogDialog);
-    window.requestAnimationFrame(() => {
-      els.quickLogSets.querySelector('.reps')?.focus({ preventScroll: true });
-    });
   }
 
   function closeQuickLog() {
