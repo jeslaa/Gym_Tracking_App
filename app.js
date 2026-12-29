@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='79';
+  const APP_VERSION='80';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -394,6 +394,13 @@
       || $('progressionInsightToggle')
       || document.querySelector('.progression-description-toggle');
     const anchor = els.progressionText || els.progressionInsight;
+    // v80: ta bort gamla details-wrappern om cachad HTML har den kvar,
+    // så "Läs beskrivning" är enda knappen och ett klick visar texten.
+    const staleDetails = anchor?.closest?.('details.progression-read');
+    if (staleDetails) {
+      const body = staleDetails.querySelector('.progression-read-body') || anchor.parentNode;
+      staleDetails.replaceWith(body);
+    }
     if (!toggle && anchor?.parentNode) {
       toggle = document.createElement('button');
       toggle.id = 'progressionDescriptionToggle';
