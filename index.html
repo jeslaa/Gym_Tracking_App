@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=90">
-  <script src="app.js?v=90" defer></script>
+  <link rel="stylesheet" href="styles.css?v=92">
+  <script src="app.js?v=92" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -414,16 +414,18 @@
         </p>
       </section>
 
-      <!-- v90: loggning ENDAST inne på övningssidan, som dropdown gömd
+      <!-- v92: båda dropdown-korten alignade med resten av övningssidan
+           (samma 20px-indrag som titel/progressionskort, 18px ≤360px).
+           v91: Logga pass + Historik = tydliga dropdown-knappar (Visa/Dölj + stor chevron-cirkel). v90: loggning ENDAST inne på övningssidan, som dropdown gömd
            initiellt. Kontrakt mot app.js: #logToggle togglar
            #logContent.hidden + aria-expanded (och .is-log-open på
            #logSection); vid öppning av övningssidan återställs stängt
            läge (aria-expanded="false", #logContent hidden). Ingen
            "Logga pass"-knapp/dropdown i muskelgrupp-listan. -->
-      <section id="logSection" class="card compact-card log-card" aria-labelledby="logHeading">
-        <button id="logToggle" class="log-toggle" type="button" data-log-toggle aria-expanded="false" aria-controls="logContent">
-          <span id="logHeading" class="log-heading">Logga pass</span>
-          <span class="log-chevron" aria-hidden="true">⌄</span>
+      <section id="logSection" class="card compact-card log-card dropdown-card dropdown-card--log" aria-labelledby="logHeading">
+        <button id="logToggle" class="log-toggle dropdown-toggle dropdown-toggle--log" type="button" data-log-toggle aria-expanded="false" aria-controls="logContent" aria-label="Visa logga pass">
+          <span class="dropdown-toggle-main"><span class="dropdown-toggle-icon" aria-hidden="true">＋</span><span id="logHeading" class="log-heading">Logga pass</span></span>
+          <span class="dropdown-toggle-action"><span class="dropdown-toggle-hint" aria-hidden="true"></span><span class="log-chevron dropdown-chevron" aria-hidden="true">⌄</span></span>
         </button>
 
         <div id="logContent" class="log-content" data-log-content hidden>
@@ -485,11 +487,10 @@
         </form>
         </div>
       </section>
-      <section class="card compact-card history-card" aria-labelledby="historyHeading">
-        <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false" aria-controls="historyContent">
-          <span id="historyHeading" class="history-heading">Historik</span>
-          <span id="historyCount" class="history-count"></span>
-          <span class="history-chevron" aria-hidden="true">⌄</span>
+      <section class="card compact-card history-card dropdown-card dropdown-card--history" aria-labelledby="historyHeading">
+        <button id="historyToggle" class="history-toggle dropdown-toggle dropdown-toggle--history" type="button" aria-expanded="false" aria-controls="historyContent" aria-label="Visa historik">
+          <span class="dropdown-toggle-main"><span class="dropdown-toggle-icon" aria-hidden="true">↺</span><span id="historyHeading" class="history-heading">Historik</span><span id="historyCount" class="history-count"></span></span>
+          <span class="dropdown-toggle-action"><span class="dropdown-toggle-hint" aria-hidden="true"></span><span class="history-chevron dropdown-chevron" aria-hidden="true">⌄</span></span>
         </button>
         <p id="historyLatestSummary" class="muted history-latest-summary"></p>
         <div id="historyContent" class="history-content" hidden>
