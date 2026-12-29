@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='66';
+  const APP_VERSION='67';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -167,6 +167,7 @@
   let toastTimer = null;
   let deferredInstallPrompt = null;
   let metric = 'strength';
+  let weeklyHistoryMonths = 1; // set-historik: default senaste månaden
   let historyExpanded = false;
   let historyVisibleCount = HISTORY_BATCH_SIZE;
   let historyExerciseId = null;
@@ -1037,14 +1038,35 @@
     renderWeeklyHistory();
   }
 
-  // Historical weekly sets per muscle group: last 6 months / 26 weeks (Mon-Sun buckets).
-  function weeklyHistoryData(weeks = 26) {
-    const now = new Date();
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // Historical weekly sets per muscle group (only sets, no kg).
+  // Filter 1/3/6 months, default 1 month. The period starts at the
+  // user's first logged workout if that is later than the cutoff, so a
+  // new user does not see empty weeks from before they started.
+  function mondayOf(date) {
+    const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    return monday;
+  }
+
+  function weeklyHistoryData(months = weeklyHistoryMonths) {
+    const now = new Date();
+    const currentMonday = mondayOf(now);
+    const cutoff = new Date(now.getFullYear(), now.getMonth() - months, now.getDate());
+    let startMonday = mondayOf(cutoff);
+    const today = localDateString(now);
+    const firstDate = data.workouts
+      .map((workout) => workout.date)
+      .filter((date) => date && date <= today)
+      .sort()[0];
+    if (firstDate) {
+      const firstMonday = mondayOf(new Date(`${firstDate}T00:00:00`));
+      if (firstMonday > startMonday) startMonday = firstMonday;
+    }
+    if (startMonday > currentMonday) startMonday = currentMonday;
+    const weeks = Math.round((currentMonday - startMonday) / (7 * 24 * 60 * 60 * 1000)) + 1;
     const buckets = Array.from({ length: weeks }, (_, index) => {
-      const startDate = new Date(monday);
-      startDate.setDate(startDate.getDate() - (weeks - 1 - index) * 7);
+      const startDate = new Date(startMonday);
+      startDate.setDate(startDate.getDate() + index * 7);
       const endDate = new Date(startDate); endDate.setDate(endDate.getDate() + 6);
       return {
         start: localDateString(startDate), end: localDateString(endDate),
@@ -1064,24 +1086,25 @@
   }
 
   function renderWeeklyHistory() {
-    const list = els.weeklyList || $('weeklyList');
-    if (!list?.parentNode) return;
-    let container = $('weeklyHistory');
-    if (!container) {
-      container = document.createElement('div');
-      container.id = 'weeklyHistory';
-      container.className = 'weekly-history';
-      list.parentNode.insertBefore(container, list.nextSibling);
-    }
-    const buckets = weeklyHistoryData(26);
+    const periodLabel = weeklyHistoryMonths === 1 ? 'senaste månaden' : `senaste ${weeklyHistoryMonths} månaderna`;
+    document.querySelectorAll('.weekly-history-range-btn').forEach((button) => {
+      const months = Number(button.dataset.rangeMonths);
+      const isActive = months === weeklyHistoryMonths;
+      button.classList.toggle('active', isActive);
+      button.setAttribute('aria-selected', String(isActive));
+      if (!button.dataset.bound) {
+        button.dataset.bound = '1';
+        button.addEventListener('click', () => {
+          if (![1, 3, 6].includes(months)) return;
+          weeklyHistoryMonths = months;
+          renderWeeklyHistory();
+        });
+      }
+    });
+    const buckets = weeklyHistoryData(weeklyHistoryMonths);
     const hasData = buckets.some((bucket) =>
       [...bucket.groups.values()].some((total) => total.sets > 0));
-    if (!hasData) {
-      container.innerHTML = `<h3 class="weekly-history-heading">Historik · senaste 6 månaderna</h3>
-        <p class="muted weekly-history-empty">Logga pass så visas set per muskelgrupp och vecka här.</p>`;
-      return;
-    }
-    const rows = MUSCLE_GROUPS.map((group) => {
+    const rows = !hasData ? '' : MUSCLE_GROUPS.map((group) => {
       const series = buckets.map((bucket) => bucket.groups.get(group));
       const maxSets = Math.max(0, ...series.map((total) => total.sets));
       const avgSets = series.reduce((sum, total) => sum + total.sets, 0) / series.length;
@@ -1096,9 +1119,39 @@
         <span class="weekly-value" style="flex:0 0 auto">snitt ${escapeHtml(numberFormat.format(avgSets))} set/v</span>
       </div>`;
     }).join('');
-    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">Historik · senaste 6 månaderna</h3>
-      <p class="muted weekly-history-note">Set per muskelgrupp och vecka (${buckets[0].label}–${buckets[buckets.length - 1].label}), senaste veckan i lime.</p>${rows}`;
-    container.setAttribute('aria-label', 'Historiska set per vecka och muskelgrupp, senaste 6 månaderna');
+    const rangeNote = `Set per muskelgrupp och vecka (${buckets[0].label}–${buckets[buckets.length - 1].label}), senaste veckan i lime.`;
+    const emptyText = data.workouts.length
+      ? `Inga set loggade ${periodLabel}.`
+      : 'Logga pass så visas set per muskelgrupp och vecka här.';
+
+    const section = $('weeklyHistorySection');
+    const listEl = $('weeklyHistoryList');
+    if (section && listEl) {
+      const heading = $('weeklyHistoryHeading');
+      if (heading) heading.textContent = `Set-historik · ${periodLabel}`;
+      const note = section.querySelector('.weekly-history-note');
+      if (note) note.textContent = rangeNote;
+      listEl.innerHTML = rows;
+      const empty = $('weeklyHistoryEmpty');
+      if (empty) { empty.hidden = hasData; empty.textContent = emptyText; }
+      section.setAttribute('aria-label', `Historiska set per vecka och muskelgrupp, ${periodLabel}`);
+      return;
+    }
+    // Fallback if the section markup is missing: inject after the weekly list.
+    const list = els.weeklyList || $('weeklyList');
+    if (!list?.parentNode) return;
+    let container = $('weeklyHistory');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'weeklyHistory';
+      container.className = 'weekly-history';
+      list.parentNode.insertBefore(container, list.nextSibling);
+    }
+    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">Set-historik · ${periodLabel}</h3>`
+      + (hasData
+        ? `<p class="muted weekly-history-note">${rangeNote}</p>${rows}`
+        : `<p class="muted weekly-history-empty">${emptyText}</p>`);
+    container.setAttribute('aria-label', `Historiska set per vecka och muskelgrupp, ${periodLabel}`);
   }
 
   function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
@@ -3326,7 +3379,7 @@
         else window.location.hash = '#/garmin';
       });
     }
-    document.querySelectorAll('[data-range-months]').forEach((button) => {
+    document.querySelectorAll('.body-weight-range-btn[data-range-months]').forEach((button) => {
       if (button.dataset.bound) return;
       button.dataset.bound = '1';
       button.addEventListener('click', () => {
@@ -3476,7 +3529,7 @@
         : '<p class="muted">Ingen kroppsvikt loggad ännu.</p>';
     }
 
-    document.querySelectorAll('[data-range-months]').forEach((button) => {
+    document.querySelectorAll('.body-weight-range-btn[data-range-months]').forEach((button) => {
       const isActive = Number(button.dataset.rangeMonths) === bodyWeightRangeMonths;
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-selected', String(isActive));

@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=66">
-  <script src="app.js?v=66" defer></script>
+  <link rel="stylesheet" href="styles.css?v=67">
+  <script src="app.js?v=67" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -63,8 +63,13 @@
           <div id="weeklyList" class="weekly-list"></div>
           <section id="weeklyHistorySection" class="weekly-history-section" aria-labelledby="weeklyHistoryHeading">
             <div class="weekly-history-head">
-              <h3 id="weeklyHistoryHeading" class="weekly-history-heading">Set-historik · 6 månader</h3>
-              <p class="muted weekly-history-note">Set per vecka och muskelgrupp, senaste 6 månaderna</p>
+              <h3 id="weeklyHistoryHeading" class="weekly-history-heading">Set-historik</h3>
+              <p class="muted weekly-history-note">Set per vecka och muskelgrupp</p>
+            </div>
+            <div id="weeklyHistoryRangeTabs" class="segmented weekly-history-range-tabs" role="tablist" aria-label="Välj tidsperiod för set-historiken">
+              <button id="weeklyHistoryRange1" class="segmented-btn weekly-history-range-btn active" type="button" role="tab" data-range-months="1" aria-selected="true">1 månad</button>
+              <button id="weeklyHistoryRange3" class="segmented-btn weekly-history-range-btn" type="button" role="tab" data-range-months="3" aria-selected="false">3 månader</button>
+              <button id="weeklyHistoryRange6" class="segmented-btn weekly-history-range-btn" type="button" role="tab" data-range-months="6" aria-selected="false">6 månader</button>
             </div>
             <div id="weeklyHistoryList" class="weekly-history-list"></div>
             <p id="weeklyHistoryEmpty" class="empty weekly-history-empty" hidden>Logga pass så visas set-historiken här.</p>
