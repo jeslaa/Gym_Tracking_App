@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='77';
+  const APP_VERSION='78';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -133,7 +133,7 @@
     metricMaxBtn: $('metricMaxBtn'),
     metricRepsBtn: $('metricRepsBtn'),
     metricVolumeBtn: $('metricVolumeBtn'),
-    metricStrengthBtn: $('metricStrengthBtn') || $('metricOneRmBtn'),
+    metricStrengthBtn: $('metricStrengthBtn') || $('metricWeightRepsBtn') || $('metricCombinedBtn') || $('metricOneRmBtn'),
     kpiLatest: $('kpiLatest'),
     kpiChange: $('kpiChange'),
     kpiBest: $('kpiBest'),
@@ -169,7 +169,9 @@
   const integerFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
   let toastTimer = null;
   let deferredInstallPrompt = null;
-  let metric = 'strength';
+  let metric = 'strength'; // only 'strength' (Vikt + reps) or 'volume' (Volym)
+  let progressionDescriptionExpanded = false; // descriptive text hidden from start
+  let progressionDescriptionExerciseId = null;
   let weeklyHistoryMonths = 1; // set-historik: default senaste månaden
   let historyExpanded = false;
   let historyVisibleCount = HISTORY_BATCH_SIZE;
@@ -385,22 +387,68 @@
     return true;
   }
 
+  // Descriptive progression text (progressionText + progressionInsight) is
+  // hidden from the start; a clearly labelled toggle invites reading it.
+  function ensureProgressionDescriptionToggle() {
+    let toggle = $('progressionDescriptionToggle') || $('progressionTextToggle')
+      || $('progressionInsightToggle')
+      || document.querySelector('.progression-description-toggle');
+    const anchor = els.progressionText || els.progressionInsight;
+    if (!toggle && anchor?.parentNode) {
+      toggle = document.createElement('button');
+      toggle.id = 'progressionDescriptionToggle';
+      toggle.className = 'progression-description-toggle';
+      toggle.type = 'button';
+      toggle.style.cssText = 'display:inline-flex;align-items:center;gap:6px;'
+        + 'background:none;border:none;padding:8px 0;cursor:pointer;'
+        + 'color:#A3E635;font:inherit;font-size:.88rem;font-weight:700;'
+        + 'text-decoration:underline;text-underline-offset:3px';
+      anchor.parentNode.insertBefore(toggle, anchor);
+    }
+    if (toggle && !toggle.dataset.progressionDescriptionBound) {
+      toggle.dataset.progressionDescriptionBound = 'true';
+      toggle.setAttribute('aria-controls', 'progressionText progressionInsight');
+      toggle.addEventListener('click', () => {
+        progressionDescriptionExpanded = !progressionDescriptionExpanded;
+        syncProgressionDescription(true);
+      });
+    }
+    return toggle;
+  }
+
+  function syncProgressionDescription(hasText) {
+    const toggle = ensureProgressionDescriptionToggle();
+    const showText = Boolean(hasText && progressionDescriptionExpanded);
+    for (const el of [els.progressionText, els.progressionInsight]) {
+      if (el) el.hidden = !showText || !el.textContent.trim();
+    }
+    const descriptionWrap = $('progressionDescription');
+    if (descriptionWrap && !(toggle && descriptionWrap.contains(toggle))) {
+      descriptionWrap.hidden = !showText;
+    }
+    if (toggle) {
+      toggle.hidden = !hasText;
+      toggle.setAttribute('aria-expanded', String(showText));
+      toggle.setAttribute('aria-label', showText
+        ? 'Dölj beskrivningen av progressionen'
+        : 'Läs beskrivningen av progressionen');
+      toggle.innerHTML = showText
+        ? '<span aria-hidden="true">\u24d8</span> Dölj beskrivning <span aria-hidden="true">\u25b4</span>'
+        : '<span aria-hidden="true">\u24d8</span> Läs beskrivning <span aria-hidden="true">\u25be</span>';
+    }
+  }
+
   function ensureAnalysisUi() {
     els.workoutRir = ensureRirField(els.workoutNote, 'workoutRir') || els.workoutRir;
     els.quickLogRir = ensureRirField(els.quickLogNote, 'quickLogRir') || els.quickLogRir;
     els.editWorkoutRir = ensureRirField(els.editWorkoutNote, 'editWorkoutRir') || els.editWorkoutRir;
     els.exerciseNote = ensureExerciseNoteField(els.exerciseNote, els.workoutNote, 'exerciseNote');
     els.quickLogExerciseNote = ensureExerciseNoteField(els.quickLogExerciseNote, els.quickLogNote, 'quickLogExerciseNote');
-    if (!els.metricRepsBtn && els.metricMaxBtn?.parentNode) {
-      const repsBtn = document.createElement('button');
-      repsBtn.id = 'metricRepsBtn';
-      repsBtn.className = 'segmented-btn';
-      repsBtn.type = 'button';
-      repsBtn.textContent = 'Reps';
-      repsBtn.setAttribute('aria-pressed', 'false');
-      els.metricMaxBtn.parentNode.insertBefore(repsBtn, els.metricMaxBtn.nextSibling);
-      els.metricRepsBtn = repsBtn;
-    }
+    // Progression has exactly two modes: Vikt + reps and Volym.
+    // Drop Maxvikt/Reps buttons if the markup still provides them.
+    for (const btn of [els.metricMaxBtn, els.metricRepsBtn]) btn?.remove();
+    els.metricMaxBtn = null;
+    els.metricRepsBtn = null;
     if (!els.metricStrengthBtn && els.metricVolumeBtn?.parentNode) {
       const btn = document.createElement('button');
       btn.id = 'metricStrengthBtn';
@@ -408,10 +456,19 @@
       btn.type = 'button';
       btn.textContent = 'Vikt + reps';
       btn.title = 'En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp';
-      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-pressed', 'true');
       els.metricVolumeBtn.parentNode.insertBefore(btn, els.metricVolumeBtn);
       els.metricStrengthBtn = btn;
     }
+    if (els.metricStrengthBtn && els.metricVolumeBtn?.parentNode
+      && els.metricStrengthBtn.parentNode === els.metricVolumeBtn.parentNode
+      && (els.metricStrengthBtn.compareDocumentPosition(els.metricVolumeBtn)
+        & Node.DOCUMENT_POSITION_PRECEDING)) {
+      els.metricVolumeBtn.parentNode.insertBefore(els.metricStrengthBtn, els.metricVolumeBtn);
+    }
+    if (els.metricVolumeBtn) els.metricVolumeBtn.textContent = 'Volym';
+    ensureProgressionDescriptionToggle();
+    syncProgressionDescription(false);
   }
   ensureAnalysisUi();
 
@@ -1636,15 +1693,7 @@
       let point;
       if (currentMetric === 'volume') {
         point = { date: workout.date, value: workoutVolume(workout), weight: best.weight, reps: best.reps, score: best.estimate };
-      } else if (currentMetric === 'reps') {
-        const set = workout.sets.reduce((x, y) =>
-          (y.reps > x.reps || (y.reps === x.reps && y.weight > x.weight) ? y : x));
-        point = { date: workout.date, value: set.reps, weight: set.weight, reps: set.reps, score: progressionScore(set.weight, set.reps, workout.rir) };
-      } else if (currentMetric === 'maxWeight') {
-        const set = workout.sets.reduce((x, y) =>
-          (y.weight > x.weight || (y.weight === x.weight && y.reps > x.reps) ? y : x));
-        point = { date: workout.date, value: set.weight, weight: set.weight, reps: set.reps, score: progressionScore(set.weight, set.reps, workout.rir) };
-      } else { // 'strength': combined weight+reps score of the best set
+      } else { // 'strength' (Vikt + reps): combined score of the best set
         point = { date: workout.date, value: best.estimate, weight: best.weight, reps: best.reps, score: best.estimate };
       }
       const previous = byDate.get(workout.date);
@@ -1664,18 +1713,19 @@
   }
 
   function renderMetricButtons() {
+    if (metric !== 'volume') metric = 'strength';
     if (els.metricStrengthBtn) {
       els.metricStrengthBtn.textContent = 'Vikt + reps';
       els.metricStrengthBtn.title = 'En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp';
     }
-    els.metricMaxBtn?.setAttribute('aria-pressed', String(metric === 'maxWeight'));
-    els.metricVolumeBtn?.setAttribute('aria-pressed', String(metric === 'volume'));
-    els.metricMaxBtn?.classList.toggle('active', metric === 'maxWeight');
-    els.metricRepsBtn?.setAttribute('aria-pressed', String(metric === 'reps'));
-    els.metricRepsBtn?.classList.toggle('active', metric === 'reps');
-    els.metricVolumeBtn?.classList.toggle('active', metric === 'volume');
+    if (els.metricVolumeBtn) {
+      els.metricVolumeBtn.textContent = 'Volym';
+      els.metricVolumeBtn.title = 'Total volym per pass (vikt × reps för alla set)';
+    }
     els.metricStrengthBtn?.setAttribute('aria-pressed', String(metric === 'strength'));
     els.metricStrengthBtn?.classList.toggle('active', metric === 'strength');
+    els.metricVolumeBtn?.setAttribute('aria-pressed', String(metric === 'volume'));
+    els.metricVolumeBtn?.classList.toggle('active', metric === 'volume');
   }
 
 
@@ -1803,7 +1853,7 @@
           <stop offset="100%" stop-color="#A78BFA" stop-opacity="0.08"></stop>
         </linearGradient>
       </defs>
-      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A1A1AA">${metric === 'reps' ? 'reps' : 'kg'}</text>
+      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A1A1AA">kg</text>
       ${grid}${body}${dots}${prMarker}
       <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7" fill="#111113" stroke="#A78BFA" stroke-width="2.5"></circle>
       <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5" fill="#A78BFA"><title>Senaste: ${escapeHtml(formatWeightReps(points[latestIndex]))} · ${escapeHtml(formatDate(points[latestIndex].date))}</title></circle>
@@ -1818,17 +1868,22 @@
   function progressionLegendHtml(points) {
     if (!points.length) return '';
     const latest = points[points.length - 1];
-    const best = points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
+    const best = metric === 'volume'
+      ? points.reduce((a, b) => (b.value > a.value ? b : a))
+      : points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
+    const fmtPoint = (point) => metric === 'volume' ? formatKg(point.value) : formatWeightReps(point);
     const item = (label, value) =>
       `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
       `<span><strong>${label}</strong> ${escapeHtml(value)}</span></span>`;
     return `<span class="progression-legend-items" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">` +
       `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
       `<span class="legend-swatch" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:linear-gradient(90deg,#A3E635,#22D3EE,#A78BFA)"></span>` +
-      `<span><strong>Vikt + reps</strong> en linje – tyngre vikt eller fler reps går upp</span></span>` +
-      item('Senaste', `${formatWeightReps(latest)} · ${formatDate(latest.date)}`) +
-      item('Bästa set', `${formatWeightReps(best)} · ${formatDate(best.date)}`) +
-      (points.length > 1 ? item('Sedan start', formatWeightRepsChange(points[0], latest)) : '') +
+      `<span><strong>${metric === 'volume' ? 'Volym' : 'Vikt + reps'}</strong></span></span>` +
+      item('Senaste', `${fmtPoint(latest)} · ${formatDate(latest.date)}`) +
+      item(metric === 'volume' ? 'Bästa' : 'Bästa set', `${fmtPoint(best)} · ${formatDate(best.date)}`) +
+      (points.length > 1 ? item('Sedan start', metric === 'volume'
+        ? formatSigned(latest.value - points[0].value, 'kg')
+        : formatWeightRepsChange(points[0], latest)) : '') +
       `</span>`;
   }
 
@@ -1861,8 +1916,13 @@
     const exercise = selectedExercise();
     const points = exercise ? progressionPoints(exercise.id, metric) : [];
     const hasData = Boolean(exercise && points.length);
-    const metricLabel = metric === 'volume' ? 'Total volym' : metric === 'strength' ? 'Vikt + reps' : metric === 'reps' ? 'Max reps' : 'Maxvikt';
-    const formatMetricValue = (value) => metric === 'reps' ? `${numberFormat.format(value)} reps` : formatKg(value);
+    const metricLabel = metric === 'volume' ? 'Total volym' : 'Vikt + reps';
+    // Descriptive text starts hidden for each exercise until the user
+    // taps "Läs beskrivning".
+    if ((exercise?.id ?? null) !== progressionDescriptionExerciseId) {
+      progressionDescriptionExerciseId = exercise?.id ?? null;
+      progressionDescriptionExpanded = false;
+    }
 
     if (els.progressEmpty) els.progressEmpty.hidden = hasData;
     if (els.progressContent) els.progressContent.hidden = !hasData;
@@ -1874,6 +1934,7 @@
       if (emptyLegend) emptyLegend.innerHTML = '';
       const emptyInsight = els.progressionInsight || $('progressionInsight');
       if (emptyInsight) emptyInsight.textContent = '';
+      syncProgressionDescription(false);
       if (els.kpiLatest) els.kpiLatest.textContent = '–';
       if (els.kpiChange) els.kpiChange.textContent = '–';
       if (els.kpiBest) els.kpiBest.textContent = '–';
@@ -1883,35 +1944,44 @@
     if (els.progressExerciseName) { els.progressExerciseName.textContent = exercise.name; els.progressExerciseName.classList.add('truncate'); }
     const firstPoint = points[0];
     const latestPoint = points[points.length - 1];
-    const bestPoint = points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
+    const bestPoint = metric === 'volume'
+      ? points.reduce((a, b) => (b.value > a.value ? b : a))
+      : points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
     const first = firstPoint.value;
     const latest = latestPoint.value;
     const best = Math.max(...points.map((point) => point.value));
     const change = latest - first;
     // Indication shows both dimensions: weight change and reps change.
-    const changeText = formatWeightRepsChange(firstPoint, latestPoint);
+    const changeText = metric === 'volume'
+      ? formatSigned(change, 'kg')
+      : formatWeightRepsChange(firstPoint, latestPoint);
     const percentText = first === 0
       ? (latest === 0 ? '0 %' : 'ej beräkningsbar från 0')
       : `${change > 0 ? '+' : ''}${numberFormat.format((change / first) * 100)} %`;
 
-    if (els.kpiLatest) els.kpiLatest.textContent = formatWeightReps(latestPoint);
+    if (els.kpiLatest) els.kpiLatest.textContent = metric === 'volume' ? formatKg(latestPoint.value) : formatWeightReps(latestPoint);
     if (els.kpiChange) els.kpiChange.textContent = points.length > 1 ? changeText : '–';
-    if (els.kpiBest) els.kpiBest.textContent = formatWeightReps(bestPoint);
+    if (els.kpiBest) els.kpiBest.textContent = metric === 'volume' ? formatKg(bestPoint.value) : formatWeightReps(bestPoint);
 
     if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
     const insightEl = els.progressionInsight || $('progressionInsight');
     const insightText = progressionInsight(exercise, progressionPoints(exercise.id, 'strength'));
     if (insightEl) insightEl.textContent = insightText;
-    if (els.progressionText) els.progressionText.textContent =
-      `${metricLabel} för ${exercise.name}: en punkt per pass och en linje för vikt + reps – ` +
-      `tyngre vikt eller fler reps flyttar grafen upp. Senaste ${formatWeightReps(latestPoint)}, ` +
-      `förändring sedan första ${changeText} (${percentText}), bästa set ${formatWeightReps(bestPoint)}.` +
-      (insightEl ? '' : ` ${insightText}`);
+    if (els.progressionText) els.progressionText.textContent = metric === 'volume'
+      ? `${metricLabel} för ${exercise.name}: en punkt per pass, total vikt × reps för alla set. ` +
+        `Senaste ${formatKg(latestPoint.value)}, förändring sedan första ${changeText} (${percentText}), ` +
+        `bästa ${formatKg(bestPoint.value)}.` + (insightEl ? '' : ` ${insightText}`)
+      : `${metricLabel} för ${exercise.name}: en punkt per pass och en linje för vikt + reps – ` +
+        `tyngre vikt eller fler reps flyttar grafen upp. Senaste ${formatWeightReps(latestPoint)}, ` +
+        `förändring sedan första ${changeText} (${percentText}), bästa set ${formatWeightReps(bestPoint)}.` +
+        (insightEl ? '' : ` ${insightText}`);
+    syncProgressionDescription(Boolean(
+      els.progressionText?.textContent.trim() || insightText.trim()));
 
     els.progressionChart?.setAttribute('role', 'img');
     els.progressionChart?.setAttribute(
       'aria-label',
-      `Progression för ${exercise.name}, ${metricLabel.toLocaleLowerCase('sv-SE')}: en punkt per pass, en linje för vikt och reps. ` +
+      `Progression för ${exercise.name}, ${metricLabel.toLocaleLowerCase('sv-SE')}: en punkt per pass${metric === 'volume' ? ', total volym' : ', en linje för vikt och reps'}. ` +
       `${points.length} ${points.length === 1 ? 'mätpunkt' : 'mätpunkter'}, ` +
       `från ${formatWeightReps(firstPoint)} ${formatDate(firstPoint.date)} till ${formatWeightReps(latestPoint)} ` +
       `${formatDate(latestPoint.date)}. Förändring ${changeText}. Bästa set ${formatWeightReps(bestPoint)}.`,
@@ -3578,12 +3648,10 @@
   });
 
   function setMetric(nextMetric) {
-    metric = nextMetric;
+    metric = nextMetric === 'volume' ? 'volume' : 'strength';
     renderProgression();
   }
 
-  els.metricMaxBtn?.addEventListener('click', () => setMetric('maxWeight'));
-  els.metricRepsBtn?.addEventListener('click', () => setMetric('reps'));
   els.metricVolumeBtn?.addEventListener('click', () => setMetric('volume'));
   els.metricStrengthBtn?.addEventListener('click', () => setMetric('strength'));
 

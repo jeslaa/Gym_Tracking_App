@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=77">
-  <script src="app.js?v=77" defer></script>
+  <link rel="stylesheet" href="styles.css?v=78">
+  <script src="app.js?v=78" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -365,9 +365,8 @@
         <div id="progressContent" hidden>
           <div class="progress-top">
             <h3 id="progressExerciseName" class="selected-exercise"></h3>
-            <div class="segmented" role="group" aria-label="Visa progression som">
-              <button id="metricMaxBtn" class="segmented-btn active" type="button" aria-pressed="true">Maxvikt</button>
-              <button id="metricRepsBtn" class="segmented-btn" type="button" aria-pressed="false">Reps</button>
+            <div class="segmented progression-metric-toggle" role="group" aria-label="Visa progression som">
+              <button id="metricStrengthBtn" class="segmented-btn active" type="button" aria-pressed="true" title="En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp">Vikt + reps</button>
               <button id="metricVolumeBtn" class="segmented-btn" type="button" aria-pressed="false">Volym</button>
             </div>
           </div>
@@ -396,13 +395,22 @@
           <div class="progression-track" aria-hidden="true">
             <div id="progressionFill" class="progression-fill"></div>
           </div>
-          <p id="progressionText" class="progression-text"></p>
-
-          <p id="progressionInsight" class="progression-insight" aria-live="polite"></p>
           <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass – en punkt per pass med vikt och reps"></div>
           <div id="progressionLegend" class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">
             <span class="legend-item legend-item--combined" data-series="combined"><span class="legend-swatch legend-swatch--combined" aria-hidden="true"></span>En punkt per pass · vikt × reps (bästa set)</span>
           </div>
+
+          <details class="progression-read">
+            <summary class="progression-read-summary" aria-label="Visa analys i text">
+              <span class="progression-read-dot" aria-hidden="true"></span>
+              <span class="progression-read-label">Läs analys</span>
+              <svg class="progression-read-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="progression-read-body">
+              <p id="progressionText" class="progression-text"></p>
+              <p id="progressionInsight" class="progression-insight" aria-live="polite"></p>
+            </div>
+          </details>
 
         </div>
       </section>

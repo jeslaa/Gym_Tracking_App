@@ -4493,3 +4493,38 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 #progressionChart .chart-svg--dual circle[stroke="#22D3EE"],
 #progressionChart .chart-svg--dual circle[fill="#22D3EE"],
 #progressionChart .chart-svg--dual text[fill="#22D3EE"]{display:none!important}
+
+/* v78: progression — bara Vikt + reps / Volym. Analystexten är gömd
+   bakom en läs-indikering (details/summary, ingen JS). */
+#metricMaxBtn,#metricRepsBtn{display:none!important}
+.progression-metric-toggle{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  flex:none;min-width:min(240px,100%)}
+.progression-metric-toggle .segmented-btn{
+  min-height:44px;padding-inline:14px;white-space:nowrap}
+.progression-read{margin:12px 0 2px}
+.progression-read-summary{
+  display:inline-flex;align-items:center;gap:8px;min-height:40px;
+  padding:8px 14px;border:1px solid rgb(163 230 53/.35);border-radius:999px;
+  background:rgb(163 230 53/.07);color:#d9f99d;
+  font-size:.85rem;font-weight:800;line-height:1;cursor:pointer;
+  list-style:none;-webkit-tap-highlight-color:transparent;
+  transition:background .15s ease,border-color .15s ease}
+.progression-read-summary::-webkit-details-marker{display:none}
+.progression-read-summary:hover{background:rgb(163 230 53/.12);border-color:rgb(163 230 53/.55)}
+.progression-read-summary:focus-visible{outline:2px solid #a3e635;outline-offset:2px}
+.progression-read-dot{
+  flex:none;width:8px;height:8px;border-radius:50%;background:#a3e635;
+  box-shadow:0 0 0 3px rgb(163 230 53/.18),0 0 10px rgb(163 230 53/.65)}
+.progression-read-chevron{flex:none;width:16px;height:16px;transition:transform .18s ease}
+.progression-read[open] .progression-read-chevron{transform:rotate(180deg)}
+.progression-read[open] .progression-read-dot{box-shadow:none;opacity:.45}
+.progression-read:not([open]) .progression-read-body{display:none}
+.progression-read-body{padding:10px 2px 0}
+.progression-read-body .progression-text,
+.progression-read-body .progression-insight{margin:0;color:#a1a1aa;font-size:.88rem;line-height:1.5}
+.progression-read-body .progression-insight{margin-top:8px}
+.progression-read-body :is(.progression-text,.progression-insight):empty{display:none}
+@media (prefers-reduced-motion:reduce){
+  .progression-read-summary,.progression-read-chevron{transition:none}
+}
