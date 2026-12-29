@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='56';
+  const APP_VERSION='57';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1806,13 +1806,6 @@
       ? normalizeMuscle(muscle, name)
       : (inferMuscleFromName(name) || 'Övrigt');
     const existing = findExerciseByName(name);
-    const goToCategories = () => {
-      categoriesScrollY = 0;
-      renderCategories();
-      if (window.location.hash === '#/categories') handleRoute();
-      else window.location.hash = '#/categories';
-      renderCategories();
-    };
     if (existing) {
       const previousMuscle = existing.muscle;
       const previousSelected = data.selectedExerciseId;
@@ -1828,7 +1821,6 @@
         return existing;
       }
       render();
-      goToCategories();
       showToast(`${existing.name} finns under ${normalizeMuscle(existing.muscle, existing.name)}.`);
       return existing;
     }
@@ -1844,7 +1836,6 @@
       return exercise;
     }
     render();
-    goToCategories();
     showToast(`${name} lades till under ${resolvedMuscle}.`);
     return exercise;
   }
