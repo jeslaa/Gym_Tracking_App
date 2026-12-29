@@ -4439,3 +4439,7 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
     min-height:52px !important;padding-inline:3px !important;font-size:.9rem !important;
   }
 }
+
+/* v73: historik/volym räknar 1 pass oavsett antal set */
+.weekly-note,.weekly-history-note{overflow-wrap:anywhere;line-height:1.45}
+.weekly-history-total,.weekly-value,.weekly-stats,.weekly-meta{font-variant-numeric:tabular-nums}

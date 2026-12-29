@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='72';
+  const APP_VERSION='73';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -444,6 +444,38 @@
     return exercises;
   }
 
+  // One pass per exercise and date, however many sets it has. Re-entering
+  // logging during a pass edits that pass instead of adding another one.
+  function setsArePrefix(prefix, sets) {
+    return prefix.length <= sets.length
+      && prefix.every((set, index) => set.reps === sets[index].reps && set.weight === sets[index].weight);
+  }
+
+  function mergeDuplicateWorkouts(workouts) {
+    const byExerciseDate = new Map();
+    const merged = [];
+    for (const workout of workouts) {
+      const key = `${workout.exerciseId}\u0000${workout.date}`;
+      const existing = byExerciseDate.get(key);
+      if (!existing) {
+        const copy = { ...workout, sets: workout.sets.map((set) => ({ ...set })) };
+        byExerciseDate.set(key, copy);
+        merged.push(copy);
+        continue;
+      }
+      // A re-save from the prefilled form repeats the earlier sets (maybe
+      // with sets added/removed): the latest snapshot is the whole pass.
+      // Otherwise two partial logs the same day are one pass with all sets.
+      existing.sets = (setsArePrefix(existing.sets, workout.sets)
+        || setsArePrefix(workout.sets, existing.sets))
+        ? workout.sets.map((set) => ({ ...set }))
+        : [...existing.sets, ...workout.sets.map((set) => ({ ...set }))];
+      if (normalizeNote(workout.note)) existing.note = normalizeNote(workout.note);
+      if (normalizeRir(workout.rir) !== null) existing.rir = normalizeRir(workout.rir);
+    }
+    return merged;
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error('Ogiltig data');
@@ -542,12 +574,13 @@
       }
       bodyWeights.sort((a, b) => a.date.localeCompare(b.date));
     }
-    normalizeExerciseOrder(exercises, workouts);
+    const mergedWorkouts = mergeDuplicateWorkouts(workouts);
+    normalizeExerciseOrder(exercises, mergedWorkouts);
     const selectedExerciseId = exerciseIds.has(String(raw.selectedExerciseId))
       ? String(raw.selectedExerciseId)
       : (exercises[0]?.id ?? null);
 
-    return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
+    return { exercises, workouts: mergedWorkouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
   }
 
   let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
@@ -884,6 +917,10 @@
     return exerciseWorkouts(exerciseId)[0] || null;
   }
 
+  function workoutForDate(exerciseId, date) {
+    return data.workouts.find((workout) => workout.exerciseId === exerciseId && workout.date === date) || null;
+  }
+
   function workoutVolume(workout) {
     return workout.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
   }
@@ -972,8 +1009,9 @@
     };
   }
 
-  function personalRecords(exerciseId) {
-    const workouts = chronologicalWorkouts(exerciseId);
+  function personalRecords(exerciseId, excludeWorkoutId = null) {
+    const workouts = chronologicalWorkouts(exerciseId)
+      .filter((workout) => workout.id !== excludeWorkoutId);
     if (!workouts.length) return null;
     let record = null;
     for (const workout of workouts) {
@@ -2127,13 +2165,20 @@
 
   function prefillSetsForSelected() {
     const exercise = selectedExercise();
+    const today = localDateString();
+    const todaysWorkout = exercise ? workoutForDate(exercise.id, today) : null;
     if (els.workoutDate) {
-      els.workoutDate.value = localDateString();
+      els.workoutDate.value = today;
       els.workoutDate.removeAttribute('aria-invalid');
     }
-    if (els.workoutNote) els.workoutNote.value = '';
+    if (els.workoutNote) els.workoutNote.value = todaysWorkout?.note || '';
+    if (els.workoutRir) {
+      els.workoutRir.value = normalizeRir(todaysWorkout?.rir) === null
+        ? '' : String(normalizeRir(todaysWorkout.rir));
+    }
     if (els.exerciseNote) els.exerciseNote.value = exercise ? normalizeNote(exercise.note) : '';
-    prefillSetsFromLatest(exercise);
+    if (todaysWorkout) resetSets(todaysWorkout.sets);
+    else prefillSetsFromLatest(exercise);
   }
 
   function showView(view) {
@@ -2707,18 +2752,27 @@
   els.editWorkoutAddSetBtn?.addEventListener('click', () => addSetTo(els.editWorkoutSets));
 
   async function saveWorkout(exercise, date, sets, note = '', rir = null) {
-    const previousWorkouts = chronologicalWorkouts(exercise.id);
-    const previousRecord = personalRecords(exercise.id);
+    // Upsert: same exercise + date is always the same single pass, so
+    // going in/out of logging during a pass never adds extra passes.
+    const existing = workoutForDate(exercise.id, date);
+    const previousWorkouts = chronologicalWorkouts(exercise.id)
+      .filter((workout) => workout.id !== existing?.id);
+    const previousRecord = personalRecords(exercise.id, existing?.id || null);
     const isBackdated = previousWorkouts.length
       && date < previousWorkouts[previousWorkouts.length - 1].date;
-    const workout = { id: uid(), exerciseId: exercise.id, date, sets };
+    const previous = existing ? JSON.parse(JSON.stringify(existing)) : null;
+    const workout = existing || { id: uid(), exerciseId: exercise.id, date, sets };
+    workout.sets = sets.map((set) => ({ ...set }));
     const normalizedNote = normalizeNote(note);
     if (normalizedNote) workout.note = normalizedNote;
+    else delete workout.note;
     const normalizedRir = normalizeRir(rir);
     if (normalizedRir !== null) workout.rir = normalizedRir;
-    data.workouts.push(workout);
+    else delete workout.rir;
+    if (!existing) data.workouts.push(workout);
     if (!await saveData()) {
-      data.workouts = data.workouts.filter((item) => item.id !== workout.id);
+      if (existing) Object.assign(existing, previous);
+      else data.workouts = data.workouts.filter((item) => item.id !== workout.id);
       render();
       return false;
     }
@@ -2736,7 +2790,9 @@
         return true;
       }
     }
-    showToast(`${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
+    showToast(existing
+      ? `${exercise.name}: passet uppdaterades · ${sets.length} set · max ${formatKg(maxWeight)}.`
+      : `${exercise.name}: ${sets.length} set sparade · max ${formatKg(maxWeight)}.`);
     return true;
   }
 
@@ -2763,8 +2819,6 @@
     if (!await persistExerciseNote(exercise, els.exerciseNote?.value ?? exercise.note)) return;
     if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
       els.workoutDate.value = date;
-      if (els.workoutNote) els.workoutNote.value = '';
-      if (els.workoutRir) els.workoutRir.value = '';
       resetSets(sets);
     }
   });
@@ -2791,7 +2845,7 @@
     target?.focus({ preventScroll: true });
   }
 
-  function openQuickLog(exerciseId, trigger = null, { onSaved = null } = {}) {
+  function openQuickLog(exerciseId, trigger = null, { onSaved = null, date = null } = {}) {
     const exercise = data.exercises.find((item) => item.id === exerciseId);
     if (!exercise) return;
     if (!els.quickLogBackdrop || !els.quickLogSets) {
@@ -2801,21 +2855,29 @@
     quickLogExerciseId = exercise.id;
     quickLogReturnFocus = trigger;
     quickLogOnSaved = onSaved;
+    const logDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDateString();
+    const sameDateWorkout = workoutForDate(exercise.id, logDate);
     const latest = latestWorkout(exercise.id);
     if (els.quickLogTitle) els.quickLogTitle.textContent = exercise.name;
     if (els.quickLogMeta) {
-      els.quickLogMeta.textContent = latest
-        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
-        : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
+      els.quickLogMeta.textContent = sameDateWorkout
+        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(logDate)}`
+        : latest
+          ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
+          : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
     }
     if (els.quickLogDate) {
-      els.quickLogDate.value = localDateString();
+      els.quickLogDate.value = logDate;
       els.quickLogDate.removeAttribute('aria-invalid');
     }
-    if (els.quickLogNote) els.quickLogNote.value = '';
-    if (els.quickLogRir) els.quickLogRir.value = '';
+    if (els.quickLogNote) els.quickLogNote.value = sameDateWorkout?.note || '';
+    if (els.quickLogRir) {
+      els.quickLogRir.value = normalizeRir(sameDateWorkout?.rir) === null
+        ? '' : String(normalizeRir(sameDateWorkout.rir));
+    }
     if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = normalizeNote(exercise.note);
-    prefillSetsFromLatest(exercise, els.quickLogSets);
+    if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets);
+    else prefillSetsFromLatest(exercise, els.quickLogSets);
     openModal(els.quickLogBackdrop, els.quickLogDialog);
   }
 
@@ -2857,8 +2919,6 @@
     try {
       if (!await persistExerciseNote(exercise, els.quickLogExerciseNote?.value ?? exercise.note)) return;
       if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null)) {
-        if (els.quickLogNote) els.quickLogNote.value = '';
-        if (els.quickLogRir) els.quickLogRir.value = '';
         const onSaved = quickLogOnSaved;
         closeQuickLog();
         if (onSaved) await onSaved(exercise.id);
@@ -2967,6 +3027,7 @@
     const log = event.target.closest('[data-template-log-id]');
     if (log) {
       openQuickLog(log.dataset.templateLogId, log, {
+        date: data.activeTemplateSession?.date || null,
         onSaved: async (exerciseId) => {
           const session = data.activeTemplateSession;
           if (session && !session.completedExerciseIds.includes(exerciseId)) {
@@ -3189,7 +3250,7 @@
     els.editWorkoutDate?.removeAttribute('aria-invalid');
     const sets = parseSets(els.editWorkoutSets);
     if (!sets) return;
-    const previous = { date: workout.date, sets: JSON.parse(JSON.stringify(workout.sets)), note: workout.note, rir: workout.rir };
+    const previousWorkouts = JSON.parse(JSON.stringify(data.workouts));
     workout.date = date;
     workout.sets = sets;
     const note = normalizeNote(els.editWorkoutNote?.value || '');
@@ -3198,13 +3259,9 @@
     const rir = normalizeRir(els.editWorkoutRir?.value ?? null);
     if (rir !== null) workout.rir = rir;
     else delete workout.rir;
+    data.workouts = mergeDuplicateWorkouts(data.workouts);
     if (!await saveData()) {
-      workout.date = previous.date;
-      workout.sets = previous.sets;
-      if (previous.note) workout.note = previous.note;
-      else delete workout.note;
-      if (normalizeRir(previous.rir) !== null) workout.rir = previous.rir;
-      else delete workout.rir;
+      data.workouts = previousWorkouts;
       render();
       return;
     }
@@ -4171,6 +4228,7 @@
       if (item.name === 'Bänkpress') data.selectedExerciseId = exercise.id;
     }
 
+    data.workouts = mergeDuplicateWorkouts(data.workouts);
     historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
     if (!await saveData()) return;
     render();
