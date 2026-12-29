@@ -4528,3 +4528,44 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 @media (prefers-reduced-motion:reduce){
   .progression-read-summary,.progression-read-chevron{transition:none}
 }
+
+/* v79: övningssida — EN header. Globala Gymlogg-headern döljs här,
+   Progression + övningstitel är stora i samma topbar som tillbaka-
+   pilen, Redigera/Ta bort ligger bredvid titeln (kolumn till höger).
+   Dubbla rubriker i progressionskortet är borttagna i index.html. */
+body:has(#exerciseView:not([hidden])) .app-header{display:none!important}
+body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area-inset-top))}
+#exerciseView .detail-topbar{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:start;gap:12px;width:100%;max-width:100%;
+  padding:2px 0 4px;overflow:visible;
+}
+#exerciseView .detail-topbar .back-btn{margin-top:6px}
+#exerciseView .detail-title-wrap{display:grid;gap:3px;min-width:0;overflow:visible}
+#exerciseView #progressHeading.detail-eyebrow{
+  margin:0;font-size:clamp(1.45rem,6vw,1.75rem)!important;line-height:1.08;
+  font-weight:850!important;letter-spacing:-.025em;color:#a3e635!important;
+}
+#exerciseView #detailTitle.detail-title{
+  margin:0;font-size:clamp(2.2rem,9.5vw,2.9rem)!important;line-height:1.02;
+  font-weight:850!important;letter-spacing:-.035em;color:#fff!important;
+  overflow-wrap:anywhere;
+}
+#exerciseView .detail-meta{margin-top:2px}
+#exerciseView .detail-actions{
+  display:grid;gap:8px;flex:none;align-content:start;margin-top:2px;
+}
+#exerciseView .detail-actions #editExerciseBtn,
+#exerciseView .detail-actions #deleteExerciseBtn{
+  min-width:0;min-height:42px;padding:8px 13px;border-radius:999px;
+  font-size:.85rem;font-weight:780;line-height:1.1;white-space:nowrap;
+}
+#exerciseView .progress-card .progress-top{
+  display:flex;justify-content:flex-end;margin-bottom:14px;
+}
+#exerciseView .progress-card .progression-metric-toggle{width:min(280px,100%)}
+@media (max-width:380px){
+  #exerciseView .detail-topbar{gap:9px}
+  #exerciseView .detail-actions #editExerciseBtn,
+  #exerciseView .detail-actions #deleteExerciseBtn{padding-inline:10px;font-size:.8rem}
+}

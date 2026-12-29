@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=78">
-  <script src="app.js?v=78" defer></script>
+  <link rel="stylesheet" href="styles.css?v=79">
+  <script src="app.js?v=79" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -348,23 +348,21 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="detail-title-wrap">
+          <p id="progressHeading" class="detail-eyebrow" tabindex="-1">Progression</p>
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
           <p id="detailMeta" class="detail-meta"></p>
         </div>
-        <button id="editExerciseBtn" class="ghost small-btn edit-exercise-btn" type="button">Redigera övning</button>
-        <button id="deleteExerciseBtn" class="ghost small-btn danger delete-exercise-btn" type="button">Ta bort övning</button>
+        <div class="detail-actions">
+          <button id="editExerciseBtn" class="ghost small-btn edit-exercise-btn" type="button" aria-label="Redigera övning">Redigera</button>
+          <button id="deleteExerciseBtn" class="ghost small-btn danger delete-exercise-btn" type="button" aria-label="Ta bort övning">Ta bort</button>
+        </div>
       </div>
 
       <section id="progressSection" class="card compact-card progress-card" aria-labelledby="progressHeading">
-        <div class="section-heading">
-          <h2 id="progressHeading" tabindex="-1">Progression</h2>
-        </div>
-
         <p id="progressEmpty" class="empty">Logga ett pass så visas progressionen.</p>
 
         <div id="progressContent" hidden>
           <div class="progress-top">
-            <h3 id="progressExerciseName" class="selected-exercise"></h3>
             <div class="segmented progression-metric-toggle" role="group" aria-label="Visa progression som">
               <button id="metricStrengthBtn" class="segmented-btn active" type="button" aria-pressed="true" title="En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp">Vikt + reps</button>
               <button id="metricVolumeBtn" class="segmented-btn" type="button" aria-pressed="false">Volym</button>
