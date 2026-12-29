@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=44">
-  <script src="app.js?v=44" defer></script>
+  <link rel="stylesheet" href="styles.css?v=45">
+  <script src="app.js?v=45" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -220,6 +220,15 @@
             <p id="garminCaloriesSub" class="garmin-metric-sub">–</p>
           </article>
         </div>
+        <button id="bodyWeightOpenBtn" class="card compact-card body-weight-entry-card" type="button" aria-haspopup="true" aria-controls="bodyWeightView">
+          <span class="body-weight-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path d="M5 20V10M12 20V4M19 20v-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+          <span class="body-weight-entry-copy">
+            <span class="body-weight-entry-title">Kroppsvikt</span>
+            <span class="body-weight-entry-sub">Se graf, logga vikt och historik</span>
+          </span>
+          <span id="bodyWeightEntryValue" class="body-weight-entry-value">–</span>
+          <span class="body-weight-entry-chevron" aria-hidden="true">›</span>
+        </button>
         <div class="card compact-card garmin-settings">
           <div class="field">
             <label for="garminProxyUrl">Garmin-proxy URL</label>
@@ -236,39 +245,55 @@
             <button id="garminClearSettings" class="ghost" type="button">Rensa</button>
           </div>
         </div>
-        <section id="bodyWeightSection" class="card compact-card body-weight-card" aria-labelledby="bodyWeightHeading">
-          <div class="section-heading body-weight-heading-row">
-            <h2 id="bodyWeightHeading">Kroppsvikt</h2>
+      </section>
+    </div>
+
+    <div id="bodyWeightView" class="view body-weight-view" hidden>
+      <section id="bodyWeightSection" class="card compact-card body-weight-card" aria-labelledby="bodyWeightHeading">
+        <div class="body-weight-topbar">
+          <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div>
+            <h2 id="bodyWeightHeading" tabindex="-1">Kroppsvikt</h2>
+            <p class="categories-subtitle">Följ viktuppgång och viktnedgång över tid.</p>
           </div>
-          <div class="body-weight-summary">
-            <div class="body-weight-stat">
-              <span class="body-weight-stat-label">Senaste</span>
-              <strong id="bodyWeightLatest" class="body-weight-stat-value">–</strong>
-            </div>
-            <div class="body-weight-stat">
-              <span class="body-weight-stat-label">Förändring</span>
-              <strong id="bodyWeightChange" class="body-weight-stat-value">–</strong>
-            </div>
+        </div>
+        <div id="bodyWeightSummary" class="body-weight-summary">
+          <div class="body-weight-stat">
+            <span class="body-weight-stat-label">Senaste</span>
+            <strong id="bodyWeightLatest" class="body-weight-stat-value">–</strong>
+            <span id="bodyWeightLatestDate" class="body-weight-stat-date">–</span>
           </div>
-          <div id="bodyWeightSummary"></div><div id="bodyWeightChart" class="body-weight-chart" role="img" aria-label="Graf över kroppsvikt över tid"></div>
-          <p id="bodyWeightEmpty" class="empty body-weight-empty">Logga din första kroppsvikt så visas grafen här.</p>
-          <form id="bodyWeightForm" class="body-weight-form">
-            <div class="field">
-              <label for="bodyWeightDate">Datum</label>
-              <input id="bodyWeightDate" name="bodyWeightDate" type="date" required>
-            </div>
-            <div class="field">
-              <label for="bodyWeightKg">Vikt (kg)</label>
-              <input id="bodyWeightInput" name="bodyWeightKg" type="text" inputmode="decimal" placeholder="T.ex. 82,5" autocomplete="off" required>
-            </div>
-            <button id="bodyWeightSave" class="primary body-weight-save" type="submit">Spara</button>
-          </form>
-          <p id="bodyWeightError" class="muted body-weight-status" aria-live="polite"></p>
-          <div class="body-weight-history-wrap">
-            <h3 id="bodyWeightHistoryHeading" class="body-weight-history-heading">Historik</h3>
-            <ul id="bodyWeightHistory" class="body-weight-history"></ul>
+          <div class="body-weight-stat">
+            <span class="body-weight-stat-label">Sedan förra</span>
+            <strong id="bodyWeightChange" class="body-weight-stat-value">–</strong>
+            <span id="bodyWeightChangeDetail" class="body-weight-stat-date">–</span>
           </div>
-        </section>
+        </div>
+        <div class="segmented body-weight-range-tabs" role="tablist" aria-label="Välj tidsperiod för viktgrafen">
+          <button id="bodyWeightRange1" class="segmented-btn body-weight-range-btn active" type="button" role="tab" data-range-months="1" aria-selected="true">1 månad</button>
+          <button id="bodyWeightRange3" class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="3" aria-selected="false">3 månader</button>
+          <button id="bodyWeightRange6" class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="6" aria-selected="false">6 månader</button>
+        </div>
+        <div id="bodyWeightChart" class="body-weight-chart" role="img" aria-label="Graf över kroppsvikt över tid"></div>
+        <p id="bodyWeightEmpty" class="empty body-weight-empty">Logga din första kroppsvikt så visas grafen här.</p>
+        <form id="bodyWeightForm" class="body-weight-form">
+          <div class="field">
+            <label for="bodyWeightDate">Datum</label>
+            <input id="bodyWeightDate" name="bodyWeightDate" type="date" required>
+          </div>
+          <div class="field">
+            <label for="bodyWeightInput">Vikt (kg)</label>
+            <input id="bodyWeightInput" name="bodyWeightKg" type="text" inputmode="decimal" placeholder="T.ex. 82,5" autocomplete="off" required>
+          </div>
+          <button id="bodyWeightSave" class="primary body-weight-save" type="submit">Spara</button>
+        </form>
+        <p id="bodyWeightError" class="muted body-weight-status" aria-live="polite"></p>
+        <div class="body-weight-history-wrap">
+          <h3 id="bodyWeightHistoryHeading" class="body-weight-history-heading">Historik</h3>
+          <ul id="bodyWeightHistory" class="body-weight-history"></ul>
+        </div>
       </section>
     </div>
 

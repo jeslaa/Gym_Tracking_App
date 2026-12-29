@@ -3587,3 +3587,137 @@ html,body{overflow-x:clip !important}
   flex:0 0 auto;min-width:38px;min-height:38px;padding:0 12px;border-radius:999px;
   border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:#d4d4d8;font:inherit;font-weight:750;
 }
+
+/* Vikt: klickbart kort i Garmin + delsida med periodflikar */
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card){
+  position:relative;box-sizing:border-box;width:100%;max-width:100%;min-width:0;
+  display:flex;align-items:center;gap:14px;margin-top:14px;padding:16px 52px 18px 16px;
+  overflow:hidden;border-radius:8px !important;text-align:left;cursor:pointer;
+  background:linear-gradient(180deg,#12141c,#0d0f14) !important;color:#fff !important;
+  border:1px solid rgba(255,255,255,.17) !important;border-top-color:rgba(255,255,255,.28) !important;
+  box-shadow:0 10px 28px rgba(0,0,0,.5),0 1px 0 rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.07) !important;
+  font:inherit;-webkit-tap-highlight-color:transparent;
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card)::before{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+  background:linear-gradient(90deg,#a3e635 0 44px,rgba(255,255,255,.16) 44px);
+}
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card):not(:has(:is(.chevron,.arrow,.body-weight-arrow,.weight-arrow,[aria-hidden="true"])))::after{
+  content:"›";position:absolute;right:16px;top:50%;transform:translateY(-50%);
+  display:grid;place-items:center;width:34px;height:34px;border-radius:999px;
+  border:1px solid rgba(163,230,53,.55);color:#a3e635;font-size:1.45rem;line-height:1;font-weight:700;
+}
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card) :is(.chevron,.arrow,.body-weight-arrow,.weight-arrow){
+  position:absolute;right:16px;top:50%;transform:translateY(-50%);
+  display:grid;place-items:center;width:34px;height:34px;border-radius:999px;
+  border:1px solid rgba(163,230,53,.55);color:#a3e635;font-size:1.35rem;line-height:1;font-weight:700;
+}
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card):active{transform:scale(.99);border-color:rgba(163,230,53,.55) !important}
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card):focus-visible{outline:2px solid #a3e635;outline-offset:3px}
+:is(.body-weight-entry-title,.weight-entry-title,.body-weight-teaser-title){display:block;color:#fff;font-size:1.2rem;font-weight:850;letter-spacing:-.02em}
+:is(.body-weight-entry-meta,.weight-entry-meta,.body-weight-teaser-meta){display:block;margin-top:3px;color:#9ca3af;font-size:.88rem;line-height:1.4;overflow-wrap:anywhere}
+
+/* Delsidan (utanför navbaren) */
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow-x:clip;color:#fff;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.weight-page,.body-weight-page,.bodyweight-page,.weight-detail,.body-weight-detail){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;display:grid;gap:14px;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(h1,h2,.weight-heading,.body-weight-heading){
+  margin:0;color:#fff;font-size:clamp(2rem,9vw,2.6rem);line-height:1.02;font-weight:850;letter-spacing:-.035em;overflow-wrap:anywhere;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.weight-subtitle,.body-weight-subtitle,.subtitle){
+  margin:6px 0 0;color:#9ca3af;font-size:.95rem;line-height:1.45;overflow-wrap:anywhere;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.back-btn,.weight-back,.body-weight-back){
+  justify-self:start;display:inline-grid;place-items:center;width:42px;height:42px;padding:0;border-radius:999px;
+  border:1px solid rgba(255,255,255,.2) !important;background:linear-gradient(180deg,#171a22,#11131a) !important;color:#fff !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);cursor:pointer;font:inherit;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.weight-card,.body-weight-card,.bodyweight-card,.weight-chart-card,.body-weight-chart-card){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow:hidden;padding:18px;border-radius:8px !important;
+  background:linear-gradient(180deg,#12141c,#0d0f14) !important;
+  border:1px solid rgba(255,255,255,.17) !important;border-top-color:rgba(255,255,255,.28) !important;
+  box-shadow:0 10px 28px rgba(0,0,0,.5),0 1px 0 rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.07) !important;
+}
+
+/* Senaste / Sedan förra: etikett, värde och datum staplade */
+:is(.body-weight-summary,.bodyweight-summary,.weight-summary){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:100%;min-width:0;
+}
+:is(.body-weight-kpi,.bodyweight-kpi,.weight-kpi,.body-weight-stat,.bodyweight-stat,.weight-stat){
+  box-sizing:border-box;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;
+  padding:13px 14px;border-radius:8px;background:rgba(255,255,255,.035);
+  border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+:is(.body-weight-kpi,.bodyweight-kpi,.weight-kpi,.body-weight-stat,.bodyweight-stat,.weight-stat)>:is(span,.label,.body-weight-stat-label,.weight-stat-label){
+  display:block;color:#9ca3af;font-size:.8rem;font-weight:750;line-height:1.25;
+}
+:is(.body-weight-kpi,.bodyweight-kpi,.weight-kpi,.body-weight-stat,.bodyweight-stat,.weight-stat)>:is(strong,.value,.body-weight-stat-value,.weight-stat-value){
+  display:block;color:#fff;font-size:1.35rem;font-weight:850;line-height:1.15;overflow-wrap:anywhere;
+}
+:is(.body-weight-kpi,.bodyweight-kpi,.weight-kpi,.body-weight-stat,.bodyweight-stat,.weight-stat)>:is(small,time,.date,.body-weight-date,.weight-date){
+  display:block;color:#9ca3af;font-size:.82rem;font-weight:650;line-height:1.3;
+}
+#bodyWeightLatest{color:#a3e635 !important}
+
+/* Periodflikar 1 / 3 / 6 månader */
+:is(.weight-period-tabs,.body-weight-period-tabs,.bodyweight-period-tabs,.weight-range-tabs,.body-weight-range-tabs,.period-tabs){
+  box-sizing:border-box;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+  width:100%;max-width:100%;min-width:0;padding:4px;border-radius:999px;
+  background:#0d0f14;border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+:is(.weight-period-tabs,.body-weight-period-tabs,.bodyweight-period-tabs,.weight-range-tabs,.body-weight-range-tabs,.period-tabs)>button,
+:is(.weight-period-tab,.body-weight-period-tab,.weight-range-tab,.period-tab){
+  box-sizing:border-box;min-width:0;min-height:42px;padding:0 8px;border:0;border-radius:999px;
+  background:transparent;color:#9ca3af;font:inherit;font-size:.92rem;font-weight:800;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+:is(.weight-period-tabs,.body-weight-period-tabs,.bodyweight-period-tabs,.weight-range-tabs,.body-weight-range-tabs,.period-tabs)>button:is(.active,[aria-selected="true"],[aria-pressed="true"]),
+:is(.weight-period-tab,.body-weight-period-tab,.weight-range-tab,.period-tab):is(.active,[aria-selected="true"],[aria-pressed="true"]){
+  background:linear-gradient(180deg,#bef264,#a3e635) !important;color:#000 !important;
+  box-shadow:0 6px 18px rgba(163,230,53,.3),inset 0 1px 0 rgba(255,255,255,.45);
+}
+:is(.weight-period-tabs,.body-weight-period-tabs,.bodyweight-period-tabs,.weight-range-tabs,.body-weight-range-tabs,.period-tabs)>button:active{transform:scale(.98)}
+:is(.weight-period-tabs,.body-weight-period-tabs,.bodyweight-period-tabs,.weight-range-tabs,.body-weight-range-tabs,.period-tabs)>button:focus-visible{outline:2px solid #a3e635;outline-offset:2px}
+
+/* Graf, formulär och historik på delsidan */
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.body-weight-chart,.bodyweight-chart,.weight-chart,#bodyWeightChart){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:190px;padding:12px 8px 6px;overflow:hidden;
+  border-radius:8px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.1);
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.body-weight-chart,.bodyweight-chart,.weight-chart,#bodyWeightChart) :is(svg,canvas){
+  display:block;width:100% !important;max-width:100%;height:auto;overflow:hidden;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.body-weight-form,.bodyweight-form,.weight-form){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;width:100%;max-width:100%;min-width:0;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(input,select){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:52px;padding:0 16px;border-radius:999px !important;
+  border:1px solid rgba(255,255,255,.17) !important;background:linear-gradient(180deg,#171a22,#11131a) !important;color:#fff !important;
+  font:inherit;font-weight:700;outline:none;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(input,select):focus{
+  border-color:rgba(163,230,53,.75) !important;box-shadow:0 0 0 3px rgba(163,230,53,.16) !important;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.body-weight-history,.bodyweight-history,.weight-history,.body-weight-list,.weight-list){
+  display:grid;width:100%;max-width:100%;min-width:0;margin:0;padding:0;list-style:none;
+}
+:is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.body-weight-item,.bodyweight-item,.weight-item,.body-weight-history>li,.weight-history>li){
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;min-height:48px;padding:10px 2px;
+  border-top:1px solid rgba(255,255,255,.1);color:#e4e4e7;overflow-wrap:anywhere;
+}
+@media (max-width:420px){
+  :is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.weight-card,.body-weight-card,.bodyweight-card,.weight-chart-card,.body-weight-chart-card){padding:16px 14px}
+  :is(#viewWeight,#weightView,#bodyWeightView,.weight-view,.body-weight-view,.bodyweight-view) :is(.body-weight-form,.bodyweight-form,.weight-form){grid-template-columns:minmax(0,1fr)}
+  :is(.body-weight-summary,.bodyweight-summary,.weight-summary){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  :is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.weight-entry-card),
+  :is(.weight-period-tabs,.body-weight-period-tabs,.period-tabs)>button{transition:none}
+  :is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.weight-entry-card):active{transform:none}
+}

@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='44';
+  const APP_VERSION='45';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1615,11 +1615,13 @@
     if (els.stopwatchView) els.stopwatchView.hidden = view !== 'stopwatch';
     const garminView = els.garminView || $('viewGarmin');
     if (garminView) garminView.hidden = view !== 'garmin';
+    const bodyWeightView = $('bodyWeightView');
+    if (bodyWeightView) bodyWeightView.hidden = view !== 'weight';
     const templatesView = els.templatesView || $('templatesView');
     const templateRunView = els.templateRunView || $('templateRunView');
     if (templatesView) templatesView.hidden = view !== 'templates';
     if (templateRunView) templateRunView.hidden = view !== 'templateRun';
-    const activeTab = view === 'exercise' ? returnView : view === 'templateRun' ? 'templates' : view;
+    const activeTab = view === 'exercise' ? returnView : view === 'templateRun' ? 'templates' : view === 'weight' ? 'garmin' : view;
     for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navGarmin || $('navGarmin'), 'garmin'], [els.navStopwatch, 'stopwatch']]) {
       if (!el) continue;
       const isActive = tab === activeTab;
@@ -1695,6 +1697,15 @@
       window.requestAnimationFrame(() => {
         window.scrollTo({ left: 0, top: Math.max(0, templatesScrollY), behavior: 'instant' });
         (els.templatesHeading || $('templatesHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/garmin/vikt' || window.location.hash === '#/vikt') {
+      showView('weight');
+      render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        $('bodyWeightHeading')?.focus?.({ preventScroll: true });
       });
       return;
     }
@@ -2615,12 +2626,48 @@
 
 
 
-  // Body weight lives at the bottom of the Garmin tab.
+  // Body weight has its own subpage, opened from a card in the Garmin tab.
+  let bodyWeightRangeMonths = 1;
   function sortedBodyWeights() {
     return [...(data.bodyWeights || [])].sort((a, b) => a.date.localeCompare(b.date));
   }
+  function bodyWeightPeriodEntries(entries) {
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setMonth(cutoff.getMonth() - bodyWeightRangeMonths);
+    const cutoffDate = localDateString(cutoff);
+    return entries.filter((entry) => entry.date >= cutoffDate);
+  }
+  function bindBodyWeightNavigation() {
+    const openBtn = $('bodyWeightOpenBtn');
+    if (openBtn && !openBtn.dataset.bound) {
+      openBtn.dataset.bound = '1';
+      openBtn.addEventListener('click', () => {
+        if (window.location.hash === '#/garmin/vikt') { showView('weight'); renderBodyWeight(); }
+        else window.location.hash = '#/garmin/vikt';
+      });
+    }
+    const backBtn = $('bodyWeightBackBtn');
+    if (backBtn && !backBtn.dataset.bound) {
+      backBtn.dataset.bound = '1';
+      backBtn.addEventListener('click', () => {
+        if (window.location.hash === '#/garmin') { showView('garmin'); render(); openGarminView(); }
+        else window.location.hash = '#/garmin';
+      });
+    }
+    document.querySelectorAll('[data-range-months]').forEach((button) => {
+      if (button.dataset.bound) return;
+      button.dataset.bound = '1';
+      button.addEventListener('click', () => {
+        const months = Number(button.dataset.rangeMonths);
+        if (![1, 3, 6].includes(months)) return;
+        bodyWeightRangeMonths = months;
+        renderBodyWeight();
+      });
+    });
+  }
   function bodyWeightChart(entries) {
-    if (!entries.length) return '<p class="body-weight-empty muted">Logga din första kroppsvikt för att se grafen.</p>';
+    if (!entries.length) return '';
     const width = 360; const height = 200;
     const margin = { left: 42, right: 16, top: 22, bottom: 30 };
     const plotW = width - margin.left - margin.right;
@@ -2650,7 +2697,10 @@
     const [lx, ly] = coords.at(-1);
     const labelY = ly < margin.top + 22 ? ly + 24 : ly - 14;
     const first = entries[0]; const latest = entries.at(-1);
-    return `<svg class="body-weight-chart-svg chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" role="img" aria-label="Kroppsvikt från ${escapeHtml(formatKg(first.weight))} ${escapeHtml(formatDate(first.date))} till ${escapeHtml(formatKg(latest.weight))} ${escapeHtml(formatDate(latest.date))}">
+    const periodChange = entries.length > 1 ? latest.weight - first.weight : 0;
+    const changeText = entries.length > 1
+      ? `, förändring ${periodChange > 0 ? '+' : ''}${numberFormat.format(periodChange)} kg under perioden` : '';
+    return `<svg class="body-weight-chart-svg chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" role="img" aria-label="Kroppsvikt senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'} från ${escapeHtml(formatKg(first.weight))} ${escapeHtml(formatDate(first.date))} till ${escapeHtml(formatKg(latest.weight))} ${escapeHtml(formatDate(latest.date))}${escapeHtml(changeText)}">
       <defs><linearGradient id="bodyWeightLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#A3E635"/><stop offset="55%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
       <linearGradient id="bodyWeightGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#A3E635" stop-opacity="0.28"/><stop offset="100%" stop-color="#22D3EE" stop-opacity="0.04"/></linearGradient></defs>
       <text x="${margin.left - 8}" y="12" text-anchor="end" fill="#A1A1AA" font-size="11">kg</text>${grid}${body}${dots}
@@ -2660,32 +2710,51 @@
     </svg>`;
   }
   function ensureBodyWeightSection() {
-    let section = $('bodyWeightSection') || document.querySelector('.body-weight-section');
-    const view = els.garminView || $('viewGarmin');
-    if (!view) return null;
+    bindBodyWeightNavigation();
+    let section = $('bodyWeightSection') || document.querySelector('.body-weight-section, .body-weight-card');
+    let view = $('bodyWeightView');
+    if (!view) {
+      view = document.createElement('div');
+      view.id = 'bodyWeightView';
+      view.className = 'view body-weight-view';
+      view.hidden = currentView !== 'weight';
+      (document.querySelector('.app-shell') || document.body).appendChild(view);
+    }
     if (!section) {
       section = document.createElement('section');
       section.id = 'bodyWeightSection';
       section.className = 'body-weight-section card';
       view.appendChild(section);
-    } else if (section.parentElement !== view || view.lastElementChild !== section) {
+    } else if (section.parentElement !== view) {
       view.appendChild(section);
     }
     if (!section.dataset.bound) {
-      section.innerHTML = `
-        <div class="body-weight-head"><h3>Kroppsvikt</h3><p class="muted">Följ din vikt över tid.</p></div>
-        <div class="body-weight-summary" id="bodyWeightSummary"></div>
-        <div class="body-weight-chart" id="bodyWeightChart"></div>
-        <form class="body-weight-form" id="bodyWeightForm" novalidate>
-          <label>Datum<input id="bodyWeightDate" type="date" required></label>
-          <label>Vikt (kg)<input id="bodyWeightInput" type="text" inputmode="decimal" placeholder="T.ex. 82,5" required></label>
-          <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">Spara vikt</button>
-          <p class="body-weight-error" id="bodyWeightError" role="alert"></p>
-        </form>
-        <div class="body-weight-history" id="bodyWeightHistory"></div>`;
+      if (!$('bodyWeightForm')) {
+        section.innerHTML = `
+          <div class="body-weight-topbar">
+            <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka">‹</button>
+            <div><h2 id="bodyWeightHeading" tabindex="-1">Kroppsvikt</h2><p class="categories-subtitle">Följ viktuppgång och viktnedgång över tid.</p></div>
+          </div>
+          <div class="body-weight-summary" id="bodyWeightSummary"></div>
+          <div class="segmented body-weight-range-tabs" role="tablist" aria-label="Välj tidsperiod för viktgrafen">
+            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="1">1 månad</button>
+            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="3">3 månader</button>
+            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="6">6 månader</button>
+          </div>
+          <div class="body-weight-chart" id="bodyWeightChart"></div>
+          <p id="bodyWeightEmpty" class="empty body-weight-empty"></p>
+          <form class="body-weight-form" id="bodyWeightForm" novalidate>
+            <label>Datum<input id="bodyWeightDate" type="date" required></label>
+            <label>Vikt (kg)<input id="bodyWeightInput" type="text" inputmode="decimal" placeholder="T.ex. 82,5" required></label>
+            <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">Spara vikt</button>
+            <p class="body-weight-error" id="bodyWeightError" role="alert"></p>
+          </form>
+          <div class="body-weight-history" id="bodyWeightHistory"></div>`;
+      }
       section.dataset.bound = '1';
       $('bodyWeightForm')?.addEventListener('submit', saveBodyWeight);
       section.addEventListener('click', deleteBodyWeight);
+      bindBodyWeightNavigation();
     }
     return section;
   }
@@ -2693,26 +2762,59 @@
     const section = ensureBodyWeightSection();
     if (!section) return;
     const entries = sortedBodyWeights();
+    const periodEntries = bodyWeightPeriodEntries(entries);
     const latest = entries.at(-1) || null;
     const previous = entries.at(-2) || null;
     const first = entries[0] || null;
     const fmtChange = (value) => `${value > 0 ? '+' : ''}${numberFormat.format(value)} kg`;
-    const summary = $('bodyWeightSummary');
-    if (summary) summary.innerHTML = latest ? `
-      <div class="body-weight-kpi"><span>Senaste</span><strong>${escapeHtml(formatKg(latest.weight))}</strong><small>${escapeHtml(formatDate(latest.date))}</small></div>
-      <div class="body-weight-kpi"><span>Sedan förra</span><strong>${previous ? escapeHtml(fmtChange(latest.weight - previous.weight)) : '–'}</strong></div>
-      <div class="body-weight-kpi"><span>Totalt</span><strong>${first && entries.length > 1 ? escapeHtml(fmtChange(latest.weight - first.weight)) : '–'}</strong></div>`
-      : '<p class="muted">Ingen kroppsvikt loggad ännu.</p>';
+
+    const entryValue = $('bodyWeightEntryValue');
+    if (entryValue) entryValue.textContent = latest ? formatKg(latest.weight) : '–';
+
+    const latestEl = $('bodyWeightLatest');
+    const latestDateEl = $('bodyWeightLatestDate');
+    const changeEl = $('bodyWeightChange');
+    const changeDetailEl = $('bodyWeightChangeDetail');
+    if (latestEl || changeEl) {
+      if (latestEl) latestEl.textContent = latest ? formatKg(latest.weight) : '–';
+      if (latestDateEl) latestDateEl.textContent = latest ? formatDate(latest.date) : '–';
+      if (changeEl) changeEl.textContent = latest && previous ? fmtChange(latest.weight - previous.weight) : '–';
+      if (changeDetailEl) changeDetailEl.textContent = previous ? formatDate(previous.date) : '–';
+    } else {
+      const summary = $('bodyWeightSummary');
+      if (summary) summary.innerHTML = latest ? `
+        <div class="body-weight-kpi"><span>Senaste</span><br><strong>${escapeHtml(formatKg(latest.weight))}</strong><br><small>${escapeHtml(formatDate(latest.date))}</small></div>
+        <div class="body-weight-kpi"><span>Sedan förra</span><br><strong>${previous ? escapeHtml(fmtChange(latest.weight - previous.weight)) : '–'}</strong><br><small>${previous ? escapeHtml(formatDate(previous.date)) : '–'}</small></div>
+        <div class="body-weight-kpi"><span>Totalt</span><br><strong>${first && entries.length > 1 ? escapeHtml(fmtChange(latest.weight - first.weight)) : '–'}</strong><br><small>${first ? escapeHtml(formatDate(first.date)) : '–'}</small></div>`
+        : '<p class="muted">Ingen kroppsvikt loggad ännu.</p>';
+    }
+
+    document.querySelectorAll('[data-range-months]').forEach((button) => {
+      const isActive = Number(button.dataset.rangeMonths) === bodyWeightRangeMonths;
+      button.classList.toggle('active', isActive);
+      button.setAttribute('aria-selected', String(isActive));
+      button.setAttribute('aria-pressed', String(isActive));
+    });
     const chart = $('bodyWeightChart');
-    if (chart) chart.innerHTML = bodyWeightChart(entries);
+    if (chart) chart.innerHTML = bodyWeightChart(periodEntries);
+    const empty = $('bodyWeightEmpty');
+    if (empty) {
+      empty.hidden = periodEntries.length > 0;
+      empty.textContent = entries.length
+        ? `Ingen kroppsvikt loggad senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'}.`
+        : 'Logga din första kroppsvikt så visas grafen här.';
+    }
     const dateInput = $('bodyWeightDate');
     if (dateInput && !dateInput.value) dateInput.value = localDateString();
     const history = $('bodyWeightHistory');
-    if (history) history.innerHTML = entries.length ? `
-      <h4>Historik</h4><ul class="body-weight-list">${[...entries].reverse().map((entry) => `
+    if (history) {
+      const items = [...entries].reverse().map((entry) => `
         <li class="body-weight-item"><span>${escapeHtml(formatDate(entry.date))}</span><strong>${escapeHtml(formatKg(entry.weight))}</strong>
-        <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="Ta bort kroppsvikt ${escapeHtml(formatKg(entry.weight))} ${escapeHtml(formatDate(entry.date))}">Ta bort</button></li>`).join('')}
-      </ul>` : '';
+        <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="Ta bort kroppsvikt ${escapeHtml(formatKg(entry.weight))} ${escapeHtml(formatDate(entry.date))}">Ta bort</button></li>`).join('');
+      history.innerHTML = history.tagName === 'UL' || history.tagName === 'OL'
+        ? items
+        : (entries.length ? `<h4>Historik</h4><ul class="body-weight-list">${items}</ul>` : '');
+    }
   }
   async function saveBodyWeight(event) {
     event.preventDefault();
