@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=45">
-  <script src="app.js?v=45" defer></script>
+  <link rel="stylesheet" href="styles.css?v=46">
+  <script src="app.js?v=46" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -291,8 +291,22 @@
         </form>
         <p id="bodyWeightError" class="muted body-weight-status" aria-live="polite"></p>
         <div class="body-weight-history-wrap">
-          <h3 id="bodyWeightHistoryHeading" class="body-weight-history-heading">Historik</h3>
-          <ul id="bodyWeightHistory" class="body-weight-history"></ul>
+          <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="Visa historik">
+            <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading">Historik</span>
+            <span id="bodyWeightHistoryCount" class="body-weight-history-count history-count"></span>
+            <span class="body-weight-history-chevron history-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <p id="bodyWeightHistoryLatestSummary" class="muted body-weight-history-latest-summary history-latest-summary"></p>
+          <div id="bodyWeightHistoryContent" class="body-weight-history-content history-content" hidden>
+            <ul id="bodyWeightHistory" class="body-weight-history"></ul>
+            <p id="bodyWeightHistoryStatus" class="muted body-weight-history-status history-status" aria-live="polite"></p>
+            <div id="bodyWeightHistorySentinel" class="body-weight-history-sentinel history-sentinel" aria-hidden="true"></div>
+            <div class="button-row wrap body-weight-history-actions history-actions">
+              <button id="bodyWeightHistoryMoreBtn" class="ghost" type="button" hidden>Visa fler</button>
+              <button id="bodyWeightHistoryAllBtn" class="ghost" type="button" hidden>Visa alla</button>
+              <button id="bodyWeightHistoryCollapseBtn" class="ghost" type="button">Fäll ihop</button>
+            </div>
+          </div>
         </div>
       </section>
     </div>

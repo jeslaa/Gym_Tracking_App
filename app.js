@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='45';
+  const APP_VERSION='46';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2628,6 +2628,9 @@
 
   // Body weight has its own subpage, opened from a card in the Garmin tab.
   let bodyWeightRangeMonths = 1;
+  let bodyWeightHistoryExpanded = false;
+  let bodyWeightHistoryVisibleCount = HISTORY_BATCH_SIZE;
+  let bodyWeightHistoryObserver = null;
   function sortedBodyWeights() {
     return [...(data.bodyWeights || [])].sort((a, b) => a.date.localeCompare(b.date));
   }
@@ -2638,7 +2641,49 @@
     const cutoffDate = localDateString(cutoff);
     return entries.filter((entry) => entry.date >= cutoffDate);
   }
+  function loadMoreBodyWeightHistory() {
+    if (!bodyWeightHistoryExpanded) return;
+    const total = (data.bodyWeights || []).length;
+    if (bodyWeightHistoryVisibleCount >= total) return;
+    bodyWeightHistoryVisibleCount = Math.min(total, bodyWeightHistoryVisibleCount + HISTORY_BATCH_SIZE);
+    renderBodyWeight();
+  }
+  function observeBodyWeightHistorySentinel() {
+    if (bodyWeightHistoryObserver) bodyWeightHistoryObserver.disconnect();
+    const sentinel = $('bodyWeightHistorySentinel');
+    if (!sentinel || sentinel.hidden || !bodyWeightHistoryExpanded) return;
+    if (!('IntersectionObserver' in window)) return;
+    bodyWeightHistoryObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadMoreBodyWeightHistory();
+    }, { rootMargin: '240px 0px' });
+    bodyWeightHistoryObserver.observe(sentinel);
+  }
+  function bindBodyWeightHistory() {
+    const bind = (id, handler) => {
+      const el = $(id);
+      if (!el || el.dataset.bound) return;
+      el.dataset.bound = '1';
+      el.addEventListener('click', handler);
+    };
+    bind('bodyWeightHistoryToggle', () => {
+      bodyWeightHistoryExpanded = !bodyWeightHistoryExpanded;
+      if (!bodyWeightHistoryExpanded) bodyWeightHistoryVisibleCount = HISTORY_BATCH_SIZE;
+      renderBodyWeight();
+    });
+    bind('bodyWeightHistoryMoreBtn', loadMoreBodyWeightHistory);
+    bind('bodyWeightHistoryAllBtn', () => {
+      bodyWeightHistoryExpanded = true;
+      bodyWeightHistoryVisibleCount = Math.max(HISTORY_BATCH_SIZE, (data.bodyWeights || []).length);
+      renderBodyWeight();
+    });
+    bind('bodyWeightHistoryCollapseBtn', () => {
+      bodyWeightHistoryExpanded = false;
+      bodyWeightHistoryVisibleCount = HISTORY_BATCH_SIZE;
+      renderBodyWeight();
+    });
+  }
   function bindBodyWeightNavigation() {
+    bindBodyWeightHistory();
     const openBtn = $('bodyWeightOpenBtn');
     if (openBtn && !openBtn.dataset.bound) {
       openBtn.dataset.bound = '1';
@@ -2749,7 +2794,23 @@
             <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">Spara vikt</button>
             <p class="body-weight-error" id="bodyWeightError" role="alert"></p>
           </form>
-          <div class="body-weight-history" id="bodyWeightHistory"></div>`;
+          <div class="body-weight-history-wrap">
+            <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="Visa historik">
+              <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading">Historik</span>
+              <span id="bodyWeightHistoryCount" class="body-weight-history-count history-count"></span>
+            </button>
+            <p id="bodyWeightHistoryLatestSummary" class="muted body-weight-history-latest-summary history-latest-summary"></p>
+            <div id="bodyWeightHistoryContent" class="body-weight-history-content history-content" hidden>
+              <ul id="bodyWeightHistory" class="body-weight-history"></ul>
+              <p id="bodyWeightHistoryStatus" class="muted body-weight-history-status history-status" aria-live="polite"></p>
+              <div id="bodyWeightHistorySentinel" class="body-weight-history-sentinel history-sentinel" aria-hidden="true"></div>
+              <div class="body-weight-history-actions history-actions">
+                <button id="bodyWeightHistoryMoreBtn" class="ghost" type="button" hidden>Visa fler</button>
+                <button id="bodyWeightHistoryAllBtn" class="ghost" type="button" hidden>Visa alla</button>
+                <button id="bodyWeightHistoryCollapseBtn" class="ghost" type="button">Fäll ihop</button>
+              </div>
+            </div>
+          </div>`;
       }
       section.dataset.bound = '1';
       $('bodyWeightForm')?.addEventListener('submit', saveBodyWeight);
@@ -2806,15 +2867,59 @@
     }
     const dateInput = $('bodyWeightDate');
     if (dateInput && !dateInput.value) dateInput.value = localDateString();
+    bindBodyWeightHistory();
+    const total = entries.length;
+    bodyWeightHistoryVisibleCount = Math.max(
+      HISTORY_BATCH_SIZE,
+      Math.min(bodyWeightHistoryVisibleCount, Math.max(total, HISTORY_BATCH_SIZE)),
+    );
+    const visibleCount = bodyWeightHistoryExpanded ? Math.min(bodyWeightHistoryVisibleCount, total) : 0;
+    const hasMore = bodyWeightHistoryExpanded && visibleCount < total;
+
+    const historyToggle = $('bodyWeightHistoryToggle');
+    if (historyToggle) {
+      historyToggle.hidden = total === 0;
+      historyToggle.setAttribute('aria-expanded', String(bodyWeightHistoryExpanded));
+      historyToggle.setAttribute('aria-label', bodyWeightHistoryExpanded ? 'Dölj historik' : 'Visa historik');
+    }
+    const historyCount = $('bodyWeightHistoryCount');
+    if (historyCount) historyCount.textContent = total === 1 ? '1 post' : `${total} poster`;
+    const historySummary = $('bodyWeightHistoryLatestSummary');
+    if (historySummary) {
+      historySummary.hidden = bodyWeightHistoryExpanded || total === 0;
+      historySummary.textContent = !bodyWeightHistoryExpanded && latest
+        ? `Senaste: ${formatDate(latest.date)} · ${formatKg(latest.weight)}`
+        : '';
+    }
+    const historyContent = $('bodyWeightHistoryContent');
+    if (historyContent) historyContent.hidden = !bodyWeightHistoryExpanded || total === 0;
+    const historyStatus = $('bodyWeightHistoryStatus');
+    if (historyStatus) {
+      historyStatus.hidden = !bodyWeightHistoryExpanded || total === 0;
+      historyStatus.textContent = bodyWeightHistoryExpanded && total
+        ? `Visar ${visibleCount} av ${total} poster`
+        : '';
+    }
+    const historyMoreBtn = $('bodyWeightHistoryMoreBtn');
+    if (historyMoreBtn) historyMoreBtn.hidden = !hasMore;
+    const historyAllBtn = $('bodyWeightHistoryAllBtn');
+    if (historyAllBtn) historyAllBtn.hidden = !hasMore;
+    const historyCollapseBtn = $('bodyWeightHistoryCollapseBtn');
+    if (historyCollapseBtn) historyCollapseBtn.hidden = !bodyWeightHistoryExpanded || total === 0;
+    const historySentinel = $('bodyWeightHistorySentinel');
+    if (historySentinel) historySentinel.hidden = !hasMore;
+
     const history = $('bodyWeightHistory');
     if (history) {
-      const items = [...entries].reverse().map((entry) => `
+      const visible = bodyWeightHistoryExpanded ? [...entries].reverse().slice(0, visibleCount) : [];
+      const items = visible.map((entry) => `
         <li class="body-weight-item"><span>${escapeHtml(formatDate(entry.date))}</span><strong>${escapeHtml(formatKg(entry.weight))}</strong>
         <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="Ta bort kroppsvikt ${escapeHtml(formatKg(entry.weight))} ${escapeHtml(formatDate(entry.date))}">Ta bort</button></li>`).join('');
       history.innerHTML = history.tagName === 'UL' || history.tagName === 'OL'
         ? items
-        : (entries.length ? `<h4>Historik</h4><ul class="body-weight-list">${items}</ul>` : '');
+        : (visible.length ? `<ul class="body-weight-list">${items}</ul>` : '');
     }
+    observeBodyWeightHistorySentinel();
   }
   async function saveBodyWeight(event) {
     event.preventDefault();
