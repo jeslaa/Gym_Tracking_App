@@ -3866,3 +3866,25 @@ html,body{overflow-x:clip !important}
   #categoryList .log-workout-btn{padding:0 10px !important;font-size:.76rem !important}
   #categoryList .exercise-icon-box{width:30px !important;height:30px !important;min-width:30px !important;min-height:30px !important}
 }
+
+/* V49: ihopfällda muskelgrupp-kort kompakta/skarpare + synlig nedre kant på övningskort */
+#categoryList{gap:8px !important}
+#categoryList .category-section{border-radius:4px !important;overflow:visible !important}
+#categoryList .category-row,#categoryList [data-category-toggle]{
+  min-height:48px !important;padding:8px 14px !important;border-radius:4px !important;
+}
+#categoryList .category-section.is-open .category-row,
+#categoryList .category-section.open .category-row{border-radius:4px 4px 0 0 !important}
+#categoryList .category-panel,#categoryList .category-body{
+  padding:8px 8px 14px !important;border-radius:0 0 4px 4px !important;overflow:visible !important;
+}
+#categoryList .exercise-item,#categoryList .exercise-card{
+  border-radius:4px !important;margin-bottom:2px !important;
+  border-bottom:1px solid rgba(255,255,255,.38) !important;
+  box-shadow:0 10px 22px rgba(0,0,0,.62),0 2px 6px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.15),inset 0 -1px 0 rgba(255,255,255,.12) !important;
+}
+#categoryList .category-exercise-list .exercise-item:last-child,
+#categoryList .exercise-list .exercise-item:last-child{margin-bottom:4px !important}
+@media (max-width:380px){
+  #categoryList .category-row,#categoryList [data-category-toggle]{min-height:46px !important;padding:7px 12px !important}
+}
