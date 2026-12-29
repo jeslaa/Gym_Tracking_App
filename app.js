@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='55';
+  const APP_VERSION='56';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -827,9 +827,23 @@
       .replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').trim();
   }
 
+  const GROUP_SEARCH_ALIASES = {
+    'Bröst': 'chest pecs', 'Rygg': 'back lats', 'Ben': 'legs quads hamstrings vader',
+    'Axlar': 'shoulders delts', 'Biceps': 'arms armar', 'Triceps': 'arms armar',
+    'Mage': 'core abs bal buk', 'Övrigt': 'other'
+  };
+
+  function groupMatchesSearch(group) {
+    const query = searchKey(categorySearchQuery);
+    if (!query) return false;
+    const haystack = searchKey(`${group} ${GROUP_SEARCH_ALIASES[group] || ''}`);
+    return query.split(/\s+/).every((word) => haystack.includes(word));
+  }
+
   function exerciseMatchesSearch(exercise, group) {
     const query = searchKey(categorySearchQuery);
     if (!query) return true;
+    if (groupMatchesSearch(group)) return true;
     const haystack = searchKey(`${exercise.name} ${group}`);
     return query.split(/\s+/).every((word) => haystack.includes(word));
   }
@@ -1072,29 +1086,36 @@
     const weeklyTotals = weeklyGroupTotals();
     const groups = MUSCLE_GROUPS.map((group) => {
       const all = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
-      const exercises = searching ? all.filter((exercise) => exerciseMatchesSearch(exercise, group)) : all;
-      return { group, all, exercises, weeklySets: weeklyTotals.get(group)?.sets || 0 };
+      const groupMatch = searching && groupMatchesSearch(group);
+      const exercises = searching
+        ? (groupMatch ? all : all.filter((exercise) => exerciseMatchesSearch(exercise, group)))
+        : all;
+      return { group, all, exercises, groupMatch, weeklySets: weeklyTotals.get(group)?.sets || 0 };
     });
-    const matchCount = groups.reduce((sum, item) => sum + item.exercises.length, 0);
+    const visibleGroups = searching
+      ? groups.filter((item) => item.groupMatch || item.exercises.length > 0)
+      : groups;
+    const matchCount = visibleGroups.reduce(
+      (sum, item) => sum + Math.max(item.exercises.length, item.groupMatch ? 1 : 0), 0);
     let openGroup = null;
     if (searching) {
       if (searchCategoryGroup === undefined) {
-        openGroup = groups.find((item) => item.exercises.length > 0)?.group || null;
+        openGroup = visibleGroups[0]?.group || null;
       } else if (searchCategoryGroup
-        && groups.some((item) => item.group === searchCategoryGroup && item.exercises.length > 0)) {
+        && visibleGroups.some((item) => item.group === searchCategoryGroup)) {
         openGroup = searchCategoryGroup;
       }
     } else if (MUSCLE_GROUPS.includes(openCategoryGroup)) {
       openGroup = openCategoryGroup;
     }
-    const rows = groups.map(({ group, all, exercises, weeklySets }) => {
+    const rows = visibleGroups.map(({ group, all, exercises, groupMatch, weeklySets }) => {
       const isOpen = group === openGroup;
       const [accent, accent2] = MUSCLE_TILE_STYLE[group] || MUSCLE_TILE_STYLE['Övrigt'];
       const shown = searching ? exercises : all;
-      const countText = searching
+      const countText = searching && !groupMatch
         ? `${exercises.length} av ${all.length} övningar`
         : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
-      const countLabel = searching
+      const countLabel = searching && !groupMatch
         ? `${exercises.length} av ${all.length} övningar`
         : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
       const weekText = `${weeklySets} set denna vecka`;
@@ -1103,7 +1124,7 @@
         ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
       return `
-        <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && exercises.length ? ' has-matches' : ''}"
+        <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
           data-muscle-group="${escapeHtml(group)}"
           style="--tile-accent:${accent};--tile-accent-2:${accent2};--group-accent:${accent}">
           <button type="button" class="category-row muscle-group-toggle${isOpen ? ' is-open' : ''}"
@@ -1125,7 +1146,7 @@
     }).join('');
     categoryList.innerHTML = `<div class="category-dropdown-list muscle-group-list">${rows}</div>`;
     const noResults = els.categoryNoResults || $('categoryNoResults');
-    if (noResults) noResults.hidden = !(searching && data.exercises.length && matchCount === 0);
+    if (noResults) noResults.hidden = !(searching && matchCount === 0);
     const clear = els.categorySearchClear || $('categorySearchClear');
     if (clear) clear.hidden = !categorySearchQuery;
     const status = els.categorySearchStatus || $('categorySearchStatus');
