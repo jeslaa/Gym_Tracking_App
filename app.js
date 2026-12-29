@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='84';
+  const APP_VERSION='86';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -142,6 +142,8 @@
     progressionChart: $('progressionChart'),
     progressionLegend: $('progressionLegend'),
     progressionInsight: $('progressionInsight'),
+    exerciseNoteDisplay: $('exerciseNoteDisplay'),
+    exerciseNoteDisplayText: $('exerciseNoteDisplayText'),
     historyList: $('historyList'),
     historyToggle: $('historyToggle'),
     historyCount: $('historyCount'),
@@ -194,6 +196,9 @@
   let quickLogReturnFocus = null;
   let quickLogSaving = false;
   let quickLogOnSaved = null;
+  let exerciseLogPanel = null; // klonad logg-dropdown (ett kort i taget)
+  let openExerciseLogId = null; // null = alla dropdowns gömda initiellt
+  let exerciseLogSaving = false;
   let categorySearchQuery = '';
   let openCategoryGroup = null;
   let searchCategoryGroup; // undefined = auto-open first hit, null = closed by user
@@ -368,6 +373,37 @@
     for (const field of fields) {
       if (field && document.activeElement !== field) field.value = value;
     }
+    // v86: håll visningen under "Läs beskrivning" i synk när den
+    // valda övningens anteckning ändras (loggformulär/snabblogg/dropdown).
+    if (exercise && exercise.id === data.selectedExerciseId) {
+      syncExerciseNoteDisplay(exercise);
+    }
+  }
+
+  // v86: övningsanteckningen synlig på övningssidan, direkt under
+  // "Läs beskrivning" i progressionskortet. Bara visning – redigering
+  // sker som förut i loggformulärets Övningsanteckning-fält. Dold när
+  // övningen saknar anteckning. Elementet skapas om cachad HTML saknar det.
+  function syncExerciseNoteDisplay(exercise) {
+    let display = els.exerciseNoteDisplay || $('exerciseNoteDisplay');
+    if (!display) {
+      const anchor = $('progressContent')
+        || els.progressionInsight?.closest?.('.progression-read-body')
+        || els.progressionText?.parentNode;
+      if (!anchor?.parentNode) return;
+      display = document.createElement('p');
+      display.id = 'exerciseNoteDisplay';
+      display.className = 'exercise-note-display';
+      display.innerHTML = '<span class="exercise-note-display-label">Övningsanteckning</span>'
+        + '<span id="exerciseNoteDisplayText" class="exercise-note-display-text"></span>';
+      anchor.after(display);
+      els.exerciseNoteDisplay = display;
+      els.exerciseNoteDisplayText = $('exerciseNoteDisplayText');
+    }
+    const note = exercise ? normalizeNote(exercise.note) : '';
+    const textEl = els.exerciseNoteDisplayText || $('exerciseNoteDisplayText');
+    if (textEl) textEl.textContent = note;
+    display.hidden = !note;
   }
 
   async function persistExerciseNote(exercise, value) {
@@ -1547,7 +1583,7 @@
             <span class="exercise-card-arrow" style="color:#9ca3af" aria-hidden="true">›</span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
-          <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
+          <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
         </article>`;
   }
 
@@ -1641,6 +1677,7 @@
         </section>`;
     }).join('');
     categoryList.innerHTML = `<div class="category-dropdown-list muscle-group-list">${rows}</div>`;
+    syncExerciseLogPanel(categoryList);
     const noResults = els.categoryNoResults || $('categoryNoResults');
     if (noResults) noResults.hidden = !(searching && matchCount === 0);
     const clear = els.categorySearchClear || $('categorySearchClear');
@@ -1652,6 +1689,7 @@
 
   function renderDetail() {
     const exercise = selectedExercise();
+    syncExerciseNoteDisplay(exercise);
     if (els.detailTitle) {
       els.detailTitle.textContent = exercise ? exercise.name : 'Övning';
       els.detailTitle.classList.remove('truncate');
@@ -2640,7 +2678,7 @@
 
   function onExercisePointerDown(event) {
     if (exerciseDrag || (event.button !== undefined && event.button !== 0)) return;
-    if (event.target.closest('[data-favorite-id], [data-log-id]')) return;
+    if (event.target.closest('[data-favorite-id], [data-log-id], [data-exercise-log-panel]')) return;
     const card = event.target.closest('[data-exercise-card-id][data-can-reorder="true"]');
     const list = card?.closest('.category-exercise-list');
     const section = card?.closest('[data-muscle-group]');
@@ -2716,7 +2754,7 @@
       return;
     }
     const logButton = event.target.closest('[data-log-id]');
-    if (logButton) { openQuickLog(logButton.dataset.logId, logButton); return; }
+    if (logButton) { toggleExerciseLog(logButton.dataset.logId, logButton); return; }
     const deleteButton = event.target.closest('[data-delete-id]');
     if (deleteButton) { await deleteExerciseById(deleteButton.dataset.deleteId); return; }
 
@@ -2977,6 +3015,157 @@
     quickLogOnSaved = null;
     closeModal(els.quickLogBackdrop, els.quickLogDialog);
     focusReturn(trigger, exerciseId ? `[data-log-id="${CSS.escape(exerciseId)}"]` : null);
+  }
+
+  // --- Logg-dropdown i övningskortet (v85) -------------------------------
+  // Panelen klonas från #exerciseLogTemplate in i kortet efter
+  // .log-workout-btn och är gömd (hidden) initiellt. "Logga pass" togglar
+  // hidden + aria-expanded + kortets .is-log-open; bara ett kort öppet i
+  // taget. Den öppna panelen är en enda återanvänd nod så ifyllda värden
+  // överlever omrendering av listan (sök/favorit/spara).
+  function exerciseLogRefs() {
+    if (!exerciseLogPanel) return {};
+    return {
+      meta: exerciseLogPanel.querySelector('[data-exercise-log-meta]'),
+      date: exerciseLogPanel.querySelector('[data-exercise-log-date]'),
+      sets: exerciseLogPanel.querySelector('[data-exercise-log-sets]'),
+      rir: exerciseLogPanel.querySelector('[data-exercise-log-rir]'),
+      note: exerciseLogPanel.querySelector('[data-exercise-log-note]'),
+      exerciseNote: exerciseLogPanel.querySelector('[data-exercise-log-exercise-note]'),
+      save: exerciseLogPanel.querySelector('[data-exercise-log-save]'),
+    };
+  }
+
+  function ensureExerciseLogPanel() {
+    if (exerciseLogPanel) return exerciseLogPanel;
+    const template = $('exerciseLogTemplate');
+    const panel = template?.content?.querySelector('[data-exercise-log-panel]');
+    if (!panel) return null;
+    exerciseLogPanel = panel.cloneNode(true);
+    exerciseLogPanel.hidden = true;
+    const refs = exerciseLogRefs();
+    attachSetContainer(refs.sets);
+    exerciseLogPanel.querySelector('[data-exercise-log-add-set]')
+      ?.addEventListener('click', () => addSetTo(exerciseLogRefs().sets));
+    exerciseLogPanel.querySelector('[data-exercise-log-cancel]')
+      ?.addEventListener('click', () => closeExerciseLog({ focusButton: true }));
+    refs.exerciseNote?.addEventListener('change', () => {
+      const exercise = data.exercises.find((item) => item.id === openExerciseLogId);
+      if (exercise) persistExerciseNote(exercise, refs.exerciseNote.value);
+    });
+    exerciseLogPanel.querySelector('[data-exercise-log-form]')
+      ?.addEventListener('submit', submitExerciseLog);
+    return exerciseLogPanel;
+  }
+
+  function fillExerciseLogPanel(exercise) {
+    const refs = exerciseLogRefs();
+    const today = localDateString();
+    const sameDateWorkout = workoutForDate(exercise.id, today);
+    const latest = latestWorkout(exercise.id);
+    if (refs.meta) {
+      refs.meta.textContent = sameDateWorkout
+        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(today)}`
+        : latest
+          ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
+          : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
+    }
+    if (refs.date) { refs.date.value = today; refs.date.removeAttribute('aria-invalid'); }
+    if (refs.note) refs.note.value = sameDateWorkout?.note || '';
+    if (refs.rir) {
+      refs.rir.value = normalizeRir(sameDateWorkout?.rir) === null
+        ? '' : String(normalizeRir(sameDateWorkout.rir));
+    }
+    if (refs.exerciseNote) refs.exerciseNote.value = normalizeNote(exercise.note);
+    if (sameDateWorkout) resetSets(sameDateWorkout.sets, refs.sets);
+    else prefillSetsFromLatest(exercise, refs.sets);
+  }
+
+  // Sätter aria-expanded/.is-log-open per kort och placerar panelen:
+  // öppen (hidden av) i det öppna kortet, gömd klon i övriga kort.
+  function syncExerciseLogPanel(categoryList = els.categoryList || $('categoryList')) {
+    if (!categoryList) return;
+    if (openExerciseLogId && !data.exercises.some((item) => item.id === openExerciseLogId)) {
+      openExerciseLogId = null;
+    }
+    const templatePanel = $('exerciseLogTemplate')?.content
+      ?.querySelector('[data-exercise-log-panel]');
+    let openCardFound = false;
+    categoryList.querySelectorAll('[data-exercise-card-id]').forEach((card) => {
+      const button = card.querySelector('[data-log-id]');
+      const isOpen = Boolean(openExerciseLogId)
+        && card.dataset.exerciseCardId === openExerciseLogId;
+      card.classList.toggle('is-log-open', isOpen);
+      button?.setAttribute('aria-expanded', String(isOpen));
+      card.querySelectorAll('[data-exercise-log-panel]').forEach((panel) => {
+        if (panel !== exerciseLogPanel) panel.remove();
+      });
+      if (isOpen && exerciseLogPanel && button) {
+        openCardFound = true;
+        button.after(exerciseLogPanel);
+        exerciseLogPanel.hidden = false;
+      } else if (templatePanel && button
+        && !card.querySelector('[data-exercise-log-panel]')) {
+        const clone = templatePanel.cloneNode(true);
+        clone.hidden = true;
+        button.after(clone);
+      }
+    });
+    if (exerciseLogPanel && !openCardFound) exerciseLogPanel.hidden = true;
+  }
+
+  function closeExerciseLog({ focusButton = false } = {}) {
+    const exerciseId = openExerciseLogId;
+    openExerciseLogId = null;
+    if (exerciseLogPanel) exerciseLogPanel.hidden = true;
+    syncExerciseLogPanel();
+    if (focusButton && exerciseId) {
+      document.querySelector(`[data-log-id="${CSS.escape(exerciseId)}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }
+
+  function toggleExerciseLog(exerciseId, button) {
+    const exercise = data.exercises.find((item) => item.id === exerciseId);
+    if (!exercise) return;
+    if (!ensureExerciseLogPanel()) { openQuickLog(exerciseId, button); return; }
+    if (openExerciseLogId === exercise.id) { closeExerciseLog(); return; }
+    fillExerciseLogPanel(exercise);
+    openExerciseLogId = exercise.id;
+    syncExerciseLogPanel();
+    wireLogClock(exerciseLogPanel.querySelector('[data-log-clock]'));
+    renderInlineStopwatches();
+    window.requestAnimationFrame(() => {
+      exerciseLogPanel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
+
+  async function submitExerciseLog(event) {
+    event.preventDefault();
+    if (exerciseLogSaving) return;
+    const exercise = data.exercises.find((item) => item.id === openExerciseLogId);
+    if (!exercise) { closeExerciseLog(); return; }
+    const refs = exerciseLogRefs();
+    const date = refs.date?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      if (refs.date) markInvalid(refs.date, 'Välj ett giltigt datum.');
+      return;
+    }
+    refs.date?.removeAttribute('aria-invalid');
+    const sets = parseSets(refs.sets);
+    if (!sets) return;
+    exerciseLogSaving = true;
+    if (refs.save) refs.save.disabled = true;
+    try {
+      if (!await persistExerciseNote(exercise, refs.exerciseNote?.value ?? exercise.note)) return;
+      if (await saveWorkout(exercise, date, sets, refs.note?.value || '', refs.rir?.value ?? null)) {
+        closeExerciseLog({ focusButton: true });
+      }
+    } finally {
+      exerciseLogSaving = false;
+      const save = exerciseLogRefs().save;
+      if (save) save.disabled = false;
+    }
   }
 
   els.quickLogCancel?.addEventListener('click', (event) => {

@@ -4634,3 +4634,101 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
   font-size:.72rem;line-height:1.3;font-variant-numeric:tabular-nums;
 }
 #prSummary .pr-item .pr-date:empty{display:none}
+
+/* v85: loggning som dropdown i övningskortet, gömd initiellt.
+   Kontrakt mot app.js:
+   - Panelen (.exercise-log-dropdown / [data-exercise-log-panel], se
+     #exerciseLogTemplate i index.html) klonas in i .exercise-item efter
+     .log-workout-btn och startar med hidden.
+   - "Logga pass" togglar: panel.hidden av/på, knappens aria-expanded,
+     kortets .is-log-open. Bara ett kort öppet i taget rekommenderas.
+   - Stängning (Avbryt/Spara/ny toggle) återställer hidden. */
+#categoryList .exercise-item,#categoryList .exercise-card{
+  flex-wrap:wrap !important;overflow:hidden;
+}
+#categoryList .exercise-item.is-log-open,#categoryList .exercise-card.is-log-open,
+#categoryList .exercise-item.log-open,#categoryList .exercise-card.log-open{
+  border-color:rgb(163 230 53/.55) !important;
+  box-shadow:0 0 0 1px rgb(163 230 53/.25),0 14px 30px rgb(0 0 0/.45) !important;
+}
+/* Chevron på Logga-knappen visar dropdown-läget */
+#categoryList .log-workout-btn::after{
+  content:"⌄";margin-left:5px;font-size:.95em;line-height:1;font-weight:800;
+  display:inline-block;transition:transform .18s ease;
+}
+#categoryList .log-workout-btn[aria-expanded="true"]::after{transform:rotate(180deg)}
+#categoryList .is-log-open .log-workout-btn,
+#categoryList .log-workout-btn[aria-expanded="true"]{
+  filter:brightness(1.12);
+}
+/* Panelen: full bredd under kortets huvudrad, gömd tills hidden tas bort */
+.exercise-log-dropdown,.exercise-log-panel,[data-exercise-log-panel]{
+  order:4;flex:1 0 100%;width:100%;min-width:0;max-width:100%;
+  margin-top:10px;padding:14px 12px 12px;
+  border-top:1px solid rgb(255 255 255/.12);
+  background:rgb(255 255 255/.025);border-radius:0 0 6px 6px;
+  animation:exercise-log-in .2s ease-out;
+}
+.exercise-log-dropdown[hidden],.exercise-log-panel[hidden],
+[data-exercise-log-panel][hidden]{display:none !important}
+@keyframes exercise-log-in{
+  from{opacity:0;transform:translateY(-6px)}
+  to{opacity:1;transform:none}
+}
+.exercise-log-form,[data-exercise-log-form]{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;
+  width:100%;min-width:0;max-width:100%;margin:0;
+}
+.exercise-log-meta,[data-exercise-log-meta]{
+  margin:0;color:#a1a1aa;font-size:.86rem;line-height:1.45;overflow-wrap:anywhere;
+}
+.exercise-log-meta:empty,[data-exercise-log-meta]:empty{display:none}
+.exercise-log-form .field{min-width:0;max-width:100%}
+.exercise-log-form .field>label{display:grid;gap:8px;min-width:0}
+.exercise-log-form input,.exercise-log-form select,.exercise-log-form textarea{
+  width:100%;min-width:0;max-width:100%;font-size:16px;
+}
+.exercise-log-form textarea{
+  min-height:76px;max-height:160px;padding:12px 14px;resize:vertical;
+  border:1px solid var(--line-strong);border-radius:var(--radius-input);
+  background:var(--inset);color:var(--text);line-height:1.45;overflow-wrap:anywhere;
+}
+.exercise-log-form .date-field{margin-bottom:0}
+.exercise-log-sets,[data-exercise-log-sets]{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;
+}
+.exercise-log-form .set-row{min-width:0;padding:12px}
+.exercise-log-form .set-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.exercise-log-form .field-control{--step:40px;min-width:0}
+.exercise-log-actions{
+  position:static;display:flex;flex-wrap:wrap;gap:8px;
+  margin-top:2px;padding:0;background:none;border:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.exercise-log-actions>*{flex:1 1 auto;min-width:0;min-height:50px;white-space:nowrap}
+.exercise-log-actions .primary{flex:2 1 auto}
+@media (max-width:360px){
+  .exercise-log-dropdown,.exercise-log-panel,[data-exercise-log-panel]{padding:12px 9px 10px}
+  .exercise-log-form{gap:10px}
+  .exercise-log-form .field-control{--step:34px}
+  .exercise-log-actions>*{padding-inline:9px;font-size:.88rem}
+}
+@media (prefers-reduced-motion:reduce){
+  .exercise-log-dropdown,.exercise-log-panel,[data-exercise-log-panel]{animation:none}
+  #categoryList .log-workout-btn::after{transition:none}
+}
+
+/* v86: övningsanteckning synlig under "Läs beskrivning" på övningssidan.
+   Diskret lime-tonad ruta i progressionskortet; dold utan anteckning. */
+.exercise-note-display{
+  margin:12px 2px 2px;padding:10px 12px;
+  border:1px solid rgb(163 230 53/.35);border-radius:6px;
+  background:rgb(163 230 53/.06);color:#f4f4f5;
+  font-size:.92rem;line-height:1.45;overflow-wrap:anywhere;
+}
+.exercise-note-display[hidden]{display:none !important}
+.exercise-note-display-label{
+  display:block;margin-bottom:2px;color:#a3e635;
+  font-size:.78rem;font-weight:800;letter-spacing:.02em;
+}
+.exercise-note-display-text{display:block;white-space:pre-wrap}
