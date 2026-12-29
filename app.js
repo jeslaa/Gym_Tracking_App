@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='81';
+  const APP_VERSION='82';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1379,7 +1379,7 @@
       const isActive = data.activeTemplateSession?.templateId === template.id;
       return `<article class="template-card">
         <div class="template-card-main">
-          <strong class="template-name truncate">${escapeHtml(template.name)}</strong>
+          <strong class="template-name">${escapeHtml(template.name)}</strong>
           <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
           <span class="template-exercises">${escapeHtml(names.join(' · '))}</span>
         </div>
@@ -1428,7 +1428,7 @@
           <input type="checkbox" data-template-done-id="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="Markera ${escapeHtml(exercise.name)} som klar">
         </label>
         <span class="template-run-main">
-          <strong class="truncate">${escapeHtml(exercise.name)}</strong>
+          <strong>${escapeHtml(exercise.name)}</strong>
           <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
         </span>
         <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">Logga</button>
@@ -1444,7 +1444,7 @@
       const exercise = byId.get(id);
       if (!exercise) return '';
       return `<div class="template-selected-item">
-        <span class="truncate">${index + 1}. ${escapeHtml(exercise.name)}</span>
+        <span>${index + 1}. ${escapeHtml(exercise.name)}</span>
         <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
         <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="1" ${index === templateDraftExerciseIds.length - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
         <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}">Ta bort</button>
@@ -1524,7 +1524,7 @@
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}${canReorder ? '. Håll ned och dra för att rangordna' : ''}">
             <span class="exercise-icon-box" aria-hidden="true"><svg class="exercise-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span>
             <span class="exercise-main exercise-card-main">
-              <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
+              <strong class="exercise-name" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
               <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
             </span>
             ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
@@ -1638,7 +1638,7 @@
     const exercise = selectedExercise();
     if (els.detailTitle) {
       els.detailTitle.textContent = exercise ? exercise.name : 'Övning';
-      els.detailTitle.classList.add('truncate');
+      els.detailTitle.classList.remove('truncate');
       els.detailTitle.title = exercise ? exercise.name : '';
       if (els.detailTitle.tabIndex < 0) els.detailTitle.tabIndex = -1;
     }
@@ -1678,7 +1678,7 @@
     const exercise = selectedExercise();
     if (els.logEmpty) els.logEmpty.hidden = Boolean(exercise);
     if (els.logForm) els.logForm.hidden = !exercise;
-    if (els.selectedExerciseName) { els.selectedExerciseName.textContent = exercise ? exercise.name : ''; els.selectedExerciseName.classList.add('truncate'); }
+    if (els.selectedExerciseName) { els.selectedExerciseName.textContent = exercise ? exercise.name : ''; els.selectedExerciseName.classList.remove('truncate'); }
     if (els.workoutDate && !els.workoutDate.value) els.workoutDate.value = localDateString();
 
     if (els.previousResult) {
@@ -1948,7 +1948,7 @@
       return;
     }
 
-    if (els.progressExerciseName) { els.progressExerciseName.textContent = exercise.name; els.progressExerciseName.classList.add('truncate'); }
+    if (els.progressExerciseName) { els.progressExerciseName.textContent = exercise.name; els.progressExerciseName.classList.remove('truncate'); }
     const firstPoint = points[0];
     const latestPoint = points[points.length - 1];
     const bestPoint = metric === 'volume'

@@ -4567,3 +4567,41 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
 #exerciseView .detail-actions{
   margin-top:calc(clamp(1.45rem,6vw,1.75rem) * 1.08 + 5px);
 }
+
+/* v82: övningssida — pilen kvar längst upp, titeln ner under pilen
+   på egen rad i full bredd så hela namnet syns (ingen ellipsis,
+   radbryts vid behov). Redigera/Ta bort kvar uppe till höger,
+   på samma rad som pilen. */
+#exerciseView .detail-topbar{
+  display:grid;grid-template-columns:auto minmax(0,1fr);
+  grid-template-rows:auto auto;align-items:center;
+  column-gap:12px;row-gap:14px;width:100%;max-width:100%;
+  padding:2px 0 4px;overflow:visible;
+}
+#exerciseView .detail-topbar .back-btn{
+  grid-row:1;grid-column:1;margin-top:0;justify-self:start;
+}
+#exerciseView .detail-actions{
+  grid-row:1;grid-column:2;justify-self:end;
+  display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;
+  margin-top:0;
+}
+#exerciseView .detail-title-wrap{
+  grid-row:2;grid-column:1/-1;
+  display:grid;gap:3px;min-width:0;max-width:100%;
+  padding-top:0;overflow:visible;
+}
+#exerciseView #detailTitle.detail-title{
+  margin:0;max-width:100%;
+  font-size:clamp(2.4rem,10vw,3.2rem)!important;line-height:1.04;
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:break-word;word-break:normal;
+}
+#exerciseView .detail-meta{
+  max-width:100%;white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:break-word;
+}
+@media (max-width:380px){
+  #exerciseView .detail-topbar{row-gap:12px;column-gap:9px}
+  #exerciseView .detail-actions{gap:6px}
+}
