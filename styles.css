@@ -4732,3 +4732,48 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
   font-size:.78rem;font-weight:800;letter-spacing:.02em;
 }
 .exercise-note-display-text{display:block;white-space:pre-wrap}
+
+/* v87: gröna progressionslinjen fristående (luft mot PR-kort ovanför
+   och graf nedanför, sitter inte ihop med någon komponent) +
+   legendgruppen Vikt + reps / Senaste / Bästa set bredvid varandra
+   på en rad. !important mot inline-stilarna från app.js. */
+#progressContent .progression-track{
+  margin:18px 2px !important;clear:both;
+}
+#progressContent .progression-chart{margin-top:0 !important;padding:14px 10px 6px !important}
+#progressionLegend{
+  display:block !important;margin:12px 0 2px !important;text-align:left !important;
+}
+#progressionLegend .progression-legend-items{
+  display:grid !important;
+  grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) !important;
+  align-items:start !important;column-gap:14px !important;row-gap:6px !important;
+  width:100% !important;min-width:0 !important;
+}
+/* Statisk markup (innan app.js fyller i) – samma tre på en rad */
+#progressionLegend:not(:has(.progression-legend-items)){
+  display:grid !important;
+  grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) !important;
+  align-items:start !important;column-gap:14px !important;
+}
+#progressionLegend .legend-item{
+  display:inline-grid !important;grid-template-columns:auto auto !important;
+  column-gap:6px !important;align-items:baseline !important;
+  min-width:0 !important;font-size:.8rem !important;line-height:1.3 !important;
+  white-space:nowrap !important;
+}
+#progressionLegend .legend-item:first-child{
+  display:inline-flex !important;align-items:center !important;gap:7px !important;
+}
+#progressionLegend .legend-item strong{white-space:nowrap !important}
+#progressionLegend .legend-item small{grid-column:2 !important;white-space:nowrap !important}
+/* Ev. "Sedan start" lägger sig på egen rad under gruppen */
+#progressionLegend .progression-legend-items .legend-item:nth-child(n+4){
+  grid-column:1/-1 !important;
+}
+@media (max-width:380px){
+  #progressionLegend .progression-legend-items,
+  #progressionLegend:not(:has(.progression-legend-items)){column-gap:10px !important}
+  #progressionLegend .legend-item{font-size:.74rem !important;column-gap:4px !important}
+  #progressionLegend .legend-swatch{width:14px !important}
+}

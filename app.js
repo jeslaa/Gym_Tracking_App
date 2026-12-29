@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='86';
+  const APP_VERSION='87';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1937,12 +1937,12 @@
       : points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
     const fmtPoint = (point) => metric === 'volume' ? formatKg(point.value) : formatWeightReps(point);
     const item = (label, value, date = '') =>
-      `<span class="legend-item" style="display:inline-grid;grid-template-columns:auto auto;column-gap:6px;align-items:baseline">` +
+      `<span class="legend-item" style="display:inline-grid;grid-template-columns:auto auto;column-gap:4px;align-items:baseline;flex:0 1 auto;min-width:0;white-space:nowrap">` +
       `<strong>${label}</strong><span>${escapeHtml(value)}</span>` +
       (date ? `<span aria-hidden="true"></span><small class="card-date progression-date" style="font-size:.85em;font-weight:500;line-height:1.2;color:#A1A1AA">${escapeHtml(date)}</small>` : '') +
       `</span>`;
-    return `<span class="progression-legend-items" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:flex-start">` +
-      `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
+    return `<span class="progression-legend-items" style="display:flex;flex-wrap:nowrap;gap:10px;align-items:flex-start;justify-content:space-between;width:100%;font-size:clamp(11px,3.2vw,14px)">` +
+      `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;white-space:nowrap">` +
       `<span class="legend-swatch" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:linear-gradient(90deg,#A3E635,#22D3EE,#A78BFA)"></span>` +
       `<span><strong>${metric === 'volume' ? 'Volym' : 'Vikt + reps'}</strong></span></span>` +
       item('Senaste', fmtPoint(latest), formatDate(latest.date)) +
