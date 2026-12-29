@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='93';
+  const APP_VERSION='94';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1366,7 +1366,7 @@
       const bars = series.map((total, index) => {
         const height = maxSets ? Math.max(total.sets ? 8 : 2, Math.round((total.sets / maxSets) * 100)) : 2;
         const current = index === series.length - 1;
-        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="Vecka från ${buckets[index].label}: ${total.sets} set" style="display:inline-block;flex:1 1 0;min-width:2px;height:${height}%;min-height:2px;border-radius:2px 2px 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
+        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="Vecka från ${buckets[index].label}: ${total.sets} set" style="display:inline-block;flex:1 1 0;min-width:2px;height:${height}%;min-height:2px;border-radius:var(--radius) var(--radius) 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
       }).join('');
       return `<div class="weekly-history-item" style="display:flex;align-items:center;gap:10px;padding:6px 0">
         <span class="weekly-group" style="flex:0 0 64px">${escapeHtml(group)}</span>
@@ -1958,7 +1958,7 @@
       `</span>`;
     return `<span class="progression-legend-items" style="display:flex;flex-wrap:nowrap;gap:10px;align-items:flex-start;justify-content:space-between;width:100%;font-size:clamp(11px,3.2vw,14px)">` +
       `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;white-space:nowrap">` +
-      `<span class="legend-swatch" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:linear-gradient(90deg,#A3E635,#22D3EE,#A78BFA)"></span>` +
+      `<span class="legend-swatch" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:999px;background:linear-gradient(90deg,#A3E635,#22D3EE,#A78BFA)"></span>` +
       `<span><strong>${metric === 'volume' ? 'Volym' : 'Vikt + reps'}</strong></span></span>` +
       item('Senaste', fmtPoint(latest), formatDate(latest.date)) +
       item(metric === 'volume' ? 'Bästa' : 'Bästa set', fmtPoint(best), formatDate(best.date)) +
@@ -3283,7 +3283,7 @@
           width:min(100%,620px);max-width:100%;max-height:min(92dvh,840px);min-width:0;
           overflow-y:auto;overscroll-behavior:contain;padding:20px 16px calc(16px + env(safe-area-inset-bottom));
           background:var(--card,#111113);color:var(--text,#fafafa);
-          border:1px solid var(--line-strong,rgb(255 255 255/.18));border-radius:24px;
+          border:1px solid var(--line-strong,rgb(255 255 255/.18));border-radius:var(--radius);
           box-shadow:0 24px 60px rgb(0 0 0/.5)}
         #templateSessionExerciseDialog h2{margin:0;overflow-wrap:anywhere}
         #templateSessionExerciseDialog .template-session-note{margin:0;color:var(--muted,#a1a1aa);
@@ -4057,7 +4057,7 @@
         grid-template-columns:auto minmax(0,1fr) auto auto!important;
         grid-template-rows:auto auto!important;column-gap:8px!important;
         row-gap:6px!important;align-items:center!important;min-width:0;
-        padding:10px 10px 10px 12px!important;border-radius:12px!important}
+        padding:10px 10px 10px 12px!important;border-radius:var(--radius)!important}
       .log-clock-main,.log-clock-head,.log-clock-actions,
       .inline-stopwatch-main,.inline-stopwatch-timerow,
       .inline-stopwatch-actions{display:contents!important}
