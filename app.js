@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='94';
+  const APP_VERSION='97';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1674,7 +1674,7 @@
               </span>
               <span class="category-week muscle-group-week">${escapeHtml(weekText)}</span>
             </span>
-            <span class="category-chevron muscle-group-chevron" aria-hidden="true">⌄</span>
+            <span class="category-chevron muscle-group-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </button>
           ${isOpen ? `<div id="${escapeHtml(panelId)}" class="category-body category-panel muscle-group-panel" aria-label="Övningar: ${escapeHtml(group)}">${body}</div>` : ''}
         </section>`;
@@ -3000,7 +3000,7 @@
     const logDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDateString();
     const sameDateWorkout = workoutForDate(exercise.id, logDate);
     const latest = latestWorkout(exercise.id);
-    if (els.quickLogTitle) { els.quickLogTitle.textContent = exercise.name; els.quickLogTitle.classList.remove('truncate'); }
+    if (els.quickLogTitle) { els.quickLogTitle.textContent = 'Logga pass'; els.quickLogTitle.classList.remove('truncate'); }
     if (els.quickLogMeta) {
       els.quickLogMeta.textContent = sameDateWorkout
         ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(logDate)}`

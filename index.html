@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=94">
-  <script src="app.js?v=94" defer></script>
+  <link rel="stylesheet" href="styles.css?v=97">
+  <script src="app.js?v=97" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -433,8 +433,10 @@
 
         <form id="logForm" hidden>
           <div class="log-top">
-            <h3 id="selectedExerciseName" class="selected-exercise"></h3>
             <p id="previousResult" class="previous-result" aria-live="polite"></p>
+            <div class="field date-field">
+              <input id="workoutDate" name="workoutDate" type="date" aria-label="Datum" required>
+            </div>
           </div>
 
           <div class="log-clock" data-log-clock role="group" aria-label="Stoppur för vila mellan set">
@@ -446,11 +448,6 @@
               <button id="logClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
               <button id="logClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </span>
-          </div>
-
-          <div class="field date-field">
-            <label for="workoutDate">Datum</label>
-            <input id="workoutDate" name="workoutDate" type="date" required>
           </div>
 
           <div class="set-head" aria-hidden="true">
@@ -548,8 +545,7 @@
           </span>
         </div>
         <div class="field date-field">
-          <label for="quickLogDate">Datum</label>
-          <input id="quickLogDate" name="quickLogDate" type="date" required>
+          <input id="quickLogDate" name="quickLogDate" type="date" aria-label="Datum" required>
         </div>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
         <div class="field rir-field">

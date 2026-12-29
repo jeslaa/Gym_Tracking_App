@@ -5205,3 +5205,55 @@ button,input,select,textarea,.file-label,
 /* Native kryssruta/radio behåller sin form */
 input[type="checkbox"]{border-radius:5px !important}
 input[type="radio"]{border-radius:50% !important}
+
+/* v95: pilen på muskelgrupper exakt centrerad i cirkeln.
+   Textglyfen ⌄ satt snett p.g.a. typsnittets inbyggda luft;
+   nu inline-SVG vars bana (6,9)-(12,15)-(18,9) är symmetrisk
+   kring viewBox-centrum (12,12), centrerad med grid. */
+#categoryList .category-chevron,#categoryList .muscle-group-chevron{
+  display:grid !important;place-items:center !important;
+  padding:0 !important;line-height:0 !important;
+  transform-origin:center !important;
+}
+#categoryList .category-chevron svg,#categoryList .muscle-group-chevron svg{
+  display:block !important;width:14px !important;height:14px !important;
+  margin:0 !important;flex:none;
+  color:inherit !important;stroke:currentColor !important;
+}
+
+/* v96: logg-dropdown utan övningsnamn-rubrik (t.ex. Leg press) och
+   utan Datum-rubrik — datumfältet (#workoutDate) är kvar.
+   Tom log-top (när senaste-resultat saknas) ska inte lämna luft. */
+#logForm .log-top:has(> #previousResult[hidden]){display:none}
+
+
+/* v97: datumfältet flyttat upp i loggens topprad, bredvid
+   "Förra: …" — kompakt till höger i stället för en egen fullbreddsrad
+   mellan vilaklockan och seten. Datumet är kvar (utan Datum-rubrik),
+   och ingen övningsnamn-rubrik (t.ex. Leg press) i loggen.
+   Toppraden visas även när förra-resultat saknas (datumet bor där). */
+#logForm .log-top{
+  display:flex !important;align-items:stretch;gap:10px;margin-bottom:12px;
+}
+#logForm .log-top:has(> #previousResult[hidden]){justify-content:flex-end}
+#logForm .log-top #previousResult{flex:1 1 auto;min-width:0;margin:0}
+#logForm .log-top .date-field{
+  flex:0 0 168px;min-width:0;margin:0;display:flex;
+}
+#logForm .log-top .date-field input{
+  width:100%;min-width:0;box-sizing:border-box;margin:0;
+  font-variant-numeric:tabular-nums;
+}
+@media (max-width:380px){
+  #logForm .log-top{gap:8px}
+  #logForm .log-top .date-field{flex-basis:148px}
+  #logForm .log-top #previousResult{font-size:.82rem;padding:9px 11px}
+}
+/* Snabbloggen: samma kompakta datum, högerställt ovanför seten. */
+#quickLogForm .date-field{
+  width:168px;max-width:100%;margin:0 0 12px auto;
+}
+#quickLogForm .date-field input{
+  width:100%;min-width:0;box-sizing:border-box;margin:0;
+  font-variant-numeric:tabular-nums;
+}
