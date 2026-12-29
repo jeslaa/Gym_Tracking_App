@@ -4259,3 +4259,12 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 .weekly-bar-fill,.weekly-history-fill{background:#34d399 !important}
 .weekly-history-bar{background:rgba(52,211,153,.45) !important}
 .weekly-history-bar.is-current{background:#34d399 !important;box-shadow:0 0 8px rgba(52,211,153,.45)}
+
+/* V69: permanent exercise note under logging — clean */
+.exercise-note-field,.permanent-note-field{margin-top:12px}
+.exercise-note-field label{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.exercise-note-optional{color:#a3e635;font-size:.78rem;font-weight:700}
+.exercise-note-input{width:100%;box-sizing:border-box;min-height:52px;resize:vertical;border-radius:6px;border:1px solid rgba(163,230,53,.35);background:#0d0f14;color:#fff;padding:10px 12px;font:inherit;line-height:1.4}
+.exercise-note-input::placeholder{color:#71717a}
+.exercise-note-input:focus-visible{outline:2px solid #a3e635;outline-offset:2px;border-color:#a3e635}
+.exercise-note-hint{margin:6px 0 0;color:#a1a1aa;font-size:.78rem;line-height:1.35}

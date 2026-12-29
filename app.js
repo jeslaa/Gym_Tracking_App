@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='68';
+  const APP_VERSION='69';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -102,6 +102,7 @@
     quickLogDate: $('quickLogDate'),
     quickLogSets: $('quickLogSets'),
     quickLogNote: $('quickLogNote'),
+    quickLogExerciseNote: $('quickLogExerciseNote') || $('quickExerciseNote'),
     quickLogRir: $('quickLogRir'),
     quickAddSetBtn: $('quickAddSetBtn'),
     quickLogCancel: $('quickLogCancel'),
@@ -121,6 +122,7 @@
     previousResult: $('previousResult'),
     workoutDate: $('workoutDate'),
     workoutNote: $('workoutNote'),
+    exerciseNote: $('exerciseNote') || $('workoutExerciseNote') || $('permanentExerciseNote'),
     workoutRir: $('workoutRir'),
     setsContainer: $('setsContainer'),
     addSetBtn: $('addSetBtn'),
@@ -325,10 +327,65 @@
     return field;
   }
 
+
+  // Permanent per-exercise note (e.g. seat/machine settings): shown and
+  // editable while logging, in both the detail view and quick log.
+  function ensureExerciseNoteField(existing, commentEl, id) {
+    let field = existing || $(id);
+    if (!field && commentEl) {
+      const wrap = document.createElement('div');
+      wrap.className = 'field exercise-note-field';
+      wrap.innerHTML = `<label for="${id}">Övningsanteckning · permanent</label>
+        <textarea id="${id}" name="${id}" rows="2" maxlength="500"
+          placeholder="T.ex. sätesinställning, grepp eller maskininställning"></textarea>`;
+      const anchor = commentEl.closest('.field') || commentEl;
+      // Sit above RIR/comment so the setting is seen before logging sets.
+      const rirWrap = anchor.parentNode?.querySelector('.rir-field');
+      anchor.parentNode?.insertBefore(wrap, rirWrap || anchor);
+      field = $(id);
+    }
+    if (field) {
+      if (!field.getAttribute('maxlength')) field.setAttribute('maxlength', '500');
+      if (!field.getAttribute('placeholder')) {
+        field.setAttribute('placeholder', 'T.ex. sätesinställning, grepp eller maskininställning');
+      }
+    }
+    return field;
+  }
+
+  function syncExerciseNoteFields(exercise) {
+    const value = exercise ? normalizeNote(exercise.note) : '';
+    const fields = [];
+    if (exercise && exercise.id === data.selectedExerciseId) fields.push(els.exerciseNote);
+    if (exercise && exercise.id === quickLogExerciseId) fields.push(els.quickLogExerciseNote);
+    for (const field of fields) {
+      if (field && document.activeElement !== field) field.value = value;
+    }
+  }
+
+  async function persistExerciseNote(exercise, value) {
+    if (!exercise) return true;
+    const note = normalizeNote(value);
+    if (normalizeNote(exercise.note) === note) { syncExerciseNoteFields(exercise); return true; }
+    const previous = exercise.note;
+    if (note) exercise.note = note;
+    else delete exercise.note;
+    if (!await saveData()) {
+      if (previous) exercise.note = previous;
+      else delete exercise.note;
+      syncExerciseNoteFields(exercise);
+      return false;
+    }
+    syncExerciseNoteFields(exercise);
+    return true;
+  }
+
   function ensureAnalysisUi() {
     els.workoutRir = ensureRirField(els.workoutNote, 'workoutRir') || els.workoutRir;
     els.quickLogRir = ensureRirField(els.quickLogNote, 'quickLogRir') || els.quickLogRir;
     els.editWorkoutRir = ensureRirField(els.editWorkoutNote, 'editWorkoutRir') || els.editWorkoutRir;
+    els.exerciseNote = ensureExerciseNoteField(els.exerciseNote, els.workoutNote, 'exerciseNote');
+    els.quickLogExerciseNote = ensureExerciseNoteField(els.quickLogExerciseNote, els.quickLogNote, 'quickLogExerciseNote');
     if (!els.metricRepsBtn && els.metricMaxBtn?.parentNode) {
       const repsBtn = document.createElement('button');
       repsBtn.id = 'metricRepsBtn';
@@ -400,6 +457,7 @@
       const id = String(item.id || uid());
       if (exerciseIds.has(id)) continue;
       exerciseIds.add(id);
+      const exerciseNote = normalizeNote(item.note ?? item.exerciseNote ?? item.permanentNote);
       exercises.push({
         id,
         name,
@@ -408,6 +466,7 @@
         order: item.order === null || item.order === undefined || item.order === ''
           ? null : (Number.isFinite(Number(item.order)) ? Number(item.order) : null),
         createdAt: String(item.createdAt || new Date().toISOString()),
+        ...(exerciseNote ? { note: exerciseNote } : {}),
       });
     }
 
@@ -498,6 +557,8 @@
     if (exercise.favorite) record.f = 1;
     if (Number.isFinite(exercise.order)) record.o = exercise.order;
     if (Number.isFinite(created)) record.c = created;
+    const note = normalizeNote(exercise.note);
+    if (note) record.p = note;
     return record;
   }
 
@@ -533,6 +594,7 @@
         muscle: item.m || '',
         favorite: item.f === 1,
         order: item.o,
+        note: item.p,
         createdAt: item.c ? new Date(item.c).toISOString() : new Date().toISOString(),
       })),
       workouts: workouts.map((item) => ({
@@ -2069,6 +2131,7 @@
       els.workoutDate.removeAttribute('aria-invalid');
     }
     if (els.workoutNote) els.workoutNote.value = '';
+    if (els.exerciseNote) els.exerciseNote.value = exercise ? normalizeNote(exercise.note) : '';
     prefillSetsFromLatest(exercise);
   }
 
@@ -2676,6 +2739,14 @@
     return true;
   }
 
+  els.exerciseNote?.addEventListener('change', () => {
+    persistExerciseNote(selectedExercise(), els.exerciseNote.value);
+  });
+  els.quickLogExerciseNote?.addEventListener('change', () => {
+    const exercise = data.exercises.find((item) => item.id === quickLogExerciseId);
+    persistExerciseNote(exercise, els.quickLogExerciseNote.value);
+  });
+
   els.logForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const exercise = selectedExercise();
@@ -2688,6 +2759,7 @@
     els.workoutDate.removeAttribute('aria-invalid');
     const sets = parseSets(els.setsContainer);
     if (!sets) return;
+    if (!await persistExerciseNote(exercise, els.exerciseNote?.value ?? exercise.note)) return;
     if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
       els.workoutDate.value = date;
       if (els.workoutNote) els.workoutNote.value = '';
@@ -2741,6 +2813,7 @@
     }
     if (els.quickLogNote) els.quickLogNote.value = '';
     if (els.quickLogRir) els.quickLogRir.value = '';
+    if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = normalizeNote(exercise.note);
     prefillSetsFromLatest(exercise, els.quickLogSets);
     openModal(els.quickLogBackdrop, els.quickLogDialog);
   }
@@ -2781,6 +2854,7 @@
     quickLogSaving = true;
     if (els.quickLogSave) els.quickLogSave.disabled = true;
     try {
+      if (!await persistExerciseNote(exercise, els.quickLogExerciseNote?.value ?? exercise.note)) return;
       if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null)) {
         if (els.quickLogNote) els.quickLogNote.value = '';
         if (els.quickLogRir) els.quickLogRir.value = '';

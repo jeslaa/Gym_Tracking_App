@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=68">
-  <script src="app.js?v=68" defer></script>
+  <link rel="stylesheet" href="styles.css?v=69">
+  <script src="app.js?v=69" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -425,6 +425,11 @@
             </select>
             <p id="workoutRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
           </div>
+          <div class="field exercise-note-field permanent-note-field">
+            <label for="exerciseNote">Övningsanteckning <span class="exercise-note-optional">(sparas alltid)</span></label>
+            <textarea id="exerciseNote" name="exerciseNote" class="exercise-note-input" rows="2" maxlength="500" placeholder="T.ex. sätesinställning, grepp, lutning…"></textarea>
+            <p class="exercise-note-hint">Permanent för övningen – visas varje gång du loggar.</p>
+          </div>
           <div class="field note-field">
             <label for="workoutNote">Kommentar</label>
             <textarea id="workoutNote" name="workoutNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
@@ -505,6 +510,11 @@
             </select>
             <p id="quickLogRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
           </div>
+          <div class="field exercise-note-field permanent-note-field">
+          <label for="quickLogExerciseNote">Övningsanteckning <span class="exercise-note-optional">(sparas alltid)</span></label>
+          <textarea id="quickLogExerciseNote" name="quickLogExerciseNote" class="exercise-note-input" rows="2" maxlength="500" placeholder="T.ex. sätesinställning, grepp, lutning…"></textarea>
+          <p class="exercise-note-hint">Permanent för övningen – visas varje gång du loggar.</p>
+        </div>
           <div class="field note-field">
           <label for="quickLogNote">Kommentar</label>
           <textarea id="quickLogNote" name="quickLogNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
