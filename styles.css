@@ -3476,3 +3476,114 @@ html,body{overflow-x:clip !important}
 @media (max-width:360px){
   #categoryList .category-row{min-height:54px !important;padding:11px 14px !important}
 }
+
+/* Kroppsvikt längst ner i Garmin — måldesign */
+#viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin-top:18px;padding:18px;
+  overflow:hidden;border-radius:12px !important;
+  background:linear-gradient(180deg,#12141c,#0d0f14) !important;
+  border:1px solid rgba(255,255,255,.17) !important;border-top-color:rgba(255,255,255,.28) !important;
+  box-shadow:0 10px 28px rgba(0,0,0,.5),0 1px 0 rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.07) !important;
+  color:#fff;
+}
+#viewGarmin :is(.bodyweight-head,.bodyweight-header,.body-weight-head,.body-weight-header,.weight-head,.weight-header){
+  display:flex;align-items:flex-start;justify-content:space-between;gap:14px;min-width:0;margin-bottom:14px;
+}
+#viewGarmin :is(.bodyweight-title,.body-weight-title,.weight-title){margin:0;color:#fff;font-size:1.35rem;font-weight:850;letter-spacing:-.02em}
+#viewGarmin :is(.bodyweight-subtitle,.body-weight-subtitle,.weight-subtitle,.bodyweight-meta,.body-weight-meta,.weight-meta){
+  margin:4px 0 0;color:#9ca3af;font-size:.88rem;line-height:1.4;overflow-wrap:anywhere;
+}
+#viewGarmin :is(.bodyweight-latest,.body-weight-latest,.weight-latest,.bodyweight-value,.body-weight-value,.weight-value){
+  flex:0 0 auto;color:#a3e635;font-size:1.35rem;font-weight:850;line-height:1.1;text-align:right;white-space:nowrap;
+}
+#viewGarmin :is(.bodyweight-change,.body-weight-change,.weight-change){display:block;margin-top:4px;color:#9ca3af;font-size:.78rem;font-weight:700}
+#viewGarmin :is(.bodyweight-chart,.body-weight-chart,.weight-chart,.bodyweight-graph,.body-weight-graph,.weight-graph){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:176px;margin:4px 0 16px;padding:12px 8px 6px;
+  overflow:hidden;border-radius:10px;background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+#viewGarmin :is(.bodyweight-chart,.body-weight-chart,.weight-chart,.bodyweight-graph,.body-weight-graph,.weight-graph) :is(svg,canvas){
+  display:block;width:100% !important;max-width:100%;height:auto;min-height:148px;overflow:visible;
+}
+#viewGarmin :is(.bodyweight-chart,.body-weight-chart,.weight-chart,.bodyweight-graph,.body-weight-graph,.weight-graph) :is(polyline,path.line,.chart-line,.graph-line){
+  fill:none !important;stroke:#a3e635 !important;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 0 7px rgba(163,230,53,.5));
+}
+#viewGarmin :is(.bodyweight-chart,.body-weight-chart,.weight-chart,.bodyweight-graph,.body-weight-graph,.weight-graph) :is(path.area,.chart-area,.graph-area){
+  fill:rgba(163,230,53,.14) !important;stroke:none !important;
+}
+#viewGarmin :is(.bodyweight-chart,.body-weight-chart,.weight-chart,.bodyweight-graph,.body-weight-graph,.weight-graph) circle{
+  fill:#0d0f14 !important;stroke:#a3e635 !important;stroke-width:2.5;
+}
+#viewGarmin :is(.bodyweight-chart,.body-weight-chart,.weight-chart,.bodyweight-graph,.body-weight-graph,.weight-graph) text{fill:#9ca3af;font-size:11px;font-weight:650}
+#viewGarmin :is(.bodyweight-form,.body-weight-form,.weight-form,.bodyweight-controls,.body-weight-controls,.weight-controls){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;width:100%;max-width:100%;min-width:0;
+}
+#viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card) label{
+  display:grid;gap:7px;min-width:0;color:#d4d4d8;font-size:.82rem;font-weight:750;
+}
+#viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card) :is(input,select){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:52px;padding:0 16px;
+  border-radius:999px !important;border:1px solid rgba(255,255,255,.17) !important;
+  background:linear-gradient(180deg,#171a22,#11131a) !important;color:#fff !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);font:inherit;font-weight:700;outline:none;
+}
+#viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card) :is(input,select):focus{
+  border-color:rgba(163,230,53,.75) !important;box-shadow:0 0 0 3px rgba(163,230,53,.16),inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+#viewGarmin :is(.bodyweight-add,.body-weight-add,.weight-add,.bodyweight-save,.body-weight-save,.weight-save),
+#viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card) button[type="submit"]{
+  grid-column:1/-1;width:100%;min-height:52px;padding:0 18px;border:0;border-radius:999px;
+  background:linear-gradient(180deg,#bef264,#a3e635) !important;color:#000 !important;
+  font:inherit;font-weight:850;box-shadow:0 10px 26px rgba(163,230,53,.28),inset 0 1px 0 rgba(255,255,255,.45);
+  transition:transform .16s ease,box-shadow .16s ease;
+}
+#viewGarmin :is(.bodyweight-add,.body-weight-add,.weight-add,.bodyweight-save,.body-weight-save,.weight-save):active,
+#viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card) button[type="submit"]:active{
+  transform:scale(.985);box-shadow:0 6px 20px rgba(163,230,53,.42),inset 0 1px 0 rgba(255,255,255,.45);
+}
+#viewGarmin :is(.bodyweight-history,.body-weight-history,.weight-history,.bodyweight-list,.body-weight-list,.weight-list){
+  display:grid;width:100%;max-width:100%;min-width:0;margin:16px 0 0;padding:0;list-style:none;
+}
+#viewGarmin :is(.bodyweight-history-item,.body-weight-history-item,.weight-history-item,.bodyweight-item,.body-weight-item,.weight-item,.bodyweight-row,.body-weight-row,.weight-row,.bodyweight-entry,.body-weight-entry,.weight-entry){
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;min-height:48px;padding:10px 2px;
+  border-top:1px solid rgba(255,255,255,.1);color:#e4e4e7;overflow-wrap:anywhere;
+}
+#viewGarmin :is(.bodyweight-history-item,.body-weight-history-item,.weight-history-item,.bodyweight-item,.body-weight-item,.weight-item,.bodyweight-row,.body-weight-row,.weight-row,.bodyweight-entry,.body-weight-entry,.weight-entry) :is(time,.date,.bodyweight-date,.weight-date){color:#9ca3af;font-size:.88rem}
+#viewGarmin :is(.bodyweight-history-item,.body-weight-history-item,.weight-history-item,.bodyweight-item,.body-weight-item,.weight-item,.bodyweight-row,.body-weight-row,.weight-row,.bodyweight-entry,.body-weight-entry,.weight-entry) :is(strong,.value,.bodyweight-kg,.weight-kg){color:#fff;font-weight:850;white-space:nowrap}
+#viewGarmin :is(.bodyweight-delete,.body-weight-delete,.weight-delete,.bodyweight-remove,.body-weight-remove,.weight-remove){
+  flex:0 0 auto;min-width:38px;min-height:38px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:#d4d4d8;font:inherit;font-weight:750;
+}
+#viewGarmin :is(.bodyweight-empty,.body-weight-empty,.weight-empty){margin:0;padding:18px 8px;color:#9ca3af;text-align:center;line-height:1.45}
+@media (max-width:420px){
+  #viewGarmin :is(#bodyweightSection,#bodyWeightSection,.bodyweight-section,.body-weight-section,.bodyweight-card,.body-weight-card,.weight-section,.weight-card){padding:16px 14px}
+  #viewGarmin :is(.bodyweight-form,.body-weight-form,.weight-form,.bodyweight-controls,.body-weight-controls,.weight-controls){grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){
+  #viewGarmin :is(.bodyweight-add,.body-weight-add,.weight-add,.bodyweight-save,.body-weight-save,.weight-save){transition:none}
+}
+#viewGarmin .body-weight-card [hidden]{display:none !important}
+#viewGarmin .body-weight-heading-row{margin:0 0 14px}
+#viewGarmin #bodyWeightHeading{margin:0;color:#fff;font-size:1.35rem !important;font-weight:850;letter-spacing:-.02em}
+#viewGarmin .body-weight-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:14px}
+#viewGarmin .body-weight-stat{
+  box-sizing:border-box;min-width:0;padding:12px 14px;border-radius:10px;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.1);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+#viewGarmin .body-weight-stat-label{display:block;margin-bottom:4px;color:#9ca3af;font-size:.78rem;font-weight:750}
+#viewGarmin .body-weight-stat-value{display:block;color:#fff;font-size:1.2rem;font-weight:850;line-height:1.15;overflow-wrap:anywhere}
+#viewGarmin #bodyWeightLatest{color:#a3e635}
+#viewGarmin .body-weight-form .field{display:grid;gap:7px;min-width:0}
+#viewGarmin .body-weight-status{min-height:1.25em;margin:10px 2px 0;color:#9ca3af;font-size:.86rem}
+#viewGarmin .body-weight-history-wrap{margin-top:16px}
+#viewGarmin .body-weight-history-heading{margin:0;color:#fff;font-size:1rem;font-weight:850}
+#viewGarmin .body-weight-history>li{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;min-height:48px;padding:10px 2px;
+  border-top:1px solid rgba(255,255,255,.1);color:#e4e4e7;overflow-wrap:anywhere;
+}
+#viewGarmin .body-weight-history>li button{
+  flex:0 0 auto;min-width:38px;min-height:38px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:#d4d4d8;font:inherit;font-weight:750;
+}

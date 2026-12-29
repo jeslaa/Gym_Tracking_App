@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=43">
-  <script src="app.js?v=43" defer></script>
+  <link rel="stylesheet" href="styles.css?v=44">
+  <script src="app.js?v=44" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -236,6 +236,39 @@
             <button id="garminClearSettings" class="ghost" type="button">Rensa</button>
           </div>
         </div>
+        <section id="bodyWeightSection" class="card compact-card body-weight-card" aria-labelledby="bodyWeightHeading">
+          <div class="section-heading body-weight-heading-row">
+            <h2 id="bodyWeightHeading">Kroppsvikt</h2>
+          </div>
+          <div class="body-weight-summary">
+            <div class="body-weight-stat">
+              <span class="body-weight-stat-label">Senaste</span>
+              <strong id="bodyWeightLatest" class="body-weight-stat-value">–</strong>
+            </div>
+            <div class="body-weight-stat">
+              <span class="body-weight-stat-label">Förändring</span>
+              <strong id="bodyWeightChange" class="body-weight-stat-value">–</strong>
+            </div>
+          </div>
+          <div id="bodyWeightSummary"></div><div id="bodyWeightChart" class="body-weight-chart" role="img" aria-label="Graf över kroppsvikt över tid"></div>
+          <p id="bodyWeightEmpty" class="empty body-weight-empty">Logga din första kroppsvikt så visas grafen här.</p>
+          <form id="bodyWeightForm" class="body-weight-form">
+            <div class="field">
+              <label for="bodyWeightDate">Datum</label>
+              <input id="bodyWeightDate" name="bodyWeightDate" type="date" required>
+            </div>
+            <div class="field">
+              <label for="bodyWeightKg">Vikt (kg)</label>
+              <input id="bodyWeightInput" name="bodyWeightKg" type="text" inputmode="decimal" placeholder="T.ex. 82,5" autocomplete="off" required>
+            </div>
+            <button id="bodyWeightSave" class="primary body-weight-save" type="submit">Spara</button>
+          </form>
+          <p id="bodyWeightError" class="muted body-weight-status" aria-live="polite"></p>
+          <div class="body-weight-history-wrap">
+            <h3 id="bodyWeightHistoryHeading" class="body-weight-history-heading">Historik</h3>
+            <ul id="bodyWeightHistory" class="body-weight-history"></ul>
+          </div>
+        </section>
       </section>
     </div>
 

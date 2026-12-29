@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='43';
+  const APP_VERSION='44';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -355,14 +355,33 @@
         startedAt: String(raw.activeTemplateSession.startedAt || new Date().toISOString()),
       };
     }
+    const bodyWeights = [];
+    const bodyWeightIds = new Set();
+    const bodyWeightDates = new Set();
+    if (Array.isArray(raw.bodyWeights)) {
+      for (const item of raw.bodyWeights) {
+        if (!isPlainObject(item)) continue;
+        const date = String(item.date ?? '');
+        const weight = typeof item.weight === 'string'
+          ? Number(item.weight.trim().replace(',', '.')) : Number(item.weight);
+        const id = String(item.id || uid());
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || bodyWeightDates.has(date)
+            || bodyWeightIds.has(id) || !Number.isFinite(weight) || weight < 10 || weight > 500) continue;
+        const parsed = new Date(`${date}T00:00:00`);
+        if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== date) continue;
+        bodyWeightIds.add(id); bodyWeightDates.add(date);
+        bodyWeights.push({ id, date, weight: Math.round(weight * 10) / 10 });
+      }
+      bodyWeights.sort((a, b) => a.date.localeCompare(b.date));
+    }
     const selectedExerciseId = exerciseIds.has(String(raw.selectedExerciseId))
       ? String(raw.selectedExerciseId)
       : (exercises[0]?.id ?? null);
 
-    return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId };
+    return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
   }
 
-  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null };
+  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
 
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
@@ -393,7 +412,8 @@
     return record;
   }
 
-  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null) {
+  function compactBodyWeight(entry) { return { i: entry.id, d: entry.date, w: entry.weight }; }
+  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null, bodyWeights = []) {
     return sanitizeData({
       exercises: exercises.map((item) => ({
         id: item.i,
@@ -420,6 +440,8 @@
       }) : item),
       activeTemplateSession,
       selectedExerciseId,
+      bodyWeights: (Array.isArray(bodyWeights) ? bodyWeights : []).map((item) =>
+        isPlainObject(item) && item.i ? { id: item.i, date: item.d, weight: item.w } : item),
     });
   }
 
@@ -436,7 +458,7 @@
           localStorage.removeItem(STORAGE_KEY);
         } catch { /* backup is best effort */ }
       }
-      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null };
+      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
     }
   }
 
@@ -476,16 +498,17 @@
 
   async function readDatabase() {
     const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
-    const [exercises, workouts, selected, templates, activeTemplateSession] = await Promise.all([
+    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights] = await Promise.all([
       idbRequest(tx.objectStore('exercises').getAll()),
       idbRequest(tx.objectStore('workouts').getAll()),
       idbRequest(tx.objectStore('meta').get('selected')),
       idbRequest(tx.objectStore('meta').get('templates')),
       idbRequest(tx.objectStore('meta').get('activeTemplateSession')),
+      idbRequest(tx.objectStore('meta').get('bodyWeights')),
     ]);
     return {
       exercises, workouts, selectedExerciseId: selected?.v ?? null,
-      templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null,
+      templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null, bodyWeights: bodyWeights?.v ?? [],
     };
   }
 
@@ -503,6 +526,7 @@
       meta.put({ k: 'selected', v: data.selectedExerciseId });
       meta.put({ k: 'templates', v: (data.templates || []).map(compactTemplate) });
       meta.put({ k: 'activeTemplateSession', v: data.activeTemplateSession || null });
+      meta.put({ k: 'bodyWeights', v: (data.bodyWeights || []).map(compactBodyWeight) });
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => reject(tx.error || new Error('IndexedDB-fel'));
       tx.onabort = () => reject(tx.error || new Error('IndexedDB avbruten'));
@@ -517,6 +541,7 @@
       t: (data.templates || []).map(compactTemplate),
       a: data.activeTemplateSession || null,
       s: data.selectedExerciseId,
+      b: (data.bodyWeights || []).map(compactBodyWeight),
     };
     const bytes = new Blob([JSON.stringify(compact)]).size;
     const kb = bytes / 1024;
@@ -552,9 +577,9 @@
       usingIndexedDb = true;
       const stored = await readDatabase();
       if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId
-          || stored.templates?.length || stored.activeTemplateSession) {
+          || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length) {
         data = expandData(stored.exercises, stored.workouts, stored.selectedExerciseId,
-          stored.templates, stored.activeTemplateSession);
+          stored.templates, stored.activeTemplateSession, stored.bodyWeights);
       } else {
         const legacy = parseLegacyData();
         if (legacy) {
@@ -571,7 +596,7 @@
     } catch {
       usingIndexedDb = false;
       db = null;
-      data = parseLegacyData() || { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null };
+      data = parseLegacyData() || { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
     }
     updateStorageInfo();
   }
@@ -623,6 +648,7 @@
   async function restoreSnapshot(snapshot, message) {
     data = JSON.parse(JSON.stringify(snapshot));
     data.templates = Array.isArray(data.templates) ? data.templates : [];
+    data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
     data.activeTemplateSession = data.activeTemplateSession || null;
     historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
     if (!await saveData()) return;
@@ -1481,7 +1507,7 @@
   }
 
   function render() {
-    for (const renderPart of [renderCategories, renderWeeklySummary, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory]) {
+    for (const renderPart of [renderCategories, renderWeeklySummary, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
       try { renderPart(); } catch { /* keep other views rendering */ }
     }
   }
@@ -2587,6 +2613,138 @@
   syncStopwatchTimer();
 
 
+
+
+  // Body weight lives at the bottom of the Garmin tab.
+  function sortedBodyWeights() {
+    return [...(data.bodyWeights || [])].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function bodyWeightChart(entries) {
+    if (!entries.length) return '<p class="body-weight-empty muted">Logga din första kroppsvikt för att se grafen.</p>';
+    const width = 360; const height = 200;
+    const margin = { left: 42, right: 16, top: 22, bottom: 30 };
+    const plotW = width - margin.left - margin.right;
+    const plotH = height - margin.top - margin.bottom;
+    const baseline = margin.top + plotH;
+    const values = entries.map((e) => e.weight);
+    let min = Math.min(...values); let max = Math.max(...values);
+    if (min === max) { min -= 1; max += 1; } else { const pad = (max - min) * 0.15; min -= pad; max += pad; }
+    const times = entries.map((e) => Date.parse(`${e.date}T00:00:00Z`));
+    const minT = Math.min(...times); const maxT = Math.max(...times);
+    const coords = entries.map((e, i) => [
+      entries.length === 1 || minT === maxT ? margin.left + plotW / 2
+        : margin.left + ((times[i] - minT) / (maxT - minT)) * plotW,
+      margin.top + (1 - (e.weight - min) / (max - min)) * plotH,
+    ]);
+    const ticks = [min, (min + max) / 2, max];
+    const grid = ticks.map((tick) => {
+      const y = margin.top + (1 - (tick - min) / (max - min)) * plotH;
+      return `<line x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}" stroke="#2A2A2E"/><text x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle" fill="#A1A1AA" font-size="11">${escapeHtml(numberFormat.format(tick))}</text>`;
+    }).join('');
+    let body = '';
+    if (entries.length > 1) {
+      const line = smoothPath(coords, margin.top, baseline);
+      body = `<path d="${line} L${coords.at(-1)[0].toFixed(1)},${baseline} L${coords[0][0].toFixed(1)},${baseline} Z" fill="url(#bodyWeightGradient)"/><path d="${line}" fill="none" stroke="url(#bodyWeightLine)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    const dots = coords.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === coords.length - 1 ? 5 : 3}" fill="#111113" stroke="${i === coords.length - 1 ? '#A3E635' : '#22D3EE'}" stroke-width="2.5"/>`).join('');
+    const [lx, ly] = coords.at(-1);
+    const labelY = ly < margin.top + 22 ? ly + 24 : ly - 14;
+    const first = entries[0]; const latest = entries.at(-1);
+    return `<svg class="body-weight-chart-svg chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" role="img" aria-label="Kroppsvikt från ${escapeHtml(formatKg(first.weight))} ${escapeHtml(formatDate(first.date))} till ${escapeHtml(formatKg(latest.weight))} ${escapeHtml(formatDate(latest.date))}">
+      <defs><linearGradient id="bodyWeightLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#A3E635"/><stop offset="55%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
+      <linearGradient id="bodyWeightGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#A3E635" stop-opacity="0.28"/><stop offset="100%" stop-color="#22D3EE" stop-opacity="0.04"/></linearGradient></defs>
+      <text x="${margin.left - 8}" y="12" text-anchor="end" fill="#A1A1AA" font-size="11">kg</text>${grid}${body}${dots}
+      <text x="${lx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${lx > width - 48 ? 'end' : 'middle'}" fill="#F4F4F5" font-weight="700">${escapeHtml(formatKg(latest.weight))}</text>
+      <text x="${margin.left}" y="${height - 8}" fill="#A1A1AA" font-size="11">${escapeHtml(formatDayMonth(first.date))}</text>
+      ${entries.length > 1 ? `<text x="${width - margin.right}" y="${height - 8}" text-anchor="end" fill="#A1A1AA" font-size="11">${escapeHtml(formatDayMonth(latest.date))}</text>` : ''}
+    </svg>`;
+  }
+  function ensureBodyWeightSection() {
+    let section = $('bodyWeightSection') || document.querySelector('.body-weight-section');
+    const view = els.garminView || $('viewGarmin');
+    if (!view) return null;
+    if (!section) {
+      section = document.createElement('section');
+      section.id = 'bodyWeightSection';
+      section.className = 'body-weight-section card';
+      view.appendChild(section);
+    } else if (section.parentElement !== view || view.lastElementChild !== section) {
+      view.appendChild(section);
+    }
+    if (!section.dataset.bound) {
+      section.innerHTML = `
+        <div class="body-weight-head"><h3>Kroppsvikt</h3><p class="muted">Följ din vikt över tid.</p></div>
+        <div class="body-weight-summary" id="bodyWeightSummary"></div>
+        <div class="body-weight-chart" id="bodyWeightChart"></div>
+        <form class="body-weight-form" id="bodyWeightForm" novalidate>
+          <label>Datum<input id="bodyWeightDate" type="date" required></label>
+          <label>Vikt (kg)<input id="bodyWeightInput" type="text" inputmode="decimal" placeholder="T.ex. 82,5" required></label>
+          <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">Spara vikt</button>
+          <p class="body-weight-error" id="bodyWeightError" role="alert"></p>
+        </form>
+        <div class="body-weight-history" id="bodyWeightHistory"></div>`;
+      section.dataset.bound = '1';
+      $('bodyWeightForm')?.addEventListener('submit', saveBodyWeight);
+      section.addEventListener('click', deleteBodyWeight);
+    }
+    return section;
+  }
+  function renderBodyWeight() {
+    const section = ensureBodyWeightSection();
+    if (!section) return;
+    const entries = sortedBodyWeights();
+    const latest = entries.at(-1) || null;
+    const previous = entries.at(-2) || null;
+    const first = entries[0] || null;
+    const fmtChange = (value) => `${value > 0 ? '+' : ''}${numberFormat.format(value)} kg`;
+    const summary = $('bodyWeightSummary');
+    if (summary) summary.innerHTML = latest ? `
+      <div class="body-weight-kpi"><span>Senaste</span><strong>${escapeHtml(formatKg(latest.weight))}</strong><small>${escapeHtml(formatDate(latest.date))}</small></div>
+      <div class="body-weight-kpi"><span>Sedan förra</span><strong>${previous ? escapeHtml(fmtChange(latest.weight - previous.weight)) : '–'}</strong></div>
+      <div class="body-weight-kpi"><span>Totalt</span><strong>${first && entries.length > 1 ? escapeHtml(fmtChange(latest.weight - first.weight)) : '–'}</strong></div>`
+      : '<p class="muted">Ingen kroppsvikt loggad ännu.</p>';
+    const chart = $('bodyWeightChart');
+    if (chart) chart.innerHTML = bodyWeightChart(entries);
+    const dateInput = $('bodyWeightDate');
+    if (dateInput && !dateInput.value) dateInput.value = localDateString();
+    const history = $('bodyWeightHistory');
+    if (history) history.innerHTML = entries.length ? `
+      <h4>Historik</h4><ul class="body-weight-list">${[...entries].reverse().map((entry) => `
+        <li class="body-weight-item"><span>${escapeHtml(formatDate(entry.date))}</span><strong>${escapeHtml(formatKg(entry.weight))}</strong>
+        <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="Ta bort kroppsvikt ${escapeHtml(formatKg(entry.weight))} ${escapeHtml(formatDate(entry.date))}">Ta bort</button></li>`).join('')}
+      </ul>` : '';
+  }
+  async function saveBodyWeight(event) {
+    event.preventDefault();
+    const date = $('bodyWeightDate')?.value || '';
+    const weight = parseDecimal($('bodyWeightInput')?.value);
+    const error = $('bodyWeightError');
+    const fail = (message, id) => { if (error) error.textContent = message; $(id)?.focus({ preventScroll: true }); };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('Välj ett giltigt datum.', 'bodyWeightDate');
+    const parsed = new Date(`${date}T00:00:00`);
+    if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== date) return fail('Välj ett giltigt datum.', 'bodyWeightDate');
+    if (date > localDateString()) return fail('Datumet kan inte vara i framtiden.', 'bodyWeightDate');
+    if (!Number.isFinite(weight) || weight < 10 || weight > 500) return fail('Ange en vikt mellan 10 och 500 kg, t.ex. 82,5.', 'bodyWeightInput');
+    if (error) error.textContent = '';
+    const snapshot = snapshotData();
+    data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
+    const existing = data.bodyWeights.find((entry) => entry.date === date);
+    if (existing) existing.weight = Math.round(weight * 10) / 10;
+    else data.bodyWeights.push({ id: uid(), date, weight: Math.round(weight * 10) / 10 });
+    if (!await saveData()) { data = snapshot; renderBodyWeight(); return; }
+    const input = $('bodyWeightInput'); if (input) input.value = '';
+    renderBodyWeight();
+    showToast(existing ? 'Kroppsvikten uppdaterades.' : 'Kroppsvikten sparades.');
+  }
+  async function deleteBodyWeight(event) {
+    const button = event.target.closest('[data-body-weight-delete]');
+    if (!button) return;
+    const snapshot = snapshotData();
+    data.bodyWeights = (data.bodyWeights || []).filter((entry) => entry.id !== button.dataset.bodyWeightDelete);
+    if (!await saveData()) { data = snapshot; renderBodyWeight(); return; }
+    renderBodyWeight();
+    showToast('Kroppsvikten togs bort.', { label: 'Ångra', onClick: () => restoreSnapshot(snapshot, 'Kroppsvikten återställdes.') });
+  }
 
   // Garmin overview via a private proxy. Settings/cache stay outside export data.
   const GARMIN_SETTINGS_KEY = 'gymlogg-garmin-settings-v1';
