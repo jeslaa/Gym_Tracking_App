@@ -4605,3 +4605,13 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
   #exerciseView .detail-topbar{row-gap:12px;column-gap:9px}
   #exerciseView .detail-actions{gap:6px}
 }
+
+/* v83: övningstiteln (+ meta) alignas med resterande innehåll på
+   sidan: samma indrag som kortens innerpadding (.view > .card
+   padding 20px, 18px vid ≤360px), så titelns vänster-/högerkant
+   linjerar med innehållet i progressions-/logg-/historikkorten
+   i stället för kortens ytterkant. Pil + Redigera/Ta bort orörda. */
+#exerciseView .detail-title-wrap{padding-inline:20px}
+@media (max-width:360px){
+  #exerciseView .detail-title-wrap{padding-inline:18px}
+}
