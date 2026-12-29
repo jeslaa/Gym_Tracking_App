@@ -4268,3 +4268,49 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 .exercise-note-input::placeholder{color:#71717a}
 .exercise-note-input:focus-visible{outline:2px solid #a3e635;outline-offset:2px;border-color:#a3e635}
 .exercise-note-hint{margin:6px 0 0;color:#a1a1aa;font-size:.78rem;line-height:1.35}
+
+/* V70: kompakt klocka i loggning — clean */
+.log-clock{
+  display:flex;align-items:center;gap:8px;box-sizing:border-box;
+  width:100%;min-width:0;margin:0 0 12px;padding:6px 6px 6px 12px;
+  border:1px solid rgba(255,255,255,.12);border-top-color:rgba(255,255,255,.22);
+  border-radius:999px;background:linear-gradient(180deg,#12141c,#0d0f14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 4px 10px rgba(0,0,0,.35);
+}
+.log-clock-icon{display:grid;place-items:center;flex:0 0 auto;color:#a3e635}
+.log-clock-icon svg{width:19px;height:19px}
+.log-clock-label{flex:0 0 auto;color:#a1a1aa;font-size:.8rem;font-weight:750;letter-spacing:.02em}
+.log-clock-time{
+  flex:1 1 auto;min-width:0;color:#fff;font-size:1.05rem;font-weight:820;
+  line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.log-clock.is-running{border-color:rgba(163,230,53,.5)}
+.log-clock.is-running .log-clock-time{color:#a3e635;text-shadow:0 0 16px rgba(163,230,53,.35)}
+.log-clock-toggle,.log-clock-reset{
+  flex:0 0 auto;min-height:38px;border-radius:999px;font:inherit;cursor:pointer;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s ease;
+}
+.log-clock-toggle{
+  min-width:78px;padding:8px 14px;border:0;background:#a3e635;color:#0a0f05;
+  font-size:.88rem;font-weight:820;
+}
+.log-clock.is-running .log-clock-toggle{background:rgba(163,230,53,.14);color:#a3e635;box-shadow:inset 0 0 0 1px rgba(163,230,53,.55)}
+.log-clock-reset{
+  display:grid;place-items:center;width:38px;min-width:38px;padding:0;
+  border:1px solid rgba(255,255,255,.16);background:transparent;color:#d4d4d8;
+}
+.log-clock-reset svg{width:17px;height:17px}
+.log-clock-toggle:active,.log-clock-reset:active{transform:scale(.97)}
+.log-clock-toggle:focus-visible,.log-clock-reset:focus-visible{outline:2px solid #a3e635;outline-offset:2px}
+.log-clock-reset:disabled{opacity:.35;cursor:default;transform:none}
+.template-run-card .log-clock{margin-top:12px}
+@media (max-width:380px){
+  .log-clock{gap:6px;padding-left:10px}
+  .log-clock-label{display:none}
+  .log-clock-time{font-size:1rem}
+  .log-clock-toggle{min-width:70px;padding-inline:11px}
+}
+@media (prefers-reduced-motion:reduce){
+  .log-clock-toggle,.log-clock-reset{transition:none}
+  .log-clock.is-running .log-clock-time{text-shadow:none}
+}

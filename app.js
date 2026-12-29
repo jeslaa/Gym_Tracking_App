@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='69';
+  const APP_VERSION='70';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -205,6 +205,8 @@
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
+  const inlineStopwatches = []; // stoppur inuti loggningen (detalj + snabblogg)
+  let inlineClockTimer = null;
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
   document.documentElement.style.overflowX = 'clip';
@@ -3314,8 +3316,9 @@
     }
     if (els.stopwatchLapBtn) els.stopwatchLapBtn.disabled = !stopwatch.running || elapsed <= 0;
     if (els.stopwatchResetBtn) {
-      els.stopwatchResetBtn.disabled = stopwatch.running || (elapsed <= 0 && !stopwatch.laps.length);
+      els.stopwatchResetBtn.disabled = elapsed <= 0 && !stopwatch.laps.length;
     }
+    renderInlineStopwatches(elapsed);
     if (els.stopwatchStatus) {
       els.stopwatchStatus.textContent = stopwatch.running ? 'Stoppuret går' : (elapsed > 0 ? 'Pausat' : 'Redo');
     }
@@ -3333,17 +3336,30 @@
     }
   }
 
-  function syncStopwatchTimer() {
-    if (stopwatch.running && !stopwatchTimer) {
-      stopwatchTimer = window.setInterval(renderStopwatch, 50);
-    } else if (!stopwatch.running && stopwatchTimer) {
-      window.clearInterval(stopwatchTimer);
-      stopwatchTimer = null;
-    }
-    renderStopwatch();
+
+  // --- Stoppur/klocka inuti loggningen: samma timer som Stoppur-fliken,
+  // synlig och styrbar direkt i detaljloggningen och snabbloggen,
+  // utan flikbyte. Injiceras av JS (eller kopplas till befintlig markup
+  // om HTML redan har en inline-stoppur-widget på platsen).
+  function formatClockNow() {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   }
 
-  els.stopwatchStartBtn?.addEventListener('click', () => {
+  function renderInlineStopwatches(elapsed = stopwatchElapsed()) {
+    for (const widget of inlineStopwatches) {
+      if (widget.display) widget.display.textContent = formatStopwatch(elapsed);
+      if (widget.clock) widget.clock.textContent = formatClockNow();
+      if (widget.toggleBtn) {
+        widget.toggleBtn.textContent = stopwatch.running ? 'Pausa' : (elapsed > 0 ? 'Fortsätt' : 'Starta');
+        widget.toggleBtn.setAttribute('aria-pressed', String(stopwatch.running));
+      }
+      if (widget.resetBtn) widget.resetBtn.disabled = elapsed <= 0 && !stopwatch.laps.length;
+      widget.root.classList.toggle('is-running', stopwatch.running);
+    }
+  }
+
+  function toggleStopwatch() {
     if (stopwatch.running) {
       stopwatch.elapsedBefore = stopwatchElapsed();
       stopwatch.running = false;
@@ -3354,7 +3370,108 @@
     }
     saveStopwatch();
     syncStopwatchTimer();
-  });
+  }
+
+  function resetStopwatch() {
+    if (stopwatchElapsed() <= 0 && !stopwatch.laps.length) return;
+    stopwatch = { running: false, startedAt: null, elapsedBefore: 0, laps: [] };
+    saveStopwatch();
+    syncStopwatchTimer();
+  }
+
+  function ensureInlineStopwatchStyles() {
+    if ($('inlineStopwatchStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'inlineStopwatchStyles';
+    style.textContent = `
+      .inline-stopwatch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;
+        margin:0 0 14px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);
+        border-radius:14px;background:var(--inset,var(--card-2,#f8fafc))}
+      .inline-stopwatch-main{display:flex;align-items:baseline;gap:8px;min-width:0;margin-right:auto}
+      .inline-stopwatch-label{color:var(--muted,#64748b);font-size:.78rem;font-weight:750;
+        letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+      .inline-stopwatch-time{color:var(--text,#0f172a);font-size:1.45rem;line-height:1;
+        font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .inline-stopwatch.is-running .inline-stopwatch-time{color:var(--lime,#65a30d)}
+      .inline-stopwatch-clock{color:var(--muted,#64748b);font-size:.85rem;font-weight:650;
+        font-variant-numeric:tabular-nums;white-space:nowrap}
+      .inline-stopwatch-actions{display:flex;gap:8px;flex:0 0 auto}
+      .inline-stopwatch-actions button{min-height:42px;padding-inline:14px;white-space:nowrap}
+      .inline-stopwatch-actions .primary{background:var(--lime,#a6e86b);color:var(--lime-text,#14240a)}
+      @media (max-width:360px){.inline-stopwatch{gap:8px;padding:9px 10px}
+        .inline-stopwatch-time{font-size:1.25rem}
+        .inline-stopwatch-actions button{padding-inline:10px}}`;
+    document.head?.appendChild(style);
+  }
+
+  function wireInlineStopwatch(root) {
+    if (!root || root.dataset.inlineStopwatchWired) return;
+    root.dataset.inlineStopwatchWired = 'true';
+    root.classList.add('inline-stopwatch');
+    if (!root.querySelector('[data-stopwatch-action],button')) {
+      root.innerHTML = `
+        <span class="inline-stopwatch-main">
+          <span class="inline-stopwatch-label">Stoppur</span>
+          <output class="inline-stopwatch-time" data-stopwatch-display aria-live="off">00:00,0</output>
+          <span class="inline-stopwatch-clock" data-clock-now aria-label="Klockan nu"></span>
+        </span>
+        <span class="inline-stopwatch-actions">
+          <button class="primary" type="button" data-stopwatch-action="toggle" aria-pressed="false">Starta</button>
+          <button class="ghost" type="button" data-stopwatch-action="reset" disabled>Nollställ</button>
+        </span>`;
+    }
+    const buttons = [...root.querySelectorAll('button')];
+    const toggleBtn = root.querySelector('[data-stopwatch-action="toggle"]')
+      || buttons.find((btn) => /starta|pausa|fortsätt/i.test(btn.textContent)) || buttons[0] || null;
+    const resetBtn = root.querySelector('[data-stopwatch-action="reset"]')
+      || buttons.find((btn) => /nollställ|reset/i.test(btn.textContent)) || null;
+    const display = root.querySelector('[data-stopwatch-display],.inline-stopwatch-time,.stopwatch-time,output,time,strong');
+    const clock = root.querySelector('[data-clock-now],.inline-stopwatch-clock');
+    for (const btn of [toggleBtn, resetBtn]) if (btn) btn.type = 'button';
+    toggleBtn?.addEventListener('click', toggleStopwatch);
+    resetBtn?.addEventListener('click', resetStopwatch);
+    inlineStopwatches.push({ root, display, clock, toggleBtn, resetBtn });
+  }
+
+  function ensureInlineStopwatches() {
+    ensureInlineStopwatchStyles();
+    const places = [
+      // Detalj: överst i Logga pass-kortet, direkt synlig vid loggning.
+      { container: els.logSection, anchor: els.logForm || els.logEmpty },
+      // Snabblogg: överst i formuläret, synlig direkt när dialogen öppnas.
+      { container: els.quickLogForm || els.quickLogDialog, anchor: els.quickLogForm?.firstElementChild },
+    ];
+    for (const { container, anchor } of places) {
+      if (!container) continue;
+      const existing = container.querySelector(
+        '[data-inline-stopwatch],.inline-stopwatch,#detailStopwatch,#logStopwatch,#quickStopwatch,#quickLogStopwatch');
+      if (existing) { wireInlineStopwatch(existing); continue; }
+      const root = document.createElement('div');
+      root.dataset.inlineStopwatch = 'true';
+      root.setAttribute('role', 'group');
+      root.setAttribute('aria-label', 'Stoppur');
+      if (anchor && anchor.parentNode === container) container.insertBefore(root, anchor);
+      else container.prepend(root);
+      wireInlineStopwatch(root);
+    }
+    if (!inlineClockTimer) {
+      // Håll väggklockan aktuell även när stoppuret står stilla.
+      inlineClockTimer = window.setInterval(() => renderInlineStopwatches(), 15000);
+    }
+    renderInlineStopwatches();
+  }
+
+  function syncStopwatchTimer() {
+    if (stopwatch.running && !stopwatchTimer) {
+      stopwatchTimer = window.setInterval(renderStopwatch, 50);
+    } else if (!stopwatch.running && stopwatchTimer) {
+      window.clearInterval(stopwatchTimer);
+      stopwatchTimer = null;
+    }
+    renderStopwatch();
+  }
+
+  els.stopwatchStartBtn?.addEventListener('click', toggleStopwatch);
 
   els.stopwatchLapBtn?.addEventListener('click', () => {
     const elapsed = stopwatchElapsed();
@@ -3364,16 +3481,12 @@
     renderStopwatch();
   });
 
-  els.stopwatchResetBtn?.addEventListener('click', () => {
-    if (stopwatch.running) return;
-    stopwatch = { running: false, startedAt: null, elapsedBefore: 0, laps: [] };
-    saveStopwatch();
-    syncStopwatchTimer();
-  });
+  els.stopwatchResetBtn?.addEventListener('click', resetStopwatch);
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') renderStopwatch();
   });
+  ensureInlineStopwatches();
   syncStopwatchTimer();
 
 
