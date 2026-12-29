@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='73';
+  const APP_VERSION='74';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -49,6 +49,7 @@
     templateRunMeta: $('templateRunMeta'),
     templateProgressFill: $('templateProgressFill'),
     templateRunList: $('templateRunList'),
+    templateAddSwapExerciseBtn: $('templateAddSwapExerciseBtn'),
     templateFinishBtn: $('templateFinishBtn'),
     templateCancelBtn: $('templateCancelBtn'),
     templateEditorBackdrop: $('templateEditorBackdrop'),
@@ -200,6 +201,9 @@
   let templateDraftExerciseIds = [];
   let templateEditorReturnFocus = null;
   let templatesScrollY = 0;
+  let templateSessionEditorReturnFocus = null;
+  let templateSessionEditorMode = 'add'; // 'add' | 'swap' (bara pågående pass)
+  let templateSessionEditorSource = 'existing'; // 'existing' | 'new'
   let editExerciseReturnFocus = null;
   let editWorkoutId = null;
   let editWorkoutReturnFocus = null;
@@ -545,13 +549,23 @@
     if (isPlainObject(raw.activeTemplateSession) && templateIds.has(String(raw.activeTemplateSession.templateId))) {
       const template = templates.find((item) => item.id === String(raw.activeTemplateSession.templateId));
       const seen = new Set();
+      // Pågående pass har en egen övningslista (snapshot av mallen vid start),
+      // så övningar kan läggas till/bytas ut i passet utan att mallen ändras.
+      // Äldre sparade pass saknar listan och faller tillbaka på mallens.
+      const sessionSeen = new Set();
+      const sessionExerciseIds = (Array.isArray(raw.activeTemplateSession.exerciseIds)
+        ? raw.activeTemplateSession.exerciseIds : []).map(String)
+        .filter((id) => exerciseIds.has(id) && !sessionSeen.has(id) && sessionSeen.add(id));
+      const exerciseIdsForSession = sessionExerciseIds.length
+        ? sessionExerciseIds : [...template.exerciseIds];
       activeTemplateSession = {
         templateId: template.id,
+        exerciseIds: exerciseIdsForSession,
         date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.activeTemplateSession.date || ''))
           ? String(raw.activeTemplateSession.date) : localDateString(),
         completedExerciseIds: (Array.isArray(raw.activeTemplateSession.completedExerciseIds)
           ? raw.activeTemplateSession.completedExerciseIds : []).map(String)
-          .filter((id) => template.exerciseIds.includes(id) && !seen.has(id) && seen.add(id)),
+          .filter((id) => exerciseIdsForSession.includes(id) && !seen.has(id) && seen.add(id)),
         startedAt: String(raw.activeTemplateSession.startedAt || new Date().toISOString()),
       };
     }
@@ -1257,6 +1271,17 @@
 
   function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
 
+  // Övningarna i det pågående passet. Faller tillbaka på mallens lista för
+  // pass som startades innan sessionen fick en egen lista.
+  function sessionExerciseIds(session = data.activeTemplateSession,
+    template = session ? templateById(session.templateId) : null) {
+    const known = new Set(data.exercises.map((exercise) => exercise.id));
+    const seen = new Set();
+    const ids = (Array.isArray(session?.exerciseIds) ? session.exerciseIds : [])
+      .map(String).filter((id) => known.has(id) && !seen.has(id) && seen.add(id));
+    return ids.length ? ids : [...(template?.exerciseIds || [])];
+  }
+
   function renderTemplates() {
     const list = els.templateList || $('templateList');
     if (!list) return;
@@ -1287,6 +1312,8 @@
     if (!list) return;
     const session = data.activeTemplateSession;
     const template = session ? templateById(session.templateId) : null;
+    const addSwapBtn = ensureTemplateAddSwapButton();
+    if (addSwapBtn) addSwapBtn.hidden = !template;
     if (!template) {
       if (els.templateRunHeading) els.templateRunHeading.textContent = 'Mallar';
       if (els.templateRunMeta) els.templateRunMeta.textContent = 'Inget pågående pass.';
@@ -1294,19 +1321,20 @@
       list.innerHTML = '<p class="empty">Starta en mall för att börja passet.</p>';
       return;
     }
+    const exerciseIds = sessionExerciseIds(session, template);
     const completed = new Set(session.completedExerciseIds || []);
-    const doneCount = template.exerciseIds.filter((id) => completed.has(id)).length;
-    const nextId = template.exerciseIds.find((id) => !completed.has(id));
+    const doneCount = exerciseIds.filter((id) => completed.has(id)).length;
+    const nextId = exerciseIds.find((id) => !completed.has(id));
     if (els.templateRunHeading) els.templateRunHeading.textContent = template.name;
     if (els.templateRunMeta) {
-      els.templateRunMeta.textContent = `${formatDate(session.date)} · ${doneCount} av ${template.exerciseIds.length} klara`
-        + (doneCount === template.exerciseIds.length ? ' · Passet är klart' : '');
+      els.templateRunMeta.textContent = `${formatDate(session.date)} · ${doneCount} av ${exerciseIds.length} klara`
+        + (exerciseIds.length && doneCount === exerciseIds.length ? ' · Passet är klart' : '');
     }
     if (els.templateProgressFill) {
-      els.templateProgressFill.style.width = `${template.exerciseIds.length ? (doneCount / template.exerciseIds.length) * 100 : 0}%`;
+      els.templateProgressFill.style.width = `${exerciseIds.length ? (doneCount / exerciseIds.length) * 100 : 0}%`;
     }
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
-    list.innerHTML = template.exerciseIds.map((id) => {
+    list.innerHTML = exerciseIds.map((id) => {
       const exercise = byId.get(id);
       if (!exercise) return '';
       const done = completed.has(id);
@@ -2254,7 +2282,8 @@
       }
       if (data.activeTemplateSession?.templateId !== template.id) {
         data.activeTemplateSession = {
-          templateId: template.id, date: localDateString(), completedExerciseIds: [],
+          templateId: template.id, exerciseIds: [...template.exerciseIds],
+          date: localDateString(), completedExerciseIds: [],
           startedAt: new Date().toISOString(),
         };
         saveData();
@@ -2427,6 +2456,10 @@
       ...template, exerciseIds: template.exerciseIds.filter((id) => id !== exercise.id),
     })).filter((template) => template.exerciseIds.length);
     if (data.activeTemplateSession) {
+      if (Array.isArray(data.activeTemplateSession.exerciseIds)) {
+        data.activeTemplateSession.exerciseIds =
+          data.activeTemplateSession.exerciseIds.filter((id) => id !== exercise.id);
+      }
       data.activeTemplateSession.completedExerciseIds =
         (data.activeTemplateSession.completedExerciseIds || []).filter((id) => id !== exercise.id);
       if (!templateById(data.activeTemplateSession.templateId)) data.activeTemplateSession = null;
@@ -2832,7 +2865,7 @@
   function closeModal(backdrop, dialog) {
     if (backdrop) backdrop.hidden = true;
     if (dialog) dialog.hidden = true;
-    if (![els.quickLogBackdrop, els.editExerciseBackdrop, els.editWorkoutBackdrop, els.templateEditorBackdrop || $('templateEditorBackdrop')]
+    if (![els.quickLogBackdrop, els.editExerciseBackdrop, els.editWorkoutBackdrop, els.templateEditorBackdrop || $('templateEditorBackdrop'), $('templateSessionExerciseBackdrop')]
       .some((el) => el && !el.hidden)) {
       document.body?.classList.remove('modal-open');
     }
@@ -2946,6 +2979,320 @@
   });
   els.categorySearchClear?.addEventListener('click', clearCategorySearch);
 
+  // --- Ny / byt övning i pågående mallpass ---------------------------------
+  // Ändringen gäller bara det pågående passet (sessionens egen övningslista):
+  // mallen, redan loggade set och klara övningar lämnas orörda.
+  function ensureTemplateAddSwapButton() {
+    let btn = els.templateAddSwapExerciseBtn || $('templateAddSwapExerciseBtn')
+      || document.querySelector('[data-template-add-swap-exercise]');
+    if (!btn) {
+      const list = els.templateRunList || $('templateRunList');
+      if (!list?.parentNode) return null;
+      btn = document.createElement('button');
+      btn.id = 'templateAddSwapExerciseBtn';
+      btn.type = 'button';
+      btn.className = 'template-add-swap-btn';
+      btn.dataset.templateAddSwapExercise = '';
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.innerHTML = '<span class="template-add-swap-icon" aria-hidden="true">+</span><span>Ny / byt övning</span>';
+      list.parentNode.insertBefore(btn, list.nextSibling);
+    }
+    els.templateAddSwapExerciseBtn = btn;
+    if (!btn.dataset.templateSessionBound) {
+      btn.dataset.templateSessionBound = '1';
+      btn.addEventListener('click', () => openTemplateSessionEditor(btn));
+    }
+    return btn;
+  }
+
+  function ensureTemplateSessionEditor() {
+    let backdrop = $('templateSessionExerciseBackdrop');
+    if (backdrop) return backdrop;
+    if (!$('templateSessionExerciseStyle')) {
+      const style = document.createElement('style');
+      style.id = 'templateSessionExerciseStyle';
+      style.textContent = `
+        #templateSessionExerciseBackdrop{position:fixed;inset:0;z-index:60;display:flex;
+          align-items:flex-end;justify-content:center;
+          padding:12px 12px calc(12px + env(safe-area-inset-bottom));
+          background:rgb(0 0 0/.55);overscroll-behavior:contain}
+        #templateSessionExerciseBackdrop[hidden]{display:none!important}
+        #templateSessionExerciseDialog{display:flex;flex-direction:column;gap:14px;
+          width:min(100%,620px);max-width:100%;max-height:min(92dvh,840px);min-width:0;
+          overflow-y:auto;overscroll-behavior:contain;padding:20px 16px calc(16px + env(safe-area-inset-bottom));
+          background:var(--card,#111113);color:var(--text,#fafafa);
+          border:1px solid var(--line-strong,rgb(255 255 255/.18));border-radius:24px;
+          box-shadow:0 24px 60px rgb(0 0 0/.5)}
+        #templateSessionExerciseDialog h2{margin:0;overflow-wrap:anywhere}
+        #templateSessionExerciseDialog .template-session-note{margin:0;color:var(--muted,#a1a1aa);
+          font-size:.9rem;line-height:1.45}
+        #templateSessionExerciseForm{display:grid;gap:14px;min-width:0}
+        #templateSessionExerciseForm [hidden]{display:none!important}
+        .template-session-actions{display:flex;gap:8px;min-width:0}
+        .template-session-actions>*{flex:1;min-width:0;min-height:50px;white-space:nowrap}`;
+      document.head?.appendChild(style);
+    }
+    backdrop = document.createElement('div');
+    backdrop.id = 'templateSessionExerciseBackdrop';
+    backdrop.className = 'modal-backdrop template-session-backdrop';
+    backdrop.hidden = true;
+    backdrop.innerHTML = `
+      <div id="templateSessionExerciseDialog" class="modal-dialog template-session-dialog"
+           role="dialog" aria-modal="true" aria-labelledby="templateSessionExerciseTitle">
+        <h2 id="templateSessionExerciseTitle">Ny / byt övning</h2>
+        <p class="template-session-note">Gäller bara det här passet. Mallen och redan loggade set ändras inte.</p>
+        <form id="templateSessionExerciseForm">
+          <div class="segmented" role="group" aria-label="Lägg till eller byt ut">
+            <button type="button" data-template-session-mode="add" aria-pressed="true">Lägg till</button>
+            <button type="button" data-template-session-mode="swap" aria-pressed="false">Byt ut</button>
+          </div>
+          <div class="field" id="templateSessionSwapTargetWrap" hidden>
+            <label for="templateSessionSwapTarget">Byt ut den här övningen</label>
+            <select id="templateSessionSwapTarget"></select>
+          </div>
+          <div class="segmented" role="group" aria-label="Befintlig eller helt ny övning">
+            <button type="button" data-template-session-source="existing" aria-pressed="true">Befintlig</button>
+            <button type="button" data-template-session-source="new" aria-pressed="false">Helt ny</button>
+          </div>
+          <div class="field" id="templateSessionExistingWrap">
+            <label for="templateSessionExisting" id="templateSessionExistingLabel">Välj övning</label>
+            <select id="templateSessionExisting"></select>
+          </div>
+          <div id="templateSessionNewWrap" hidden>
+            <div class="field">
+              <label for="templateSessionNewName">Namn på nya övningen</label>
+              <input id="templateSessionNewName" type="text" autocomplete="off"
+                     placeholder="T.ex. Kabelrodd" maxlength="80">
+            </div>
+            <div class="field" style="margin-top:12px">
+              <label for="templateSessionNewMuscle">Muskelgrupp</label>
+              <select id="templateSessionNewMuscle">
+                <option value="">Automatiskt</option>
+                ${MUSCLE_GROUPS.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <p class="template-session-note" id="templateSessionHint" aria-live="polite"></p>
+          <div class="template-session-actions">
+            <button type="button" class="ghost" id="templateSessionCancel">Avbryt</button>
+            <button type="submit" class="primary" id="templateSessionSave">Lägg till i passet</button>
+          </div>
+        </form>
+      </div>`;
+    document.body?.appendChild(backdrop);
+    backdrop.addEventListener('click', (event) => {
+      if (event.target === backdrop) closeTemplateSessionEditor();
+    });
+    $('templateSessionCancel')?.addEventListener('click', closeTemplateSessionEditor);
+    backdrop.querySelectorAll('[data-template-session-mode]').forEach((button) => {
+      button.addEventListener('click', () => {
+        templateSessionEditorMode = button.dataset.templateSessionMode;
+        refreshTemplateSessionEditor();
+      });
+    });
+    backdrop.querySelectorAll('[data-template-session-source]').forEach((button) => {
+      button.addEventListener('click', () => {
+        templateSessionEditorSource = button.dataset.templateSessionSource;
+        refreshTemplateSessionEditor();
+        if (templateSessionEditorSource === 'new') {
+          $('templateSessionNewName')?.focus({ preventScroll: true });
+        }
+      });
+    });
+    $('templateSessionExerciseForm')?.addEventListener('submit', applyTemplateSessionExercise);
+    return backdrop;
+  }
+
+  function refreshTemplateSessionEditor() {
+    const session = data.activeTemplateSession;
+    const template = session ? templateById(session.templateId) : null;
+    if (!template) return;
+    const ids = sessionExerciseIds(session, template);
+    const inSession = new Set(ids);
+    const completed = new Set(session.completedExerciseIds || []);
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+
+    document.querySelectorAll('[data-template-session-mode]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.templateSessionMode === templateSessionEditorMode));
+    });
+    document.querySelectorAll('[data-template-session-source]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.templateSessionSource === templateSessionEditorSource));
+    });
+
+    const swapWrap = $('templateSessionSwapTargetWrap');
+    if (swapWrap) swapWrap.hidden = templateSessionEditorMode !== 'swap';
+    const swapSelect = $('templateSessionSwapTarget');
+    if (swapSelect) {
+      const previous = swapSelect.value;
+      // Föreslå nästa oklara övning först — den man oftast behöver byta ut.
+      const nextId = ids.find((id) => !completed.has(id)) || ids[0] || '';
+      swapSelect.innerHTML = ids.map((id) => {
+        const exercise = byId.get(id);
+        if (!exercise) return '';
+        return `<option value="${escapeHtml(id)}">${escapeHtml(exercise.name)}${completed.has(id) ? ' · klar' : ''}</option>`;
+      }).join('');
+      swapSelect.value = ids.includes(previous) ? previous : nextId;
+    }
+
+    const candidates = sortedExercises().filter((exercise) => !inSession.has(exercise.id));
+    if (!candidates.length && templateSessionEditorSource === 'existing') {
+      templateSessionEditorSource = 'new';
+      document.querySelectorAll('[data-template-session-source]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.templateSessionSource === 'new'));
+      });
+    }
+    const existingWrap = $('templateSessionExistingWrap');
+    if (existingWrap) existingWrap.hidden = templateSessionEditorSource !== 'existing';
+    const newWrap = $('templateSessionNewWrap');
+    if (newWrap) newWrap.hidden = templateSessionEditorSource !== 'new';
+    const existingLabel = $('templateSessionExistingLabel');
+    if (existingLabel) {
+      existingLabel.textContent = templateSessionEditorMode === 'swap'
+        ? 'Byt till befintlig övning' : 'Lägg till befintlig övning';
+    }
+    const existingSelect = $('templateSessionExisting');
+    if (existingSelect) {
+      const previous = existingSelect.value;
+      existingSelect.innerHTML = candidates.length
+        ? MUSCLE_GROUPS.map((group) => {
+          const groupExercises = candidates
+            .filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
+          if (!groupExercises.length) return '';
+          return `<optgroup label="${escapeHtml(group)}">${groupExercises.map((exercise) =>
+            `<option value="${escapeHtml(exercise.id)}">${escapeHtml(exercise.name)}</option>`).join('')}</optgroup>`;
+        }).join('')
+        : '<option value="">Inga andra övningar finns ännu</option>';
+      if (candidates.some((exercise) => exercise.id === previous)) existingSelect.value = previous;
+    }
+
+    const hint = $('templateSessionHint');
+    if (hint) {
+      hint.textContent = templateSessionEditorMode === 'swap'
+        ? 'Den nya övningen tar samma plats i passet. Redan loggade set för den gamla övningen ligger kvar.'
+        : 'Övningen läggs till sist i det här passet.';
+    }
+    const saveBtn = $('templateSessionSave');
+    if (saveBtn) {
+      saveBtn.textContent = templateSessionEditorSource === 'new'
+        ? (templateSessionEditorMode === 'swap' ? 'Skapa och byt ut' : 'Skapa och lägg till')
+        : (templateSessionEditorMode === 'swap' ? 'Byt ut i passet' : 'Lägg till i passet');
+    }
+  }
+
+  function openTemplateSessionEditor(trigger = null) {
+    const session = data.activeTemplateSession;
+    if (!session || !templateById(session.templateId)) {
+      showToast('Starta ett mallpass först.');
+      return;
+    }
+    templateSessionEditorReturnFocus = trigger;
+    templateSessionEditorMode = 'add';
+    templateSessionEditorSource = 'existing';
+    const nameInput = $('templateSessionNewName');
+    if (nameInput) { nameInput.value = ''; nameInput.removeAttribute('aria-invalid'); }
+    const backdrop = ensureTemplateSessionEditor();
+    refreshTemplateSessionEditor();
+    openModal(backdrop, $('templateSessionExerciseDialog'));
+    window.requestAnimationFrame(() => {
+      (templateSessionEditorSource === 'new'
+        ? $('templateSessionNewName') : $('templateSessionExisting'))
+        ?.focus({ preventScroll: true });
+    });
+  }
+
+  function closeTemplateSessionEditor() {
+    const backdrop = $('templateSessionExerciseBackdrop');
+    if (!backdrop || backdrop.hidden) return;
+    closeModal(backdrop, $('templateSessionExerciseDialog'));
+    const trigger = templateSessionEditorReturnFocus;
+    templateSessionEditorReturnFocus = null;
+    focusReturn(trigger, '#templateAddSwapExerciseBtn');
+  }
+
+  async function applyTemplateSessionExercise(event) {
+    event.preventDefault();
+    const session = data.activeTemplateSession;
+    const template = session ? templateById(session.templateId) : null;
+    if (!template) { closeTemplateSessionEditor(); return; }
+    const ids = sessionExerciseIds(session, template);
+    const snapshot = snapshotData();
+    let exercise = null;
+    let created = false;
+
+    if (templateSessionEditorSource === 'new') {
+      const nameInput = $('templateSessionNewName');
+      const name = nameInput?.value.trim().slice(0, 80) || '';
+      if (!name) {
+        if (nameInput) markInvalid(nameInput, 'Skriv ett namn på övningen.');
+        return;
+      }
+      nameInput?.removeAttribute('aria-invalid');
+      exercise = findExerciseByName(name);
+      if (exercise && ids.includes(exercise.id)) {
+        markInvalid(nameInput, `${exercise.name} finns redan i passet.`);
+        return;
+      }
+      if (!exercise) {
+        const muscleValue = $('templateSessionNewMuscle')?.value || '';
+        const muscle = muscleValue
+          ? normalizeMuscle(muscleValue, name)
+          : (inferMuscleFromName(name) || 'Övrigt');
+        exercise = {
+          id: uid(), name, muscle, favorite: false,
+          order: nextExerciseOrder(muscle), createdAt: new Date().toISOString(),
+        };
+        data.exercises.push(exercise);
+        openCategoryGroup = muscle;
+        created = true;
+      }
+    } else {
+      const selectedId = $('templateSessionExisting')?.value || '';
+      exercise = data.exercises.find((item) => item.id === selectedId) || null;
+      if (!exercise) { showToast('Välj en övning först.'); return; }
+      if (ids.includes(exercise.id)) {
+        showToast(`${exercise.name} finns redan i passet.`);
+        return;
+      }
+    }
+
+    let message;
+    if (templateSessionEditorMode === 'swap') {
+      const targetId = $('templateSessionSwapTarget')?.value || '';
+      const index = ids.indexOf(targetId);
+      if (index < 0) { data = snapshot; showToast('Välj vilken övning som ska bytas ut.'); return; }
+      const replaced = data.exercises.find((item) => item.id === targetId);
+      ids[index] = exercise.id;
+      // Den utbytta övningens loggade set rörs inte; bara klarmarkeringen
+      // följer inte med till ersättaren.
+      session.completedExerciseIds = (session.completedExerciseIds || [])
+        .filter((id) => id !== targetId && id !== exercise.id);
+      message = `${replaced?.name || 'Övningen'} byttes mot ${exercise.name} i det här passet.`;
+    } else {
+      ids.push(exercise.id);
+      message = created
+        ? `${exercise.name} skapades och lades till i passet.`
+        : `${exercise.name} lades till i passet.`;
+    }
+    session.exerciseIds = ids;
+    session.completedExerciseIds = (session.completedExerciseIds || [])
+      .filter((id) => ids.includes(id));
+
+    if (!await saveData()) {
+      data = snapshot;
+      render();
+      refreshTemplateSessionEditor();
+      return;
+    }
+    render();
+    closeTemplateSessionEditor();
+    showToast(message, {
+      label: 'Ångra',
+      onClick: () => restoreSnapshot(snapshot, 'Ändringen ångrades. Passet är som förut.'),
+    });
+    document.querySelector(`[data-template-log-id="${CSS.escape(exercise.id)}"]`)
+      ?.focus({ preventScroll: true });
+  }
+
   function openTemplateEditor(templateId = null, trigger = null, presetName = '') {
     const template = templateId ? templateById(templateId) : null;
     editingTemplateId = template?.id || null;
@@ -2979,7 +3326,8 @@
     if (data.activeTemplateSession?.templateId !== template.id) {
       const previousSession = data.activeTemplateSession;
       data.activeTemplateSession = {
-        templateId: template.id, date: localDateString(), completedExerciseIds: [],
+        templateId: template.id, exerciseIds: [...template.exerciseIds],
+        date: localDateString(), completedExerciseIds: [],
         startedAt: new Date().toISOString(),
       };
       if (!await saveData()) { data.activeTemplateSession = previousSession; return; }
@@ -3112,10 +3460,7 @@
       template.name = name;
       template.exerciseIds = [...templateDraftExerciseIds];
       template.updatedAt = now;
-      if (data.activeTemplateSession?.templateId === template.id) {
-        data.activeTemplateSession.completedExerciseIds =
-          data.activeTemplateSession.completedExerciseIds.filter((id) => template.exerciseIds.includes(id));
-      }
+      // Pågående pass har en egen övningslista och påverkas inte av mallredigering.
     } else {
       data.templates = data.templates || [];
       data.templates.push({
@@ -3273,7 +3618,9 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) closeTemplateEditor();
+    const sessionBackdrop = $('templateSessionExerciseBackdrop');
+    if (sessionBackdrop && !sessionBackdrop.hidden) closeTemplateSessionEditor();
+    else if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) closeTemplateEditor();
     else if (editWorkoutId) closeEditWorkout();
     else if (editExerciseReturnFocus || (els.editExerciseBackdrop && !els.editExerciseBackdrop.hidden)) closeEditExercise();
     else if (quickLogExerciseId) closeQuickLog();
