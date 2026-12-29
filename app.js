@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='83';
+  const APP_VERSION='84';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1160,16 +1160,32 @@
       .some((item) => item.workoutId === workouts[0].id));
   }
 
+  // Value with its date on a separate line underneath (progression/PR cards).
+  function valueWithDateHtml(value, date, className = 'card-date') {
+    if (!date) return escapeHtml(value);
+    return `<span class="card-value">${escapeHtml(value)}</span>` +
+      `<small class="${className}" style="display:block;margin-top:2px;font-size:.75em;font-weight:500;line-height:1.2;color:#A1A1AA">${escapeHtml(date)}</small>`;
+  }
+
+  function setValueWithDate(el, value, date, className) {
+    if (el) el.innerHTML = valueWithDateHtml(value, date, className);
+  }
+
   function renderPrSummary() {
     const exercise = selectedExercise();
     const record = exercise ? personalRecords(exercise.id) : null;
     const set = (el, text) => { if (el) el.textContent = text; };
     if (!record) { set(els.prMax, '–'); set(els.prReps, '–'); set(els.prVolume, '–'); return; }
-    set(els.prMax, record.maxWeight.value > 0
-      ? `${formatKg(record.maxWeight.value)} · ${formatShortDate(record.maxWeight.date)}` : '–');
-    set(els.prReps, `${record.reps.value} reps × ${formatKg(record.reps.weight)} · ${formatShortDate(record.reps.date)}`);
-    set(els.prVolume, record.volume.value > 0
-      ? `${formatKg(record.volume.value)} · ${formatShortDate(record.volume.date)}` : '–');
+    if (record.maxWeight.value > 0) {
+      setValueWithDate(els.prMax, formatKg(record.maxWeight.value),
+        formatShortDate(record.maxWeight.date), 'card-date pr-date');
+    } else set(els.prMax, '–');
+    setValueWithDate(els.prReps, `${record.reps.value} reps × ${formatKg(record.reps.weight)}`,
+      formatShortDate(record.reps.date), 'card-date pr-date');
+    if (record.volume.value > 0) {
+      setValueWithDate(els.prVolume, formatKg(record.volume.value),
+        formatShortDate(record.volume.date), 'card-date pr-date');
+    } else set(els.prVolume, '–');
     if (els.prSummary) els.prSummary.hidden = false;
   }
 
@@ -1829,7 +1845,9 @@
     }).join('');
     const latestIndex = points.length - 1;
     const [latestX, latestY] = coords[latestIndex];
-    const latestLabelY = latestY < margin.top + 24 ? latestY + 24 : latestY - 14;
+    const latestLabelBelow = latestY < margin.top + 40;
+    const latestLabelY = latestLabelBelow ? latestY + 22 : latestY - 26;
+    const latestDateY = latestLabelBelow ? latestY + 36 : latestY - 12;
     let body = '';
     if (points.length === 1) {
       body = `<text class="chart-single-text" x="${width / 2}" y="${margin.top + 18}" text-anchor="middle" fill="#A1A1AA">Logga ett pass till för att se progressionen</text>`;
@@ -1865,6 +1883,7 @@
       <circle class="chart-point-latest chart-latest-ring" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="7" fill="#111113" stroke="#A78BFA" stroke-width="2.5"></circle>
       <circle class="chart-point chart-point-latest-dot" cx="${latestX.toFixed(1)}" cy="${latestY.toFixed(1)}" r="3.5" fill="#A78BFA"><title>Senaste: ${escapeHtml(formatWeightReps(points[latestIndex]))} · ${escapeHtml(formatDate(points[latestIndex].date))}</title></circle>
       <text class="chart-latest-value" x="${latestX.toFixed(1)}" y="${latestLabelY.toFixed(1)}" text-anchor="${latestX > width - 90 ? 'end' : latestX < 90 ? 'start' : 'middle'}" fill="#F4F4F5" font-weight="700">${escapeHtml(formatWeightReps(points[latestIndex]))}</text>
+      <text class="chart-latest-date" x="${latestX.toFixed(1)}" y="${latestDateY.toFixed(1)}" text-anchor="${latestX > width - 90 ? 'end' : latestX < 90 ? 'start' : 'middle'}" fill="#A1A1AA" font-size="10">${escapeHtml(formatShortDate(points[latestIndex].date))}</text>
       ${xLabels}
     </svg>`;
   }
@@ -1879,15 +1898,17 @@
       ? points.reduce((a, b) => (b.value > a.value ? b : a))
       : points.reduce((a, b) => ((b.score ?? b.value) > (a.score ?? a.value) ? b : a));
     const fmtPoint = (point) => metric === 'volume' ? formatKg(point.value) : formatWeightReps(point);
-    const item = (label, value) =>
-      `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
-      `<span><strong>${label}</strong> ${escapeHtml(value)}</span></span>`;
-    return `<span class="progression-legend-items" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">` +
+    const item = (label, value, date = '') =>
+      `<span class="legend-item" style="display:inline-grid;grid-template-columns:auto auto;column-gap:6px;align-items:baseline">` +
+      `<strong>${label}</strong><span>${escapeHtml(value)}</span>` +
+      (date ? `<span aria-hidden="true"></span><small class="card-date progression-date" style="font-size:.85em;font-weight:500;line-height:1.2;color:#A1A1AA">${escapeHtml(date)}</small>` : '') +
+      `</span>`;
+    return `<span class="progression-legend-items" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:flex-start">` +
       `<span class="legend-item" style="display:inline-flex;align-items:center;gap:6px">` +
       `<span class="legend-swatch" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:linear-gradient(90deg,#A3E635,#22D3EE,#A78BFA)"></span>` +
       `<span><strong>${metric === 'volume' ? 'Volym' : 'Vikt + reps'}</strong></span></span>` +
-      item('Senaste', `${fmtPoint(latest)} · ${formatDate(latest.date)}`) +
-      item(metric === 'volume' ? 'Bästa' : 'Bästa set', `${fmtPoint(best)} · ${formatDate(best.date)}`) +
+      item('Senaste', fmtPoint(latest), formatDate(latest.date)) +
+      item(metric === 'volume' ? 'Bästa' : 'Bästa set', fmtPoint(best), formatDate(best.date)) +
       (points.length > 1 ? item('Sedan start', metric === 'volume'
         ? formatSigned(latest.value - points[0].value, 'kg')
         : formatWeightRepsChange(points[0], latest)) : '') +
@@ -1966,9 +1987,16 @@
       ? (latest === 0 ? '0 %' : 'ej beräkningsbar från 0')
       : `${change > 0 ? '+' : ''}${numberFormat.format((change / first) * 100)} %`;
 
-    if (els.kpiLatest) els.kpiLatest.textContent = metric === 'volume' ? formatKg(latestPoint.value) : formatWeightReps(latestPoint);
-    if (els.kpiChange) els.kpiChange.textContent = points.length > 1 ? changeText : '–';
-    if (els.kpiBest) els.kpiBest.textContent = metric === 'volume' ? formatKg(bestPoint.value) : formatWeightReps(bestPoint);
+    setValueWithDate(els.kpiLatest,
+      metric === 'volume' ? formatKg(latestPoint.value) : formatWeightReps(latestPoint),
+      formatShortDate(latestPoint.date), 'card-date kpi-date progression-date');
+    if (points.length > 1) {
+      setValueWithDate(els.kpiChange, changeText,
+        `sedan ${formatShortDate(firstPoint.date)}`, 'card-date kpi-date progression-date');
+    } else if (els.kpiChange) els.kpiChange.textContent = '–';
+    setValueWithDate(els.kpiBest,
+      metric === 'volume' ? formatKg(bestPoint.value) : formatWeightReps(bestPoint),
+      formatShortDate(bestPoint.date), 'card-date kpi-date progression-date');
 
     if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
     const insightEl = els.progressionInsight || $('progressionInsight');
