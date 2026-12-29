@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='97';
+  const APP_VERSION='98';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1583,7 +1583,7 @@
               <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
             </span>
             ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
-            <span class="exercise-card-arrow" style="color:#9ca3af" aria-hidden="true">›</span>
+            <span class="exercise-card-arrow" style="color:#9ca3af;display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" style="display:block;margin:auto" focusable="false"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
           ${showLogDropdown ? `<button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>` : ''}
@@ -1674,7 +1674,7 @@
               </span>
               <span class="category-week muscle-group-week">${escapeHtml(weekText)}</span>
             </span>
-            <span class="category-chevron muscle-group-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="category-chevron muscle-group-chevron" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" style="display:block;margin:auto" focusable="false"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </button>
           ${isOpen ? `<div id="${escapeHtml(panelId)}" class="category-body category-panel muscle-group-panel" aria-label="Övningar: ${escapeHtml(group)}">${body}</div>` : ''}
         </section>`;
@@ -1725,7 +1725,7 @@
       deleteExerciseBtn.setAttribute('aria-label', exercise ? `Ta bort ${exercise.name}` : 'Ta bort övning');
     }
     if (els.backBtn) {
-      els.backBtn.innerHTML = '<span class="back-icon" aria-hidden="true">‹</span>';
+      els.backBtn.innerHTML = '<span class="back-icon" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
       els.backBtn.setAttribute('aria-label', 'Tillbaka');
       els.backBtn.title = 'Tillbaka';
     }
@@ -2340,7 +2340,7 @@
       else el.removeAttribute('aria-current');
     }
     if (els.backBtn) {
-      els.backBtn.innerHTML = '<span class="back-icon" aria-hidden="true">‹</span>';
+      els.backBtn.innerHTML = '<span class="back-icon" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
       els.backBtn.setAttribute('aria-label', 'Tillbaka');
       els.backBtn.title = 'Tillbaka';
     }
@@ -4373,7 +4373,7 @@
       if (!$('bodyWeightForm')) {
         section.innerHTML = `
           <div class="body-weight-topbar">
-            <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka">‹</button>
+            <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka" style="display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div><h2 id="bodyWeightHeading" tabindex="-1">Kroppsvikt</h2><p class="categories-subtitle">Följ viktuppgång och viktnedgång över tid.</p></div>
           </div>
           <div class="body-weight-summary" id="bodyWeightSummary"></div>

@@ -5257,3 +5257,87 @@ input[type="radio"]{border-radius:50% !important}
   width:100%;min-width:0;box-sizing:border-box;margin:0;
   font-variant-numeric:tabular-nums;
 }
+
+/* v98: ALLA pilar/chevrons i cirkel/ring exakt centrerade i hela appen.
+   Textglyfer (⌄ › ‹) sitter snett p.g.a. typsnittets inbyggda luft, så
+   pilarna är nu symmetriska inline-SVG (banans bbox-centrum = viewBox-
+   centrum 12,12) centrerade med grid. JS-genererade textpilar som inte
+   kan ändras här (.exercise-card-arrow ›, .back-icon ‹) maskas till
+   samma SVG-form. Roterande chevrons roterar kring exakt centrum. */
+.category-chevron,.muscle-group-chevron,.tile-chevron,
+.category-tile-chevron,.muscle-tile-chevron,.weekly-chevron,
+.dropdown-chevron,.log-chevron,.history-chevron,
+.body-weight-entry-chevron,.body-weight-history-chevron,
+.chevron,.arrow,.body-weight-arrow,.weight-arrow,
+.dropdown-toggle-icon,.back-btn{
+  display:grid !important;place-items:center !important;
+  padding:0 !important;line-height:0 !important;text-align:center;
+  transform-origin:center !important;
+}
+.category-chevron svg,.muscle-group-chevron svg,.tile-chevron svg,
+.category-tile-chevron svg,.muscle-tile-chevron svg,.weekly-chevron svg,
+.dropdown-chevron svg,.log-chevron svg,.history-chevron svg,
+.body-weight-entry-chevron svg,.body-weight-history-chevron svg,
+.chevron svg,.arrow svg,.body-weight-arrow svg,.weight-arrow svg{
+  display:block !important;width:14px !important;height:14px !important;
+  margin:0 !important;flex:none !important;transform:none !important;
+  color:inherit !important;stroke:currentColor !important;
+}
+/* Storlek per cirkel (pilen proportionell mot ringen) */
+#weeklyToggle .weekly-chevron svg,.weekly-toggle .weekly-chevron svg{width:16px !important;height:16px !important}
+#logToggle .dropdown-chevron svg,#historyToggle .dropdown-chevron svg{width:15px !important;height:15px !important}
+.body-weight-entry-chevron svg{width:16px !important;height:16px !important}
+/* Tillbaka-knappen (cirkel): SVG centrerad, ingen padding-luft */
+.back-btn svg{
+  display:block !important;width:22px !important;height:22px !important;
+  margin:0 !important;flex:none !important;
+}
+/* JS sätter tillbaka-pilen som textglyfen ‹ — maska till centrerad SVG */
+.back-btn .back-icon{
+  display:block !important;width:22px !important;height:22px !important;
+  margin:0 !important;font-size:0 !important;line-height:0 !important;
+  color:inherit;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15.5 5-7 7 7 7'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15.5 5-7 7 7 7'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+/* Övningsradens pil (JS-text ›): maskad SVG, exakt centrerad i sin yta */
+.exercise-card-arrow{
+  display:block !important;width:18px !important;height:18px !important;
+  margin:0 0 0 2px !important;font-size:0 !important;line-height:0 !important;
+  background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+/* Kroppsvikt-kortet: pilen i sin ring (saknade ring-styling förut),
+   ringen absolut centrerad vertikalt, SVG centrerad i ringen */
+.body-weight-entry-chevron{
+  position:absolute !important;right:16px;top:50%;
+  transform:translateY(-50%) !important;
+  width:34px;height:34px;border-radius:50%;
+  border:1px solid rgba(163,230,53,.55);color:#a3e635;
+}
+/* Fallback-ringen (::after ›) om chevron-element saknas: SVG centrerad */
+:is(#bodyWeightEntry,#weightEntry,.body-weight-entry-card,.bodyweight-entry-card,.weight-entry-card,.body-weight-teaser,.weight-teaser,.garmin-weight-card):not(:has(:is(.chevron,.arrow,.body-weight-arrow,.weight-arrow,[aria-hidden="true"])))::after{
+  content:"" !important;font-size:0 !important;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3e635' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center/16px no-repeat;
+}
+/* Kroppsvikt-historik: ned-chevron roterar 180° (var 90°) kring centrum,
+   inre SVG ärver inte rotationen */
+:is(#bodyWeightHistoryToggle,.body-weight-history-toggle) .body-weight-history-chevron{
+  width:22px;height:22px;flex:0 0 auto;
+}
+:is(#bodyWeightHistoryToggle,.body-weight-history-toggle)[aria-expanded="true"] .body-weight-history-chevron{
+  transform:rotate(180deg) !important;color:#a3e635 !important;
+}
+/* Logga-knappens chevron (::after ⌄): kant-chevron centrerad på raden */
+#categoryList .log-workout-btn::after{
+  content:"" !important;display:inline-block !important;flex:none;
+  width:7px;height:7px;margin-left:7px;vertical-align:middle;
+  border-right:2.2px solid currentColor;border-bottom:2.2px solid currentColor;
+  transform:translateY(-2px) rotate(45deg);transform-origin:center;
+}
+#categoryList .log-workout-btn[aria-expanded="true"]::after{
+  transform:translateY(2px) rotate(225deg);
+}
+/* Native selects: chevron exakt vertikalt centrerad */
+select{background-position:right 13px center !important}

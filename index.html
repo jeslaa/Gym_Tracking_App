@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=97">
-  <script src="app.js?v=97" defer></script>
+  <link rel="stylesheet" href="styles.css?v=98">
+  <script src="app.js?v=98" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -55,7 +55,7 @@
       <section id="weeklySection" class="card compact-card weekly-section" aria-labelledby="weeklyHeading">
         <button id="weeklyToggle" class="weekly-toggle" type="button" aria-expanded="false" aria-controls="weeklyContent">
           <span id="weeklyHeading" class="weekly-heading">Volym</span>
-          <span class="weekly-chevron" aria-hidden="true">⌄</span>
+          <span class="weekly-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <div id="weeklyContent" class="weekly-content" hidden>
           <p class="muted weekly-note">Denna vecka · pass och volym per muskelgrupp · 1 pass oavsett antal set</p>
@@ -258,7 +258,7 @@
             <span class="body-weight-entry-sub">Se graf, logga vikt och historik</span>
           </span>
           <span id="bodyWeightEntryValue" class="body-weight-entry-value">–</span>
-          <span class="body-weight-entry-chevron" aria-hidden="true">›</span>
+          <span class="body-weight-entry-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <div class="card compact-card garmin-settings">
           <div class="field">
@@ -283,7 +283,7 @@
       <section id="bodyWeightSection" class="card compact-card body-weight-card" aria-labelledby="bodyWeightHeading">
         <div class="body-weight-topbar">
           <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <div>
             <h2 id="bodyWeightHeading" tabindex="-1">Kroppsvikt</h2>
@@ -325,7 +325,7 @@
           <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="Visa historik">
             <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading">Historik</span>
             <span id="bodyWeightHistoryCount" class="body-weight-history-count history-count"></span>
-            <span class="body-weight-history-chevron history-chevron" aria-hidden="true">⌄</span>
+            <span class="body-weight-history-chevron history-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </button>
           <p id="bodyWeightHistoryLatestSummary" class="muted body-weight-history-latest-summary history-latest-summary"></p>
           <div id="bodyWeightHistoryContent" class="body-weight-history-content history-content" hidden>
@@ -345,7 +345,7 @@
     <div id="exerciseView" class="view exercise-view" hidden>
       <div class="detail-topbar">
         <button id="backBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka" title="Tillbaka">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="detail-title-wrap">
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
@@ -425,7 +425,7 @@
       <section id="logSection" class="card compact-card log-card dropdown-card dropdown-card--log" aria-labelledby="logHeading">
         <button id="logToggle" class="log-toggle dropdown-toggle dropdown-toggle--log" type="button" data-log-toggle aria-expanded="false" aria-controls="logContent" aria-label="Visa logga pass">
           <span class="dropdown-toggle-main"><span class="dropdown-toggle-icon" aria-hidden="true">＋</span><span id="logHeading" class="log-heading">Logga pass</span></span>
-          <span class="dropdown-toggle-action"><span class="dropdown-toggle-hint" aria-hidden="true"></span><span class="log-chevron dropdown-chevron" aria-hidden="true">⌄</span></span>
+          <span class="dropdown-toggle-action"><span class="dropdown-toggle-hint" aria-hidden="true"></span><span class="log-chevron dropdown-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
         </button>
 
         <div id="logContent" class="log-content" data-log-content hidden>
@@ -487,7 +487,7 @@
       <section class="card compact-card history-card dropdown-card dropdown-card--history" aria-labelledby="historyHeading">
         <button id="historyToggle" class="history-toggle dropdown-toggle dropdown-toggle--history" type="button" aria-expanded="false" aria-controls="historyContent" aria-label="Visa historik">
           <span class="dropdown-toggle-main"><span class="dropdown-toggle-icon" aria-hidden="true">↺</span><span id="historyHeading" class="history-heading">Historik</span><span id="historyCount" class="history-count"></span></span>
-          <span class="dropdown-toggle-action"><span class="dropdown-toggle-hint" aria-hidden="true"></span><span class="history-chevron dropdown-chevron" aria-hidden="true">⌄</span></span>
+          <span class="dropdown-toggle-action"><span class="dropdown-toggle-hint" aria-hidden="true"></span><span class="history-chevron dropdown-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
         </button>
         <p id="historyLatestSummary" class="muted history-latest-summary"></p>
         <div id="historyContent" class="history-content" hidden>
