@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='63';
+  const APP_VERSION='65';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -90,6 +90,7 @@
     editWorkoutDate: $('editWorkoutDate'),
     editWorkoutSets: $('editWorkoutSets'),
     editWorkoutNote: $('editWorkoutNote'),
+    editWorkoutRir: $('editWorkoutRir'),
     editWorkoutAddSetBtn: $('editWorkoutAddSetBtn'),
     editWorkoutCancel: $('editWorkoutCancel'),
     editWorkoutSave: $('editWorkoutSave'),
@@ -101,6 +102,7 @@
     quickLogDate: $('quickLogDate'),
     quickLogSets: $('quickLogSets'),
     quickLogNote: $('quickLogNote'),
+    quickLogRir: $('quickLogRir'),
     quickAddSetBtn: $('quickAddSetBtn'),
     quickLogCancel: $('quickLogCancel'),
     quickLogSave: $('quickLogSave'),
@@ -119,19 +121,24 @@
     previousResult: $('previousResult'),
     workoutDate: $('workoutDate'),
     workoutNote: $('workoutNote'),
+    workoutRir: $('workoutRir'),
     setsContainer: $('setsContainer'),
     addSetBtn: $('addSetBtn'),
     progressEmpty: $('progressEmpty'),
     progressContent: $('progressContent'),
     progressExerciseName: $('progressExerciseName'),
     metricMaxBtn: $('metricMaxBtn'),
+    metricRepsBtn: $('metricRepsBtn'),
     metricVolumeBtn: $('metricVolumeBtn'),
+    metricStrengthBtn: $('metricStrengthBtn') || $('metricOneRmBtn'),
     kpiLatest: $('kpiLatest'),
     kpiChange: $('kpiChange'),
     kpiBest: $('kpiBest'),
     progressionFill: $('progressionFill'),
     progressionText: $('progressionText'),
     progressionChart: $('progressionChart'),
+    progressionLegend: $('progressionLegend'),
+    progressionInsight: $('progressionInsight'),
     historyList: $('historyList'),
     historyToggle: $('historyToggle'),
     historyCount: $('historyCount'),
@@ -159,7 +166,7 @@
   const integerFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
   let toastTimer = null;
   let deferredInstallPrompt = null;
-  let metric = 'maxWeight';
+  let metric = 'strength';
   let historyExpanded = false;
   let historyVisibleCount = HISTORY_BATCH_SIZE;
   let historyExerciseId = null;
@@ -284,6 +291,67 @@
     return String(value ?? '').trim().slice(0, 500);
   }
 
+  // Optional RIR (reps in reserve) per workout: 0-10 in half steps, null = not logged.
+  function normalizeRir(value) {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    const parsed = Number(String(value).trim().replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) return null;
+    return Math.round(parsed * 2) / 2;
+  }
+
+  function formatRir(value) {
+    const rir = normalizeRir(value);
+    return rir === null ? '' : `RIR ${numberFormat.format(rir)}`;
+  }
+
+  // Inject RIR selects + strength metric button if the HTML does not provide them,
+  // so the features work regardless of markup.
+  function ensureRirField(noteEl, id) {
+    let field = $(id);
+    if (!field && noteEl) {
+      const wrap = document.createElement('div');
+      wrap.className = 'field rir-field';
+      wrap.innerHTML = `<label for="${id}">RIR (reps kvar) · valfritt</label>
+        <select id="${id}" name="${id}" class="rir-select" aria-label="RIR, reps kvar efter passet, valfritt">
+          <option value="">Ej angiven</option>
+          ${[0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5].map((v) =>
+            `<option value="${v}">${String(v).replace('.', ',')}${v === 5 ? '+' : ''}</option>`).join('')}
+        </select>`;
+      const noteWrap = noteEl.closest('.field') || noteEl;
+      noteWrap.parentNode?.insertBefore(wrap, noteWrap);
+      field = $(id);
+    }
+    return field;
+  }
+
+  function ensureAnalysisUi() {
+    els.workoutRir = ensureRirField(els.workoutNote, 'workoutRir') || els.workoutRir;
+    els.quickLogRir = ensureRirField(els.quickLogNote, 'quickLogRir') || els.quickLogRir;
+    els.editWorkoutRir = ensureRirField(els.editWorkoutNote, 'editWorkoutRir') || els.editWorkoutRir;
+    if (!els.metricRepsBtn && els.metricMaxBtn?.parentNode) {
+      const repsBtn = document.createElement('button');
+      repsBtn.id = 'metricRepsBtn';
+      repsBtn.className = 'segmented-btn';
+      repsBtn.type = 'button';
+      repsBtn.textContent = 'Reps';
+      repsBtn.setAttribute('aria-pressed', 'false');
+      els.metricMaxBtn.parentNode.insertBefore(repsBtn, els.metricMaxBtn.nextSibling);
+      els.metricRepsBtn = repsBtn;
+    }
+    if (!els.metricStrengthBtn && els.metricVolumeBtn?.parentNode) {
+      const btn = document.createElement('button');
+      btn.id = 'metricStrengthBtn';
+      btn.className = 'segmented-btn';
+      btn.type = 'button';
+      btn.textContent = 'Styrka';
+      btn.title = 'Estimerad 1RM från reps, vikt och RIR (Epley)';
+      btn.setAttribute('aria-pressed', 'false');
+      els.metricVolumeBtn.parentNode.insertBefore(btn, els.metricVolumeBtn);
+      els.metricStrengthBtn = btn;
+    }
+  }
+  ensureAnalysisUi();
+
   function normalizeExerciseOrder(exercises, workouts = []) {
     const latestById = new Map();
     for (const workout of workouts) {
@@ -355,6 +423,8 @@
       const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets };
       const note = normalizeNote(item.note);
       if (note) workout.note = note;
+      const rir = normalizeRir(item.rir);
+      if (rir !== null) workout.rir = rir;
       workouts.push(workout);
     }
 
@@ -439,6 +509,8 @@
     };
     const note = normalizeNote(workout.note);
     if (note) record.n = note;
+    const rir = normalizeRir(workout.rir);
+    if (rir !== null) record.r = rir;
     return record;
   }
 
@@ -467,6 +539,7 @@
         exerciseId: item.x,
         date: item.d,
         note: item.n,
+        rir: item.r,
         sets: Array.isArray(item.s)
           ? item.s.map((set) => Array.isArray(set)
             ? { reps: set[0], weight: set[1] }
@@ -751,6 +824,30 @@
     return workout.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
   }
 
+  // Intelligent strength estimate: Epley 1RM from the best set, where logged
+  // RIR counts as extra reps you had left, so reps AND weight move the curve.
+  function estimatedOneRm(workout) {
+    const rir = normalizeRir(workout.rir) || 0;
+    return workout.sets.reduce((best, set) => {
+      if (!(set.weight > 0) || !(set.reps > 0)) return best;
+      const effectiveReps = Math.min(set.reps + rir, 15);
+      const estimate = effectiveReps <= 1 ? set.weight : set.weight * (1 + effectiveReps / 30);
+      return Math.max(best, estimate);
+    }, 0);
+  }
+
+  function bestSetByOneRm(workout) {
+    const rir = normalizeRir(workout.rir) || 0;
+    let best = null;
+    for (const set of workout.sets) {
+      const effectiveReps = Math.min(set.reps + rir, 15);
+      const estimate = set.weight > 0
+        ? (effectiveReps <= 1 ? set.weight : set.weight * (1 + effectiveReps / 30)) : 0;
+      if (!best || estimate > best.estimate) best = { ...set, estimate };
+    }
+    return best;
+  }
+
   function formatSets(workout) {
     return workout.sets
       .map((set) => `${set.reps}×${numberFormat.format(set.weight)} kg`)
@@ -937,6 +1034,73 @@
       </div>`;
     }).join('');
     if (summary) summary.hidden = false;
+    renderWeeklyHistory();
+  }
+
+  // Historical weekly volume per muscle group: last 8 weeks (Mon-Sun buckets).
+  function weeklyHistoryData(weeks = 8) {
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const buckets = Array.from({ length: weeks }, (_, index) => {
+      const startDate = new Date(monday);
+      startDate.setDate(startDate.getDate() - (weeks - 1 - index) * 7);
+      const endDate = new Date(startDate); endDate.setDate(endDate.getDate() + 6);
+      return {
+        start: localDateString(startDate), end: localDateString(endDate),
+        label: formatDayMonth(localDateString(startDate)),
+        groups: new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0, volume: 0 }])),
+      };
+    });
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    for (const workout of data.workouts) {
+      const bucket = buckets.find((item) => workout.date >= item.start && workout.date <= item.end);
+      const exercise = byId.get(workout.exerciseId);
+      if (!bucket || !exercise) continue;
+      const total = bucket.groups.get(normalizeMuscle(exercise.muscle, exercise.name));
+      total.sets += workout.sets.length;
+      total.volume += workoutVolume(workout);
+    }
+    return buckets;
+  }
+
+  function renderWeeklyHistory() {
+    const list = els.weeklyList || $('weeklyList');
+    if (!list?.parentNode) return;
+    let container = $('weeklyHistory');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'weeklyHistory';
+      container.className = 'weekly-history';
+      list.parentNode.insertBefore(container, list.nextSibling);
+    }
+    const buckets = weeklyHistoryData(8);
+    const hasData = buckets.some((bucket) =>
+      [...bucket.groups.values()].some((total) => total.sets > 0));
+    if (!hasData) {
+      container.innerHTML = `<h3 class="weekly-history-heading">Historik · senaste 8 veckorna</h3>
+        <p class="muted weekly-history-empty">Logga pass så visas volym per muskelgrupp och vecka här.</p>`;
+      return;
+    }
+    const rows = MUSCLE_GROUPS.map((group) => {
+      const series = buckets.map((bucket) => bucket.groups.get(group));
+      const maxVolume = Math.max(0, ...series.map((total) => total.volume));
+      const avgSets = series.reduce((sum, total) => sum + total.sets, 0) / series.length;
+      const avgVolume = series.reduce((sum, total) => sum + total.volume, 0) / series.length;
+      const bars = series.map((total, index) => {
+        const height = maxVolume ? Math.max(total.volume ? 8 : 2, Math.round((total.volume / maxVolume) * 100)) : 2;
+        const current = index === series.length - 1;
+        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="Vecka från ${buckets[index].label}: ${total.sets} set · ${escapeHtml(formatKg(total.volume))}" style="display:inline-block;width:10px;height:${height}%;min-height:2px;border-radius:2px 2px 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
+      }).join('');
+      return `<div class="weekly-history-item" style="display:flex;align-items:center;gap:10px;padding:6px 0">
+        <span class="weekly-group" style="flex:0 0 64px">${escapeHtml(group)}</span>
+        <span class="weekly-history-bars" aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:3px;height:34px;flex:1">${bars}</span>
+        <span class="weekly-value">snitt ${escapeHtml(numberFormat.format(avgSets))} set/v · ${escapeHtml(formatKg(avgVolume))}</span>
+      </div>`;
+    }).join('');
+    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">Historik · senaste 8 veckorna</h3>
+      <p class="muted weekly-history-note">Volym per muskelgrupp och vecka, senaste veckan i lime.</p>${rows}`;
+    container.setAttribute('aria-label', 'Historisk träningsvolym per vecka och muskelgrupp, senaste 8 veckorna');
   }
 
   function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
@@ -1257,7 +1421,7 @@
     if (els.previousResult) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
       els.previousResult.textContent = latest
-        ? `Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
+        ? `Förra: ${formatDate(latest.date)} · ${formatSets(latest)}${normalizeRir(latest.rir) !== null ? ` · ${formatRir(latest.rir)}` : ''}`
         : '';
       els.previousResult.hidden = !latest;
     }
@@ -1268,7 +1432,11 @@
     for (const workout of data.workouts.filter((item) => item.exerciseId === exerciseId)) {
       const value = currentMetric === 'volume'
         ? workoutVolume(workout)
-        : Math.max(...workout.sets.map((set) => set.weight));
+        : currentMetric === 'strength'
+          ? estimatedOneRm(workout)
+          : currentMetric === 'reps'
+            ? Math.max(...workout.sets.map((set) => set.reps))
+            : Math.max(...workout.sets.map((set) => set.weight));
       const previous = byDate.get(workout.date);
       byDate.set(workout.date, previous === undefined
         ? value
@@ -1283,7 +1451,11 @@
     els.metricMaxBtn?.setAttribute('aria-pressed', String(metric === 'maxWeight'));
     els.metricVolumeBtn?.setAttribute('aria-pressed', String(metric === 'volume'));
     els.metricMaxBtn?.classList.toggle('active', metric === 'maxWeight');
+    els.metricRepsBtn?.setAttribute('aria-pressed', String(metric === 'reps'));
+    els.metricRepsBtn?.classList.toggle('active', metric === 'reps');
     els.metricVolumeBtn?.classList.toggle('active', metric === 'volume');
+    els.metricStrengthBtn?.setAttribute('aria-pressed', String(metric === 'strength'));
+    els.metricStrengthBtn?.classList.toggle('active', metric === 'strength');
   }
 
 
@@ -1392,8 +1564,11 @@
     }
     const record = personalRecords(exerciseId);
     const recordItem = record ? (metric === 'volume' ? record.volume : record.maxWeight) : null;
-    const prIndex = recordItem && points.length > 1
-      ? points.findIndex((point) => point.date === recordItem.date) : -1;
+    const prIndex = points.length > 1
+      ? (metric === 'strength'
+        ? points.reduce((best, point, index) => (point.value > points[best].value ? index : best), 0)
+        : (recordItem ? points.findIndex((point) => point.date === recordItem.date) : -1))
+      : -1;
     const prMarker = prIndex >= 0 ? `<circle class="chart-point-pr" cx="${coords[prIndex][0].toFixed(1)}" cy="${coords[prIndex][1].toFixed(1)}" r="8" fill="#FB923C" fill-opacity="0.16" stroke="#FB923C" stroke-width="2"></circle>
       <text class="chart-pr-label" x="${coords[prIndex][0].toFixed(1)}" y="${(coords[prIndex][1] < margin.top + 26 ? coords[prIndex][1] + 26 : coords[prIndex][1] - 14).toFixed(1)}" text-anchor="${coords[prIndex][0] > width - 40 ? 'end' : coords[prIndex][0] < 44 ? 'start' : 'middle'}" fill="#FB923C" font-weight="700">PR</text>` : '';
     const pointRadius = points.length > 24 ? 2.5 : 3;
@@ -1421,13 +1596,145 @@
     </svg>`;
   }
 
+
+  // Both reps AND weight in one chart: per date, the best set (by estimated
+  // 1RM, RIR included) gives a paired reps + weight point.
+  function dualProgressionPoints(exerciseId) {
+    const byDate = new Map();
+    for (const workout of data.workouts.filter((item) => item.exerciseId === exerciseId)) {
+      const best = bestSetByOneRm(workout);
+      if (!best) continue;
+      const point = { date: workout.date, weight: best.weight, reps: best.reps, estimate: best.estimate };
+      const previous = byDate.get(workout.date);
+      if (!previous || point.estimate > previous.estimate
+        || (point.estimate === previous.estimate && point.reps > previous.reps)) {
+        byDate.set(workout.date, point);
+      }
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  function progressionLegendHtml(dualPoints) {
+    if (!dualPoints.length) return '';
+    const latest = dualPoints[dualPoints.length - 1];
+    const bestWeight = Math.max(...dualPoints.map((point) => point.weight));
+    const bestReps = Math.max(...dualPoints.map((point) => point.reps));
+    const item = (series, color, label, value) =>
+      `<span class="legend-item legend-item--${series}" data-series="${series}" style="display:inline-flex;align-items:center;gap:6px">` +
+      `<span class="legend-swatch legend-swatch--${series}" aria-hidden="true" style="display:inline-block;width:18px;height:3px;border-radius:2px;background:${color}"></span>` +
+      `<span><strong style="color:${color}">${label}</strong> ${escapeHtml(value)}</span></span>`;
+    return `<span class="progression-legend-items" style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">` +
+      item('weight', '#A3E635', 'Vikt', `senaste ${formatKg(latest.weight)} · bästa ${formatKg(bestWeight)}`) +
+      item('reps', '#22D3EE', 'Reps', `senaste ${latest.reps} · bästa ${bestReps}`) +
+      `<span class="legend-note" style="opacity:.75">Bästa set per pass · ${escapeHtml(formatDate(latest.date))}</span></span>`;
+  }
+
+  function renderDualLineChart(dualPoints, exerciseId) {
+    const width = 360;
+    const height = 220;
+    const margin = { left: 38, right: 38, top: 16, bottom: 30 };
+    const plotWidth = width - margin.left - margin.right;
+    const plotHeight = height - margin.top - margin.bottom;
+    const baseline = margin.top + plotHeight;
+    const weightDomain = chartDomain(dualPoints.map((point) => ({ value: point.weight })));
+    const repsDomain = chartDomain(dualPoints.map((point) => ({ value: point.reps })));
+    const times = dualPoints.map((point) => Date.parse(`${point.date}T00:00:00Z`));
+    const minTime = Math.min(...times);
+    const maxTime = Math.max(...times);
+    const xFor = (index) => dualPoints.length === 1 || minTime === maxTime
+      ? margin.left + plotWidth / 2
+      : margin.left + ((times[index] - minTime) / (maxTime - minTime)) * plotWidth;
+    const yFor = (value, domain) =>
+      margin.top + (1 - (value - domain.min) / (domain.max - domain.min)) * plotHeight;
+    const weightCoords = dualPoints.map((point, index) => [xFor(index), yFor(point.weight, weightDomain)]);
+    const repsCoords = dualPoints.map((point, index) => [xFor(index), yFor(point.reps, repsDomain)]);
+    // Both lines always visible; the selected metric only highlights its line.
+    const weightOpacity = metric === 'reps' ? 0.35 : 1;
+    const repsOpacity = metric === 'maxWeight' ? 0.35 : 1;
+    const grid = weightDomain.ticks.map((tick) => {
+      const y = yFor(tick, weightDomain);
+      return `<line class="chart-gridline" x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}" stroke="#2A2A2E" stroke-width="1"></line>
+        <text class="chart-axis-label chart-y-label" x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle" fill="#A3E635">${escapeHtml(formatAxisValue(tick))}</text>`;
+    }).join('');
+    const repsLabels = repsDomain.ticks.map((tick) => {
+      const y = yFor(tick, repsDomain);
+      return `<text class="chart-axis-label chart-y-label chart-y-label--reps" x="${width - margin.right + 8}" y="${y.toFixed(1)}" text-anchor="start" dominant-baseline="middle" fill="#22D3EE">${escapeHtml(formatAxisValue(tick))}</text>`;
+    }).join('');
+    const labelIndexes = [...new Set(
+      Array.from({ length: Math.min(5, dualPoints.length) }, (_, i) =>
+        Math.round(i * (dualPoints.length - 1) / Math.max(1, Math.min(5, dualPoints.length) - 1))),
+    )];
+    const xLabels = labelIndexes.map((index) => {
+      const anchor = index === 0 ? 'start' : index === dualPoints.length - 1 ? 'end' : 'middle';
+      return `<text class="chart-axis-label chart-x-label" x="${weightCoords[index][0].toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" fill="#A1A1AA">${escapeHtml(formatDayMonth(dualPoints[index].date))}</text>`;
+    }).join('');
+    const latestIndex = dualPoints.length - 1;
+    const latest = dualPoints[latestIndex];
+    let body = '';
+    if (dualPoints.length === 1) {
+      body = `<text class="chart-single-text" x="${width / 2}" y="${margin.top + 18}" text-anchor="middle" fill="#A1A1AA">Logga ett pass till för att se progressionen</text>`;
+    } else {
+      const weightLine = smoothPath(weightCoords, margin.top, baseline);
+      const repsLine = smoothPath(repsCoords, margin.top, baseline);
+      const area = `${weightLine} L${weightCoords[latestIndex][0].toFixed(1)},${baseline} L${weightCoords[0][0].toFixed(1)},${baseline} Z`;
+      body = `<path class="chart-area chart-area--weight" d="${area}" fill="#A3E635" fill-opacity="0.12" opacity="${weightOpacity}"></path>
+        <path class="chart-line chart-line--weight" data-series="weight" d="${weightLine}" fill="none" stroke="#A3E635" stroke-width="${metric === 'maxWeight' ? 3.5 : 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${weightOpacity}"></path>
+        <path class="chart-line chart-line--reps" data-series="reps" d="${repsLine}" fill="none" stroke="#22D3EE" stroke-width="${metric === 'reps' ? 3.5 : 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${repsOpacity}"></path>`;
+    }
+    const pointRadius = dualPoints.length > 24 ? 2.5 : 3;
+    const dots = (coords, color, opacity, series) => coords.map(([x, y], index) => index === latestIndex ? '' :
+      `<circle class="chart-point chart-point--${series}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pointRadius}" fill="#111113" stroke="${color}" stroke-width="2" opacity="${opacity}"></circle>`).join('');
+    const [latestWeightX, latestWeightY] = weightCoords[latestIndex];
+    const [latestRepsX, latestRepsY] = repsCoords[latestIndex];
+    const weightLabelY = latestWeightY < margin.top + 24 ? latestWeightY + 24 : latestWeightY - 14;
+    const repsLabelY = latestRepsY > baseline - 24 ? latestRepsY - 14 : latestRepsY + 24;
+    const anchorFor = (x) => x > width - margin.right - 6 ? 'end' : 'middle';
+    return `<svg class="chart-svg chart-svg--dual" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;max-width:100%;height:auto" aria-hidden="true" focusable="false">
+      <text class="chart-axis-label chart-unit" x="${margin.left - 8}" y="10" text-anchor="end" fill="#A3E635">kg</text>
+      <text class="chart-axis-label chart-unit" x="${width - margin.right + 8}" y="10" text-anchor="start" fill="#22D3EE">reps</text>
+      ${grid}${repsLabels}${body}
+      ${dots(weightCoords, '#A3E635', weightOpacity, 'weight')}${dots(repsCoords, '#22D3EE', repsOpacity, 'reps')}
+      <circle class="chart-point-latest" cx="${latestWeightX.toFixed(1)}" cy="${latestWeightY.toFixed(1)}" r="7" fill="#111113" stroke="#A3E635" stroke-width="2.5" opacity="${weightOpacity}"></circle>
+      <circle cx="${latestWeightX.toFixed(1)}" cy="${latestWeightY.toFixed(1)}" r="3.5" fill="#A3E635" opacity="${weightOpacity}"></circle>
+      <text class="chart-latest-value chart-latest-value--weight" x="${latestWeightX.toFixed(1)}" y="${weightLabelY.toFixed(1)}" text-anchor="${anchorFor(latestWeightX)}" fill="#A3E635" font-weight="700">${escapeHtml(formatKg(latest.weight))}</text>
+      <circle class="chart-point-latest" cx="${latestRepsX.toFixed(1)}" cy="${latestRepsY.toFixed(1)}" r="7" fill="#111113" stroke="#22D3EE" stroke-width="2.5" opacity="${repsOpacity}"></circle>
+      <circle cx="${latestRepsX.toFixed(1)}" cy="${latestRepsY.toFixed(1)}" r="3.5" fill="#22D3EE" opacity="${repsOpacity}"></circle>
+      <text class="chart-latest-value chart-latest-value--reps" x="${latestRepsX.toFixed(1)}" y="${repsLabelY.toFixed(1)}" text-anchor="${anchorFor(latestRepsX)}" fill="#22D3EE" font-weight="700">${latest.reps} reps</text>
+      ${xLabels}
+    </svg>`;
+  }
+
+  function progressionInsight(exercise, points) {
+    const latestWorkoutForExercise = latestWorkout(exercise.id);
+    const best = latestWorkoutForExercise ? bestSetByOneRm(latestWorkoutForExercise) : null;
+    const rirText = latestWorkoutForExercise && normalizeRir(latestWorkoutForExercise.rir) !== null
+      ? `, ${formatRir(latestWorkoutForExercise.rir)}` : '';
+    const base = best && best.estimate > 0
+      ? `Bästa set senast: ${best.reps}×${formatKg(best.weight)}${rirText} ≈ ${formatKg(best.estimate)} 1RM.`
+      : '';
+    if (points.length < 2) return `${base} Logga fler pass för trendanalys.`.trim();
+    const latest = points[points.length - 1].value;
+    const previous = points.slice(-4, -1);
+    const baseline = previous.reduce((sum, point) => sum + point.value, 0) / previous.length;
+    if (!(baseline > 0)) return base;
+    const trend = ((latest - baseline) / baseline) * 100;
+    const trendText = `${trend > 0 ? '+' : ''}${numberFormat.format(trend)} % mot snittet av förra ${previous.length} ${previous.length === 1 ? 'passet' : 'passen'}`;
+    const advice = trend >= 2
+      ? 'Progression uppåt – testa +2,5 kg eller +1 rep nästa pass.'
+      : trend <= -2
+        ? 'Nedåt just nu – behåll vikten och sikta på fler reps eller lägre RIR.'
+        : 'Stabilt – en extra rep eller lägre RIR räcker för att kurvan ska stiga.';
+    return `${base} Trend: ${trendText}. ${advice}`.trim();
+  }
+
   function renderProgression() {
     renderMetricButtons();
     renderPrSummary();
     const exercise = selectedExercise();
     const points = exercise ? progressionPoints(exercise.id, metric) : [];
     const hasData = Boolean(exercise && points.length);
-    const metricLabel = metric === 'volume' ? 'Total volym' : 'Maxvikt';
+    const metricLabel = metric === 'volume' ? 'Total volym' : metric === 'strength' ? 'Est. 1RM' : metric === 'reps' ? 'Max reps' : 'Maxvikt';
+    const formatMetricValue = (value) => metric === 'reps' ? `${numberFormat.format(value)} reps` : formatKg(value);
 
     if (els.progressEmpty) els.progressEmpty.hidden = hasData;
     if (els.progressContent) els.progressContent.hidden = !hasData;
@@ -1435,6 +1742,10 @@
       if (els.progressionChart) { els.progressionChart.innerHTML = ''; els.progressionChart.setAttribute('role', 'img'); els.progressionChart.setAttribute('aria-label', 'Ingen progression att visa ännu.'); }
       if (els.progressionFill) els.progressionFill.style.width = '0%';
       if (els.progressionText) els.progressionText.textContent = '';
+      const emptyLegend = els.progressionLegend || $('progressionLegend');
+      if (emptyLegend) emptyLegend.innerHTML = '';
+      const emptyInsight = els.progressionInsight || $('progressionInsight');
+      if (emptyInsight) emptyInsight.textContent = '';
       if (els.kpiLatest) els.kpiLatest.textContent = '–';
       if (els.kpiChange) els.kpiChange.textContent = '–';
       if (els.kpiBest) els.kpiBest.textContent = '–';
@@ -1446,30 +1757,43 @@
     const latest = points[points.length - 1].value;
     const best = Math.max(...points.map((point) => point.value));
     const change = latest - first;
-    const changeText = `${change > 0 ? '+' : ''}${numberFormat.format(change)} kg`;
+    const changeText = `${change > 0 ? '+' : ''}${numberFormat.format(change)}${metric === 'reps' ? ' reps' : ' kg'}`;
     const percentText = first === 0
       ? (latest === 0 ? '0 %' : 'ej beräkningsbar från 0')
       : `${change > 0 ? '+' : ''}${numberFormat.format((change / first) * 100)} %`;
 
-    if (els.kpiLatest) els.kpiLatest.textContent = formatKg(latest);
+    if (els.kpiLatest) els.kpiLatest.textContent = formatMetricValue(latest);
     if (els.kpiChange) els.kpiChange.textContent = `${changeText} (${percentText})`;
-    if (els.kpiBest) els.kpiBest.textContent = formatKg(best);
+    if (els.kpiBest) els.kpiBest.textContent = formatMetricValue(best);
 
     if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
+    const insightEl = els.progressionInsight || $('progressionInsight');
+    const insightText = progressionInsight(exercise, progressionPoints(exercise.id, 'strength'));
+    if (insightEl) insightEl.textContent = insightText;
     if (els.progressionText) els.progressionText.textContent =
-      `${metricLabel} för ${exercise.name}: senaste ${formatKg(latest)}, ` +
-      `förändring sedan första ${changeText} (${percentText}), bästa ${formatKg(best)}.`;
+      `${metricLabel} för ${exercise.name}: senaste ${formatMetricValue(latest)}, ` +
+      `förändring sedan första ${changeText} (${percentText}), bästa ${formatMetricValue(best)}.` +
+      (insightEl ? '' : ` ${insightText}`);
 
     els.progressionChart?.setAttribute('role', 'img');
+    const dualPoints = dualProgressionPoints(exercise.id);
+    const latestDual = dualPoints[dualPoints.length - 1];
     els.progressionChart?.setAttribute(
       'aria-label',
-      `Progression för ${exercise.name}, ${metricLabel.toLocaleLowerCase('sv-SE')}: ` +
+      `Progression för ${exercise.name} med vikt och reps samtidigt, ${metricLabel.toLocaleLowerCase('sv-SE')}: ` +
       `${points.length} ${points.length === 1 ? 'mätpunkt' : 'mätpunkter'}, ` +
-      `från ${formatKg(first)} ${formatDate(points[0].date)} till ${formatKg(latest)} ` +
-      `${formatDate(points[points.length - 1].date)}. Bästa är ${formatKg(best)}.`,
+      `från ${formatMetricValue(first)} ${formatDate(points[0].date)} till ${formatMetricValue(latest)} ` +
+      `${formatDate(points[points.length - 1].date)}. Bästa är ${formatMetricValue(best)}.` +
+      (latestDual ? ` Senaste bästa set: ${latestDual.reps} reps × ${formatKg(latestDual.weight)}.` : ''),
     );
 
-    if (els.progressionChart) els.progressionChart.innerHTML = renderLineChart(points, exercise.id);
+    if (els.progressionChart) {
+      const legendEl = els.progressionLegend || $('progressionLegend');
+      const legendHtml = progressionLegendHtml(dualPoints);
+      els.progressionChart.innerHTML = (dualPoints.length ? renderDualLineChart(dualPoints, exercise.id) : renderLineChart(points, exercise.id))
+        + (legendEl ? '' : `<div class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">${legendHtml}</div>`);
+      if (legendEl) legendEl.innerHTML = legendHtml;
+    }
   }
 
   function loadMoreHistory() {
@@ -1571,6 +1895,7 @@
           ${(prEvents.get(workout.id) || []).map((label) => `<span class="pr-badge">${escapeHtml(label)}</span>`).join('')}
           <span class="history-sets break-words">${escapeHtml(formatSets(workout))}</span>
           <span>Volym: ${escapeHtml(formatKg(workoutVolume(workout)))}</span>
+          ${normalizeRir(workout.rir) !== null ? `<span class="history-rir">${escapeHtml(formatRir(workout.rir))}</span>` : ''}
           ${workout.note ? `<span class="history-note break-words">${escapeHtml(workout.note)}</span>` : ''}
         </div>
         <button type="button" class="edit-workout-btn" data-edit-workout-id="${escapeHtml(workout.id)}" aria-label="Redigera pass ${escapeHtml(formatDate(workout.date))}">Redigera</button>
@@ -2266,7 +2591,7 @@
   els.quickAddSetBtn?.addEventListener('click', () => addSetTo(els.quickLogSets));
   els.editWorkoutAddSetBtn?.addEventListener('click', () => addSetTo(els.editWorkoutSets));
 
-  async function saveWorkout(exercise, date, sets, note = '') {
+  async function saveWorkout(exercise, date, sets, note = '', rir = null) {
     const previousWorkouts = chronologicalWorkouts(exercise.id);
     const previousRecord = personalRecords(exercise.id);
     const isBackdated = previousWorkouts.length
@@ -2274,6 +2599,8 @@
     const workout = { id: uid(), exerciseId: exercise.id, date, sets };
     const normalizedNote = normalizeNote(note);
     if (normalizedNote) workout.note = normalizedNote;
+    const normalizedRir = normalizeRir(rir);
+    if (normalizedRir !== null) workout.rir = normalizedRir;
     data.workouts.push(workout);
     if (!await saveData()) {
       data.workouts = data.workouts.filter((item) => item.id !== workout.id);
@@ -2310,9 +2637,10 @@
     els.workoutDate.removeAttribute('aria-invalid');
     const sets = parseSets(els.setsContainer);
     if (!sets) return;
-    if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '')) {
+    if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
       els.workoutDate.value = date;
       if (els.workoutNote) els.workoutNote.value = '';
+      if (els.workoutRir) els.workoutRir.value = '';
       resetSets(sets);
     }
   });
@@ -2361,6 +2689,7 @@
       els.quickLogDate.removeAttribute('aria-invalid');
     }
     if (els.quickLogNote) els.quickLogNote.value = '';
+    if (els.quickLogRir) els.quickLogRir.value = '';
     prefillSetsFromLatest(exercise, els.quickLogSets);
     openModal(els.quickLogBackdrop, els.quickLogDialog);
   }
@@ -2401,8 +2730,9 @@
     quickLogSaving = true;
     if (els.quickLogSave) els.quickLogSave.disabled = true;
     try {
-      if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '')) {
+      if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null)) {
         if (els.quickLogNote) els.quickLogNote.value = '';
+        if (els.quickLogRir) els.quickLogRir.value = '';
         const onSaved = quickLogOnSaved;
         closeQuickLog();
         if (onSaved) await onSaved(exercise.id);
@@ -2694,6 +3024,7 @@
       els.editWorkoutDate.removeAttribute('aria-invalid');
     }
     if (els.editWorkoutNote) els.editWorkoutNote.value = workout.note || '';
+    if (els.editWorkoutRir) els.editWorkoutRir.value = normalizeRir(workout.rir) === null ? '' : String(normalizeRir(workout.rir));
     resetSets(workout.sets, els.editWorkoutSets);
     openModal(els.editWorkoutBackdrop, els.editWorkoutDialog);
     window.requestAnimationFrame(() => {
@@ -2732,17 +3063,22 @@
     els.editWorkoutDate?.removeAttribute('aria-invalid');
     const sets = parseSets(els.editWorkoutSets);
     if (!sets) return;
-    const previous = { date: workout.date, sets: JSON.parse(JSON.stringify(workout.sets)), note: workout.note };
+    const previous = { date: workout.date, sets: JSON.parse(JSON.stringify(workout.sets)), note: workout.note, rir: workout.rir };
     workout.date = date;
     workout.sets = sets;
     const note = normalizeNote(els.editWorkoutNote?.value || '');
     if (note) workout.note = note;
     else delete workout.note;
+    const rir = normalizeRir(els.editWorkoutRir?.value ?? null);
+    if (rir !== null) workout.rir = rir;
+    else delete workout.rir;
     if (!await saveData()) {
       workout.date = previous.date;
       workout.sets = previous.sets;
       if (previous.note) workout.note = previous.note;
       else delete workout.note;
+      if (normalizeRir(previous.rir) !== null) workout.rir = previous.rir;
+      else delete workout.rir;
       render();
       return;
     }
@@ -2766,7 +3102,9 @@
   }
 
   els.metricMaxBtn?.addEventListener('click', () => setMetric('maxWeight'));
+  els.metricRepsBtn?.addEventListener('click', () => setMetric('reps'));
   els.metricVolumeBtn?.addEventListener('click', () => setMetric('volume'));
+  els.metricStrengthBtn?.addEventListener('click', () => setMetric('strength'));
 
   els.historyToggle?.addEventListener('click', () => {
     historyExpanded = !historyExpanded;

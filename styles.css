@@ -4182,3 +4182,42 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 #bodyWeightView .body-weight-range-tabs + #bodyWeightChart{
   margin-top:0 !important;
 }
+
+/* V64: RIR, progression legend, historisk veckovolym — clean svart/lime */
+.rir-field{margin-top:12px}
+.rir-field label{display:flex;gap:6px;align-items:baseline}
+.rir-optional{color:#a1a1aa;font-size:.78rem;font-weight:600}
+.rir-select{width:100%;min-height:44px;border-radius:6px;border:1px solid rgba(255,255,255,.16);background:#0d0f14;color:#fff;padding:10px 12px;font:inherit}
+.rir-select:focus-visible{outline:2px solid #a3e635;outline-offset:2px;border-color:#a3e635}
+.rir-hint{margin:6px 0 0;color:#a1a1aa;font-size:.78rem;line-height:1.35}
+.rir-badge,.workout-rir{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid rgba(163,230,53,.45);color:#a3e635;background:rgba(163,230,53,.08);font-size:.72rem;font-weight:750}
+.progression-legend,.chart-legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:14px 0 4px;color:#d4d4d8;font-size:.8rem;font-weight:700}
+.legend-item{display:inline-flex;align-items:center;gap:7px}
+.legend-swatch{width:18px;height:3px;border-radius:999px;background:#a3e635;box-shadow:0 0 8px rgba(163,230,53,.45)}
+.legend-swatch--reps,.legend-item--reps .legend-swatch{background:#22d3ee;box-shadow:0 0 8px rgba(34,211,238,.4)}
+.legend-swatch--volume,.legend-item--volume .legend-swatch{background:#a78bfa;box-shadow:0 0 8px rgba(167,139,250,.4)}
+.progression-insight{margin:8px 0 0;color:#a1a1aa;font-size:.85rem;line-height:1.45}
+.progression-insight:empty{display:none}
+.progression-insight strong{color:#a3e635}
+.chart-line--weight,.progression-line--weight{stroke:#a3e635}
+.chart-line--reps,.progression-line--reps{stroke:#22d3ee}
+.chart-line--volume,.progression-line--volume{stroke:#a78bfa}
+.weekly-history-section{margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,.1)}
+.weekly-history-head{margin-bottom:10px}
+.weekly-history-heading{margin:0;color:#fff;font-size:1rem;font-weight:850;letter-spacing:-.01em}
+.weekly-history-note{margin:4px 0 0;font-size:.8rem}
+.weekly-history-list{display:flex;flex-direction:column;gap:8px}
+.weekly-history-item,.weekly-history-week{border:1px solid rgba(255,255,255,.12);border-top-color:rgba(255,255,255,.22);border-radius:6px;background:linear-gradient(180deg,#12141c,#0d0f14);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 4px 10px rgba(0,0,0,.35);padding:10px 12px}
+.weekly-history-week-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;color:#fff;font-weight:800}
+.weekly-history-total{color:#a3e635;font-variant-numeric:tabular-nums;white-space:nowrap}
+.weekly-history-groups{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.weekly-history-group{display:grid;grid-template-columns:minmax(72px,1fr) auto;gap:4px 12px;align-items:center;color:#d4d4d8;font-size:.82rem}
+.weekly-history-group .weekly-bar,.weekly-history-track{grid-column:1/-1;height:5px;border-radius:999px;background:#26262b;overflow:hidden}
+.weekly-history-fill{height:100%;border-radius:inherit;background:#a3e635}
+.weekly-history-empty{margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){.legend-swatch{box-shadow:none}}
+
+/* V65: legend under progression chart — Vikt lime, Reps cyan */
+#progressContent .progression-chart + #progressionLegend{margin:10px 0 2px;justify-content:center}
+#progressionLegend .legend-item--weight .legend-swatch,#progressionLegend .legend-swatch--weight{background:#a3e635;box-shadow:0 0 8px rgba(163,230,53,.45)}
+#progressionLegend .legend-item--reps .legend-swatch,#progressionLegend .legend-swatch--reps{background:#22d3ee;box-shadow:0 0 8px rgba(34,211,238,.4)}

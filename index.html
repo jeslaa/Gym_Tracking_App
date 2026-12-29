@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=63">
-  <script src="app.js?v=63" defer></script>
+  <link rel="stylesheet" href="styles.css?v=65">
+  <script src="app.js?v=65" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -61,6 +61,14 @@
           <p class="muted weekly-note">Denna vecka · set och volym per muskelgrupp</p>
           <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
           <div id="weeklyList" class="weekly-list"></div>
+          <section id="weeklyHistorySection" class="weekly-history-section" aria-labelledby="weeklyHistoryHeading">
+            <div class="weekly-history-head">
+              <h3 id="weeklyHistoryHeading" class="weekly-history-heading">Historisk veckovolym</h3>
+              <p class="muted weekly-history-note">Set och volym per vecka och muskelgrupp</p>
+            </div>
+            <div id="weeklyHistoryList" class="weekly-history-list"></div>
+            <p id="weeklyHistoryEmpty" class="empty weekly-history-empty" hidden>Logga pass så visas veckovolymen här.</p>
+          </section>
         </div>
       </section>
 
@@ -336,6 +344,7 @@
             <h3 id="progressExerciseName" class="selected-exercise"></h3>
             <div class="segmented" role="group" aria-label="Visa progression som">
               <button id="metricMaxBtn" class="segmented-btn active" type="button" aria-pressed="true">Maxvikt</button>
+              <button id="metricRepsBtn" class="segmented-btn" type="button" aria-pressed="false">Reps</button>
               <button id="metricVolumeBtn" class="segmented-btn" type="button" aria-pressed="false">Volym</button>
             </div>
           </div>
@@ -366,7 +375,12 @@
           </div>
           <p id="progressionText" class="progression-text"></p>
 
+          <p id="progressionInsight" class="progression-insight" aria-live="polite"></p>
           <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass"></div>
+          <div id="progressionLegend" class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">
+            <span class="legend-item legend-item--weight" data-series="weight"><span class="legend-swatch legend-swatch--weight" aria-hidden="true"></span>Vikt</span>
+            <span class="legend-item legend-item--reps" data-series="reps"><span class="legend-swatch legend-swatch--reps" aria-hidden="true"></span>Reps</span>
+          </div>
 
         </div>
       </section>
@@ -393,6 +407,19 @@
             <span>Set</span><span>Reps</span><span>Vikt (kg)</span><span></span>
           </div>
           <div id="setsContainer" class="sets-container"></div>
+          <div class="field rir-field">
+            <label for="workoutRir">RIR <span class="rir-optional">(valfritt)</span></label>
+            <select id="workoutRir" name="workoutRir" class="rir-select" aria-describedby="workoutRirHint">
+              <option value="">Ej angiven</option>
+              <option value="0">0 – till failure</option>
+              <option value="1">1 rep kvar</option>
+              <option value="2">2 reps kvar</option>
+              <option value="3">3 reps kvar</option>
+              <option value="4">4 reps kvar</option>
+              <option value="5">5+ reps kvar</option>
+            </select>
+            <p id="workoutRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
+          </div>
           <div class="field note-field">
             <label for="workoutNote">Kommentar</label>
             <textarea id="workoutNote" name="workoutNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
@@ -460,7 +487,20 @@
           <input id="quickLogDate" name="quickLogDate" type="date" required>
         </div>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
-        <div class="field note-field">
+        <div class="field rir-field">
+            <label for="quickLogRir">RIR <span class="rir-optional">(valfritt)</span></label>
+            <select id="quickLogRir" name="quickLogRir" class="rir-select" aria-describedby="quickLogRirHint">
+              <option value="">Ej angiven</option>
+              <option value="0">0 – till failure</option>
+              <option value="1">1 rep kvar</option>
+              <option value="2">2 reps kvar</option>
+              <option value="3">3 reps kvar</option>
+              <option value="4">4 reps kvar</option>
+              <option value="5">5+ reps kvar</option>
+            </select>
+            <p id="quickLogRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
+          </div>
+          <div class="field note-field">
           <label for="quickLogNote">Kommentar</label>
           <textarea id="quickLogNote" name="quickLogNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
         </div>
@@ -511,7 +551,20 @@
           <input id="editWorkoutDate" name="editWorkoutDate" type="date" required>
         </div>
         <div id="editWorkoutSets" class="sets-container edit-workout-sets"></div>
-        <div class="field note-field">
+        <div class="field rir-field">
+            <label for="editWorkoutRir">RIR <span class="rir-optional">(valfritt)</span></label>
+            <select id="editWorkoutRir" name="editWorkoutRir" class="rir-select" aria-describedby="editWorkoutRirHint">
+              <option value="">Ej angiven</option>
+              <option value="0">0 – till failure</option>
+              <option value="1">1 rep kvar</option>
+              <option value="2">2 reps kvar</option>
+              <option value="3">3 reps kvar</option>
+              <option value="4">4 reps kvar</option>
+              <option value="5">5+ reps kvar</option>
+            </select>
+            <p id="editWorkoutRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
+          </div>
+          <div class="field note-field">
           <label for="editWorkoutNote">Kommentar</label>
           <textarea id="editWorkoutNote" name="editWorkoutNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?"></textarea>
         </div>
