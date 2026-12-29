@@ -4552,3 +4552,18 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
   #exerciseView .detail-actions #editExerciseBtn,
   #exerciseView .detail-actions #deleteExerciseBtn{padding-inline:10px;font-size:.8rem}
 }
+
+/* v81: övningssida — bara tillbaka-pilen längst upp. Ingen extra
+   Progression-titel; övningstiteln behåller sin position (padding
+   motsvarar borttagna Progression-raden) men är större. Redigera/
+   Ta bort flyttas ner i titelhöjd. */
+#exerciseView #progressHeading{display:none!important}
+#exerciseView .detail-title-wrap{
+  padding-top:calc(clamp(1.45rem,6vw,1.75rem) * 1.08 + 3px);
+}
+#exerciseView #detailTitle.detail-title{
+  font-size:clamp(2.65rem,11.5vw,3.5rem)!important;line-height:1.0;
+}
+#exerciseView .detail-actions{
+  margin-top:calc(clamp(1.45rem,6vw,1.75rem) * 1.08 + 5px);
+}

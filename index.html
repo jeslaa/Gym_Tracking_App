@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=80">
-  <script src="app.js?v=80" defer></script>
+  <link rel="stylesheet" href="styles.css?v=81">
+  <script src="app.js?v=81" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -348,7 +348,6 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="detail-title-wrap">
-          <p id="progressHeading" class="detail-eyebrow" tabindex="-1">Progression</p>
           <h2 id="detailTitle" class="detail-title" tabindex="-1"></h2>
           <p id="detailMeta" class="detail-meta"></p>
         </div>
@@ -358,7 +357,7 @@
         </div>
       </div>
 
-      <section id="progressSection" class="card compact-card progress-card" aria-labelledby="progressHeading">
+      <section id="progressSection" class="card compact-card progress-card" aria-labelledby="detailTitle">
         <p id="progressEmpty" class="empty">Logga ett pass så visas progressionen.</p>
 
         <div id="progressContent" hidden>
