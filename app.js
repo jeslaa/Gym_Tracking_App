@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='71';
+  const APP_VERSION='72';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -3416,11 +3416,11 @@
         background:var(--inset,var(--card-2,#f8fafc))}
       .inline-stopwatch button{min-height:42px;white-space:nowrap}
       .inline-stopwatch .primary{background:var(--lime,#a6e86b);color:var(--lime-text,#14240a)}
-      .stopwatch-layout{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap}
-      .stopwatch-layout .stopwatch-main{display:flex;flex-direction:column;align-items:flex-start;min-width:0;margin-right:auto;text-align:left}
-      .stopwatch-layout .stopwatch-time,.stopwatch-layout .stopwatch-status{margin:0;text-align:left}
-      .stopwatch-layout .stopwatch-actions{display:flex;flex-direction:column;gap:8px;flex:0 0 auto;margin-left:auto}
-      .stopwatch-layout .stopwatch-actions button{width:100%;white-space:nowrap}
+      .stopwatch-layout{display:flex;flex-direction:column;align-items:stretch;gap:16px;min-width:0}
+      .stopwatch-layout .stopwatch-main{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
+      .stopwatch-layout .stopwatch-time,.stopwatch-layout .stopwatch-status{margin:0;text-align:center}
+      .stopwatch-layout .stopwatch-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;min-width:0}
+      .stopwatch-layout .stopwatch-actions button{width:100%;min-width:0;white-space:nowrap}
       @media (max-width:380px){
         .log-clock,.inline-stopwatch{column-gap:6px!important;padding:9px 8px 9px 10px!important}
         .log-clock-time,.inline-stopwatch-time{font-size:1.2rem!important}

@@ -4381,3 +4381,61 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
   .inline-stopwatch .inline-stopwatch-actions{gap:6px !important}
   .inline-stopwatch .inline-stopwatch-actions button{padding-inline:10px !important}
 }
+
+/* V72: Stoppur-FLIKEN — Pausa/Varva/Nollställ UNDER tiden.
+   Endast flikens egna klasser, scopade under #stopwatchView.
+   Loggningens klocka (.log-clock / .inline-stopwatch) påverkas inte.
+   !important krävs: JS injicerar en <style> efter denna fil som annars
+   lägger flikens knappar i kolumn till höger om tiden. */
+#stopwatchView .stopwatch-layout,
+#stopwatchView .stopwatch-tab-layout{
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr) !important;
+  gap:14px !important;
+  width:100% !important;max-width:100% !important;min-width:0 !important;
+}
+#stopwatchView .stopwatch-main,
+#stopwatchView .stopwatch-tab-main{
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr) !important;
+  justify-items:stretch !important;
+  gap:8px !important;
+  width:100% !important;min-width:0 !important;margin:0 !important;
+  text-align:center !important;
+}
+#stopwatchView .stopwatch-time,
+#stopwatchView .stopwatch-tab-time{
+  width:100% !important;max-width:100% !important;min-width:0 !important;
+  margin:0 !important;text-align:center !important;
+}
+#stopwatchView .stopwatch-status,
+#stopwatchView .stopwatch-tab-status{
+  margin:0 !important;text-align:center !important;
+}
+/* Knapparna: en rad med tre lika breda knappar, direkt under tiden */
+#stopwatchView .stopwatch-actions,
+#stopwatchView .stopwatch-tab-actions{
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  flex-direction:row !important;
+  gap:8px !important;
+  width:100% !important;max-width:100% !important;min-width:0 !important;
+  margin:0 !important;
+}
+#stopwatchView .stopwatch-actions button,
+#stopwatchView .stopwatch-tab-actions button{
+  width:100% !important;min-width:0 !important;min-height:56px !important;
+  margin:0 !important;padding-inline:6px !important;
+  flex:none !important;
+  white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important;
+}
+@media (max-width:360px){
+  #stopwatchView .stopwatch-layout,
+  #stopwatchView .stopwatch-tab-layout{gap:11px !important}
+  #stopwatchView .stopwatch-actions,
+  #stopwatchView .stopwatch-tab-actions{gap:6px !important}
+  #stopwatchView .stopwatch-actions button,
+  #stopwatchView .stopwatch-tab-actions button{
+    min-height:52px !important;padding-inline:3px !important;font-size:.9rem !important;
+  }
+}
