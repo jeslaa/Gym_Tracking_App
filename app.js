@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='74';
+  const APP_VERSION='75';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -3094,9 +3094,8 @@
       button.addEventListener('click', () => {
         templateSessionEditorSource = button.dataset.templateSessionSource;
         refreshTemplateSessionEditor();
-        if (templateSessionEditorSource === 'new') {
-          $('templateSessionNewName')?.focus({ preventScroll: true });
-        }
+        // Ingen autofocus på namn-fältet för helt ny övning: tangentbordet
+        // ska bara öppnas när användaren själv trycker i fältet.
       });
     });
     $('templateSessionExerciseForm')?.addEventListener('submit', applyTemplateSessionExercise);
@@ -3193,11 +3192,13 @@
     const backdrop = ensureTemplateSessionEditor();
     refreshTemplateSessionEditor();
     openModal(backdrop, $('templateSessionExerciseDialog'));
-    window.requestAnimationFrame(() => {
-      (templateSessionEditorSource === 'new'
-        ? $('templateSessionNewName') : $('templateSessionExisting'))
-        ?.focus({ preventScroll: true });
-    });
+    // Autofokusera aldrig namn-fältet för helt ny övning (t.ex. när inga
+    // befintliga övningar finns) — det drar upp tangentbordet automatiskt.
+    if (templateSessionEditorSource !== 'new') {
+      window.requestAnimationFrame(() => {
+        $('templateSessionExisting')?.focus({ preventScroll: true });
+      });
+    }
   }
 
   function closeTemplateSessionEditor() {
