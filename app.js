@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='61';
+  const APP_VERSION='62';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1639,8 +1639,19 @@
   function resetSets(sets = null, container = els.setsContainer) {
     if (!container) return;
     container.innerHTML = '';
-    if (sets?.length) sets.forEach((set) => createSetRow(set, container));
-    else { createSetRow({}, container); createSetRow({}, container); createSetRow({}, container); }
+    // Exakt antal rader som angivna sets: förra passet med 2 sets ger 2 rader.
+    if (Array.isArray(sets) && sets.length) {
+      sets.forEach((set) => createSetRow({ reps: set?.reps ?? '', weight: set?.weight ?? '' }, container));
+    } else { createSetRow({}, container); createSetRow({}, container); createSetRow({}, container); }
+  }
+
+  function prefillSetsFromLatest(exercise, container = els.setsContainer) {
+    const latest = exercise ? latestWorkout(exercise.id) : null;
+    const previousSets = Array.isArray(latest?.sets) && latest.sets.length
+      ? latest.sets.map((set) => ({ reps: set.reps, weight: set.weight }))
+      : null;
+    resetSets(previousSets, container);
+    return latest;
   }
 
   function parseSets(container) {
@@ -1677,13 +1688,12 @@
 
   function prefillSetsForSelected() {
     const exercise = selectedExercise();
-    const latest = exercise ? latestWorkout(exercise.id) : null;
     if (els.workoutDate) {
       els.workoutDate.value = localDateString();
       els.workoutDate.removeAttribute('aria-invalid');
     }
     if (els.workoutNote) els.workoutNote.value = '';
-    resetSets(latest?.sets?.map((set) => ({ ...set })) || null);
+    prefillSetsFromLatest(exercise);
   }
 
   function showView(view) {
@@ -2351,7 +2361,7 @@
       els.quickLogDate.removeAttribute('aria-invalid');
     }
     if (els.quickLogNote) els.quickLogNote.value = '';
-    resetSets(latest?.sets?.map((set) => ({ ...set })) || null, els.quickLogSets);
+    prefillSetsFromLatest(exercise, els.quickLogSets);
     openModal(els.quickLogBackdrop, els.quickLogDialog);
   }
 
