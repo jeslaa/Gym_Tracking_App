@@ -4025,3 +4025,17 @@ html,body{overflow-x:clip !important}
 .categories-card #categoryList{margin-top:0!important}
 .categories-card .category-section{box-shadow:0 4px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18)!important}
 .categories-card .exercise-card,.categories-card .exercise-item{margin-bottom:0!important}
+
+/* V54: lite rounding 6px alla kortklasser, gap 3px behålls — sista block */
+#categoryList,.categories-card #categoryList,.category-list{gap:3px!important;row-gap:3px!important}
+#categoryList .category-section,.categories-card #categoryList .category-section,.category-list .category-section{border-radius:6px!important}
+#categoryList .category-row,#categoryList [data-category-toggle],.categories-card #categoryList .category-row,.categories-card #categoryList [data-category-toggle],.category-list .category-section .category-row,.category-list [data-category-toggle]{border-radius:6px!important}
+#categoryList .category-section.is-open .category-row,#categoryList .category-section.open .category-row,#categoryList .category-section.active .category-row{border-radius:6px 6px 0 0!important}
+#categoryList .category-panel,#categoryList .category-body,.category-list .category-panel,.category-list .category-body{border-radius:0 0 6px 6px!important}
+#categoryList .exercise-card,#categoryList .exercise-item,.exercise-card,.category-exercise-list .exercise-item,#categoryList .exercise-icon-box,.exercise-icon-box{border-radius:6px!important}
+@media (max-width:380px){
+  #categoryList,.categories-card #categoryList,.category-list{gap:3px!important;row-gap:3px!important}
+  #categoryList .category-section,#categoryList .category-row,#categoryList [data-category-toggle],#categoryList .exercise-card,#categoryList .exercise-item,#categoryList .exercise-icon-box{border-radius:6px!important}
+  #categoryList .category-section.is-open .category-row,#categoryList .category-section.open .category-row{border-radius:6px 6px 0 0!important}
+  #categoryList .category-panel,#categoryList .category-body{border-radius:0 0 6px 6px!important}
+}
