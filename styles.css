@@ -4162,3 +4162,23 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 @media (prefers-reduced-motion:reduce){
   #categoryList .exercise-item.dragging,#categoryList .exercise-card.dragging{transform:none !important}
 }
+
+/* Kroppsvikt: tydlig luft runt 1/3/6-månadersbaren */
+#bodyWeightView .body-weight-range-tabs{
+  position:relative !important;z-index:1 !important;isolation:isolate !important;
+  box-sizing:border-box !important;
+  width:calc(100% - 4px) !important;max-width:calc(100% - 4px) !important;
+  margin:22px 2px 20px !important;padding:5px !important;
+  border:1px solid rgba(255,255,255,.18) !important;border-radius:999px !important;
+  background:#0d0f14 !important;
+  box-shadow:0 10px 24px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.06) !important;
+}
+#bodyWeightView .body-weight-range-tabs .body-weight-range-btn{
+  box-sizing:border-box !important;min-width:0 !important;
+}
+#bodyWeightView .body-weight-range-tabs .body-weight-range-btn:is(.active,[aria-selected="true"]){
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45) !important;
+}
+#bodyWeightView .body-weight-range-tabs + #bodyWeightChart{
+  margin-top:0 !important;
+}
