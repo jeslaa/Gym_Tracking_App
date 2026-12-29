@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='87';
+  const APP_VERSION='88';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1431,7 +1431,7 @@
       const isActive = data.activeTemplateSession?.templateId === template.id;
       return `<article class="template-card">
         <div class="template-card-main">
-          <strong class="template-name">${escapeHtml(template.name)}</strong>
+          <strong class="template-name truncate" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</strong>
           <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
           <span class="template-exercises">${escapeHtml(names.join(' · '))}</span>
         </div>
@@ -1462,7 +1462,7 @@
     const completed = new Set(session.completedExerciseIds || []);
     const doneCount = exerciseIds.filter((id) => completed.has(id)).length;
     const nextId = exerciseIds.find((id) => !completed.has(id));
-    if (els.templateRunHeading) els.templateRunHeading.textContent = template.name;
+    if (els.templateRunHeading) { els.templateRunHeading.textContent = template.name; els.templateRunHeading.classList.remove('truncate'); }
     if (els.templateRunMeta) {
       els.templateRunMeta.textContent = `${formatDate(session.date)} · ${doneCount} av ${exerciseIds.length} klara`
         + (exerciseIds.length && doneCount === exerciseIds.length ? ' · Passet är klart' : '');
@@ -1566,7 +1566,7 @@
     return `${formatWeightRepsChange(points[0], points[points.length - 1])} sedan start`;
   }
 
-  function exerciseCardHtml(exercise, { showMuscle = true, canReorder = false } = {}) {
+  function exerciseCardHtml(exercise, { showMuscle = true, canReorder = false, showLogDropdown = false } = {}) {
     const workouts = exerciseWorkouts(exercise.id);
     const latest = workouts[0] || null;
     const active = exercise.id === data.selectedExerciseId;
@@ -1576,14 +1576,14 @@
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}${canReorder ? '. Håll ned och dra för att rangordna' : ''}">
             <span class="exercise-icon-box" aria-hidden="true"><svg class="exercise-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span>
             <span class="exercise-main exercise-card-main">
-              <strong class="exercise-name" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
+              <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
               <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
             </span>
             ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
             <span class="exercise-card-arrow" style="color:#9ca3af" aria-hidden="true">›</span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
-          <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
+          ${showLogDropdown ? `<button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>` : ''}
         </article>`;
   }
 
@@ -1653,7 +1653,7 @@
       const weekText = `${weeklySets} set denna vecka`;
       const panelId = `categoryPanel-${group}`;
       const body = shown.length
-        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1 })).join('')}</div>`
+        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1, showLogDropdown: true })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
       return `
         <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
@@ -2984,7 +2984,7 @@
     const logDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDateString();
     const sameDateWorkout = workoutForDate(exercise.id, logDate);
     const latest = latestWorkout(exercise.id);
-    if (els.quickLogTitle) els.quickLogTitle.textContent = exercise.name;
+    if (els.quickLogTitle) { els.quickLogTitle.textContent = exercise.name; els.quickLogTitle.classList.remove('truncate'); }
     if (els.quickLogMeta) {
       els.quickLogMeta.textContent = sameDateWorkout
         ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(logDate)}`
@@ -3126,6 +3126,8 @@
   }
 
   function toggleExerciseLog(exerciseId, button) {
+    // Logga-pass-dropdownen finns bara i muskelgrupperna.
+    if (!button?.closest?.('[data-muscle-group]')) return;
     const exercise = data.exercises.find((item) => item.id === exerciseId);
     if (!exercise) return;
     if (!ensureExerciseLogPanel()) { openQuickLog(exerciseId, button); return; }

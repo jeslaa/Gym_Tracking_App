@@ -4777,3 +4777,76 @@ body:has(#exerciseView:not([hidden])) main{padding-top:calc(14px + env(safe-area
   #progressionLegend .legend-item{font-size:.74rem !important;column-gap:4px !important}
   #progressionLegend .legend-swatch{width:14px !important}
 }
+
+/* v88: legend = bara Vikt + reps (Senaste/Bästa set/Sedan start bort,
+   även de poster app.js renderar dynamiskt). Färglinjen är exakt
+   grafens linje: lime → cyan (55%) → lila. */
+#progressionLegend,
+#progressionLegend .progression-legend-items{
+  display:flex !important;flex-wrap:nowrap !important;
+  align-items:center !important;justify-content:flex-start !important;
+  gap:7px !important;width:100% !important;min-width:0 !important;
+  margin:12px 0 2px !important;text-align:left !important;
+}
+#progressionLegend .progression-legend-items{margin:0 !important}
+#progressionLegend>.legend-item:nth-child(n+2),
+#progressionLegend .progression-legend-items>.legend-item:nth-child(n+2){
+  display:none !important;
+}
+#progressionLegend .legend-item:first-child{
+  display:inline-flex !important;align-items:center !important;gap:7px !important;
+  min-width:0 !important;white-space:nowrap !important;
+}
+#progressionLegend .legend-swatch,
+#progressionLegend .legend-swatch--combined{
+  flex:none !important;width:24px !important;height:3px !important;
+  border:0 !important;border-radius:999px !important;
+  background:linear-gradient(90deg,#A3E635 0%,#22D3EE 55%,#A78BFA 100%) !important;
+  box-shadow:none !important;
+}
+
+/* v88: muskelgrupp-dropdown — "Logga pass" på egen rad under övningen
+   (full bredd), loggpanelen fälls ut under knappen. Lång övningstitel
+   punktas (…) på en rad; alla övningskort får samma storlek. */
+#categoryList .exercise-item,#categoryList .exercise-card{
+  display:flex !important;flex-wrap:wrap !important;align-items:center !important;
+  column-gap:6px !important;row-gap:8px !important;
+  width:100% !important;max-width:100% !important;box-sizing:border-box !important;
+  padding:8px !important;min-height:100px !important;
+}
+#categoryList .exercise-select{
+  order:1 !important;flex:1 1 0 !important;min-width:0 !important;
+  height:38px !important;min-height:38px !important;max-height:38px !important;
+  padding:2px !important;
+}
+#categoryList .exercise-icon-box,#categoryList .exercise-card-arrow,
+#categoryList .pr-badge,#categoryList .pr-pill{flex:none !important}
+#categoryList .exercise-card-main{
+  flex:1 1 auto !important;min-width:0 !important;max-width:100% !important;
+  overflow:hidden !important;display:grid !important;
+  grid-template-rows:18px 15px !important;gap:0 !important;align-content:center !important;
+}
+#categoryList .exercise-name{
+  display:block !important;min-width:0 !important;max-width:100% !important;
+  height:18px !important;line-height:18px !important;
+  white-space:nowrap !important;overflow:hidden !important;
+  text-overflow:ellipsis !important;overflow-wrap:normal !important;word-break:normal !important;
+}
+#categoryList .exercise-last{
+  display:block !important;min-width:0 !important;max-width:100% !important;
+  height:15px !important;line-height:15px !important;
+  white-space:nowrap !important;overflow:hidden !important;
+  text-overflow:ellipsis !important;overflow-wrap:normal !important;word-break:normal !important;
+}
+#categoryList .favorite-exercise-btn{order:2 !important;flex:0 0 28px !important}
+#categoryList .log-workout-btn{
+  order:3 !important;flex:1 0 100% !important;
+  width:100% !important;max-width:100% !important;
+  height:38px !important;min-height:38px !important;margin:0 !important;
+  padding:0 14px !important;border-radius:999px !important;
+  font-size:.85rem !important;white-space:nowrap !important;
+}
+#categoryList .exercise-log-dropdown,#categoryList .exercise-log-panel,
+#categoryList [data-exercise-log-panel]{
+  order:4 !important;margin-top:0 !important;
+}
