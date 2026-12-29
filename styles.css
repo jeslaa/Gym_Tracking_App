@@ -4048,3 +4048,81 @@ html,body{overflow-x:clip !important}
 @media (max-width:380px){
   .categories-card .category-search,.categories-card #categorySearch{border-radius:6px!important;width:100%!important}
 }
+
+/* V58: upp/ner-knappar på övningskort — kompakta, clean, at a glance.
+   Täcker wrapper (.exercise-move-controls m.fl.) och lösa knappar
+   (.exercise-move-btn/[data-*-move-id] m.fl.) så markupen kan variera. */
+#categoryList .exercise-move-controls,
+#categoryList .move-controls,
+#categoryList .exercise-order-controls,
+#categoryList .exercise-reorder-controls{
+  flex:0 0 auto !important;display:flex !important;flex-direction:column !important;
+  gap:2px !important;margin:0 !important;padding:0 !important;
+}
+#categoryList .exercise-item .exercise-move-btn,
+#categoryList .exercise-item .move-exercise-btn,
+#categoryList .exercise-item .exercise-order-btn,
+#categoryList .exercise-item .reorder-btn,
+#categoryList .exercise-item [data-exercise-move-id],
+#categoryList .exercise-item [data-move-exercise-id],
+#categoryList .exercise-item [data-move-id],
+#categoryList .exercise-item [data-move-up],
+#categoryList .exercise-item [data-move-down]{
+  flex:0 0 auto !important;width:26px !important;min-width:26px !important;
+  height:34px !important;min-height:34px !important;padding:0 !important;margin:0 !important;
+  display:grid !important;place-items:center !important;
+  border:1px solid rgba(255,255,255,.16) !important;border-radius:6px !important;
+  background:rgba(255,255,255,.04) !important;color:#9ca3af !important;
+  font-size:.78rem !important;font-weight:800 !important;line-height:1 !important;
+  box-shadow:none !important;cursor:pointer;
+  transition:color .15s ease,border-color .15s ease,background .15s ease,transform .1s ease;
+}
+/* I wrapper staplas de: halva höjden var, totalen matchar Logga pass-pillen */
+#categoryList .exercise-move-controls .exercise-move-btn,
+#categoryList .exercise-move-controls [data-exercise-move-id],
+#categoryList .exercise-move-controls [data-move-exercise-id],
+#categoryList .exercise-move-controls [data-move-id],
+#categoryList .move-controls button,
+#categoryList .exercise-order-controls button,
+#categoryList .exercise-reorder-controls button{
+  height:16px !important;min-height:16px !important;font-size:.62rem !important;border-radius:5px !important;
+}
+#categoryList .exercise-item .exercise-move-btn:hover,
+#categoryList .exercise-item .move-exercise-btn:hover,
+#categoryList .exercise-item [data-exercise-move-id]:hover,
+#categoryList .exercise-item [data-move-exercise-id]:hover,
+#categoryList .exercise-item [data-move-id]:hover{
+  color:#a3e635 !important;border-color:rgba(163,230,53,.55) !important;background:rgba(163,230,53,.08) !important;
+}
+#categoryList .exercise-item .exercise-move-btn:active,
+#categoryList .exercise-item [data-exercise-move-id]:active,
+#categoryList .exercise-item [data-move-exercise-id]:active,
+#categoryList .exercise-item [data-move-id]:active{transform:scale(.92)}
+#categoryList .exercise-item .exercise-move-btn:focus-visible,
+#categoryList .exercise-item [data-exercise-move-id]:focus-visible,
+#categoryList .exercise-item [data-move-exercise-id]:focus-visible,
+#categoryList .exercise-item [data-move-id]:focus-visible{
+  outline:2px solid #a3e635 !important;outline-offset:1px !important;
+}
+#categoryList .exercise-item .exercise-move-btn:disabled,
+#categoryList .exercise-item .move-exercise-btn:disabled,
+#categoryList .exercise-item [data-exercise-move-id]:disabled,
+#categoryList .exercise-item [data-move-exercise-id]:disabled,
+#categoryList .exercise-item [data-move-id]:disabled{
+  opacity:.28 !important;cursor:default !important;transform:none !important;
+  color:#9ca3af !important;border-color:rgba(255,255,255,.16) !important;background:rgba(255,255,255,.04) !important;
+}
+@media (max-width:380px){
+  #categoryList .exercise-item .exercise-move-btn,
+  #categoryList .exercise-item [data-exercise-move-id],
+  #categoryList .exercise-item [data-move-exercise-id],
+  #categoryList .exercise-item [data-move-id]{width:24px !important;min-width:24px !important}
+}
+@media (prefers-reduced-motion:reduce){
+  #categoryList .exercise-item .exercise-move-btn,
+  #categoryList .exercise-item [data-exercise-move-id],
+  #categoryList .exercise-item [data-move-id]{transition:none !important}
+}
+.exercise-reorder{display:flex;flex-direction:column;gap:2px}
+.reorder-exercise-btn{width:26px;height:16px;padding:0;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#a1a1aa;font-size:.65rem;line-height:1;cursor:pointer}
+.reorder-exercise-btn:disabled{opacity:.3}

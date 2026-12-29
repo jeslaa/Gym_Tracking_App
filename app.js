@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='57';
+  const APP_VERSION='58';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -282,6 +282,39 @@
     return String(value ?? '').trim().slice(0, 500);
   }
 
+  function normalizeExerciseOrder(exercises, workouts = []) {
+    const latestById = new Map();
+    for (const workout of workouts) {
+      const previous = latestById.get(workout.exerciseId);
+      if (!previous || workout.date > previous) latestById.set(workout.exerciseId, workout.date);
+    }
+    const groups = new Map();
+    exercises.forEach((exercise, index) => {
+      const group = normalizeMuscle(exercise.muscle, exercise.name);
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push({ exercise, index });
+    });
+    for (const list of groups.values()) {
+      list.sort((a, b) => {
+        const aHas = Number.isFinite(a.exercise.order);
+        const bHas = Number.isFinite(b.exercise.order);
+        if (aHas && bHas && a.exercise.order !== b.exercise.order) return a.exercise.order - b.exercise.order;
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        if (aHas && bHas) return a.index - b.index;
+        // Migration for data without manual order: keep the previous display order once.
+        const favoriteOrder = Number(Boolean(b.exercise.favorite)) - Number(Boolean(a.exercise.favorite));
+        if (favoriteOrder) return favoriteOrder;
+        const aLatest = latestById.get(a.exercise.id) || String(a.exercise.createdAt || '').slice(0, 10);
+        const bLatest = latestById.get(b.exercise.id) || String(b.exercise.createdAt || '').slice(0, 10);
+        return bLatest.localeCompare(aLatest)
+          || String(b.exercise.createdAt || '').localeCompare(String(a.exercise.createdAt || ''))
+          || a.exercise.name.localeCompare(b.exercise.name, 'sv-SE');
+      });
+      list.forEach(({ exercise }, index) => { exercise.order = index; });
+    }
+    return exercises;
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error('Ogiltig data');
@@ -301,6 +334,8 @@
         name,
         muscle: normalizeMuscle(item.muscle, name),
         favorite: item.favorite === true,
+        order: item.order === null || item.order === undefined || item.order === ''
+          ? null : (Number.isFinite(Number(item.order)) ? Number(item.order) : null),
         createdAt: String(item.createdAt || new Date().toISOString()),
       });
     }
@@ -374,6 +409,7 @@
       }
       bodyWeights.sort((a, b) => a.date.localeCompare(b.date));
     }
+    normalizeExerciseOrder(exercises, workouts);
     const selectedExerciseId = exerciseIds.has(String(raw.selectedExerciseId))
       ? String(raw.selectedExerciseId)
       : (exercises[0]?.id ?? null);
@@ -387,6 +423,7 @@
     const created = Date.parse(exercise.createdAt);
     const record = { i: exercise.id, n: exercise.name, m: normalizeMuscle(exercise.muscle, exercise.name) };
     if (exercise.favorite) record.f = 1;
+    if (Number.isFinite(exercise.order)) record.o = exercise.order;
     if (Number.isFinite(created)) record.c = created;
     return record;
   }
@@ -420,6 +457,7 @@
         name: item.n,
         muscle: item.m || '',
         favorite: item.f === 1,
+        order: item.o,
         createdAt: item.c ? new Date(item.c).toISOString() : new Date().toISOString(),
       })),
       workouts: workouts.map((item) => ({
@@ -717,14 +755,27 @@
       .join(' · ');
   }
 
+  function exercisesInGroup(group) {
+    return data.exercises
+      .filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group)
+      .sort((a, b) => (Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER)
+        - (Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER)
+        || a.name.localeCompare(b.name, 'sv-SE'));
+  }
+
+  function nextExerciseOrder(group) {
+    const orders = exercisesInGroup(group).map((exercise) => exercise.order).filter(Number.isFinite);
+    return orders.length ? Math.max(...orders) + 1 : 0;
+  }
+
   function sortedExercises() {
+    // Manual order within each muscle group; favorites never reorder exercises.
     return [...data.exercises].sort((a, b) => {
-      const favoriteOrder = Number(Boolean(b.favorite)) - Number(Boolean(a.favorite));
-      if (favoriteOrder) return favoriteOrder;
-      const aLatest = latestWorkout(a.id)?.date || a.createdAt.slice(0, 10);
-      const bLatest = latestWorkout(b.id)?.date || b.createdAt.slice(0, 10);
-      return bLatest.localeCompare(aLatest)
-        || b.createdAt.localeCompare(a.createdAt)
+      const groupOrder = MUSCLE_GROUPS.indexOf(normalizeMuscle(a.muscle, a.name))
+        - MUSCLE_GROUPS.indexOf(normalizeMuscle(b.muscle, b.name));
+      if (groupOrder) return groupOrder;
+      return (Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER)
+        - (Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER)
         || a.name.localeCompare(b.name, 'sv-SE');
     });
   }
@@ -1034,7 +1085,7 @@
     return `${sign}${numberFormat.format(change)} kg sedan start`;
   }
 
-  function exerciseCardHtml(exercise, { showMuscle = true } = {}) {
+  function exerciseCardHtml(exercise, { showMuscle = true, reorderIndex = -1, reorderTotal = 0 } = {}) {
     const workouts = exerciseWorkouts(exercise.id);
     const latest = workouts[0] || null;
     const active = exercise.id === data.selectedExerciseId;
@@ -1051,6 +1102,10 @@
             <span class="exercise-card-arrow" style="color:#9ca3af" aria-hidden="true">›</span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
+          ${reorderTotal > 1 ? `<span class="exercise-reorder" role="group" aria-label="Rangordna ${escapeHtml(exercise.name)}">
+            <button type="button" class="reorder-exercise-btn move-up-btn" data-move-exercise-id="${escapeHtml(exercise.id)}" data-direction="-1" ${reorderIndex <= 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
+            <button type="button" class="reorder-exercise-btn move-down-btn" data-move-exercise-id="${escapeHtml(exercise.id)}" data-direction="1" ${reorderIndex >= reorderTotal - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
+          </span>` : ''}
           <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
         </article>`;
   }
@@ -1121,7 +1176,7 @@
       const weekText = `${weeklySets} set denna vecka`;
       const panelId = `categoryPanel-${group}`;
       const body = shown.length
-        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false })).join('')}</div>`
+        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, reorderIndex: all.indexOf(exercise), reorderTotal: all.length })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
       return `
         <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
@@ -1808,14 +1863,17 @@
     const existing = findExerciseByName(name);
     if (existing) {
       const previousMuscle = existing.muscle;
+      const previousOrder = existing.order;
       const previousSelected = data.selectedExerciseId;
       if (existing.muscle === 'Övrigt' && resolvedMuscle !== 'Övrigt') {
         existing.muscle = resolvedMuscle;
+        existing.order = nextExerciseOrder(resolvedMuscle);
       }
       data.selectedExerciseId = existing.id;
       openCategoryGroup = normalizeMuscle(existing.muscle, existing.name);
       if (!await saveData()) {
         existing.muscle = previousMuscle;
+        existing.order = previousOrder;
         data.selectedExerciseId = previousSelected;
         render();
         return existing;
@@ -1824,7 +1882,7 @@
       showToast(`${existing.name} finns under ${normalizeMuscle(existing.muscle, existing.name)}.`);
       return existing;
     }
-    const exercise = { id: uid(), name, muscle: resolvedMuscle, favorite: false, createdAt: new Date().toISOString() };
+    const exercise = { id: uid(), name, muscle: resolvedMuscle, favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
     const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
     data.selectedExerciseId = exercise.id;
@@ -1903,6 +1961,31 @@
       }
       renderCategories();
       document.querySelector(`[data-category-tile="${CSS.escape(group)}"]`)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    const moveButton = event.target.closest('[data-move-exercise-id]');
+    if (moveButton) {
+      const exercise = data.exercises.find((item) => item.id === moveButton.dataset.moveExerciseId);
+      const direction = Number(moveButton.dataset.direction);
+      if (!exercise || ![ -1, 1 ].includes(direction)) return;
+      const group = normalizeMuscle(exercise.muscle, exercise.name);
+      const ordered = exercisesInGroup(group);
+      const index = ordered.indexOf(exercise);
+      const targetIndex = index + direction;
+      if (index < 0 || targetIndex < 0 || targetIndex >= ordered.length) return;
+      const previousOrders = new Map(ordered.map((item) => [item.id, item.order]));
+      [ordered[index], ordered[targetIndex]] = [ordered[targetIndex], ordered[index]];
+      ordered.forEach((item, order) => { item.order = order; });
+      if (!await saveData()) {
+        ordered.forEach((item) => { item.order = previousOrders.get(item.id); });
+        renderCategories();
+        return;
+      }
+      renderCategories();
+      const focusSelector = `[data-move-exercise-id="${CSS.escape(exercise.id)}"][data-direction="${direction}"]:not(:disabled)`;
+      const fallbackSelector = `[data-move-exercise-id="${CSS.escape(exercise.id)}"]:not(:disabled)`;
+      (document.querySelector(focusSelector) || document.querySelector(fallbackSelector))
         ?.focus({ preventScroll: true });
       return;
     }
@@ -2388,12 +2471,15 @@
       if (els.editExerciseName) markInvalid(els.editExerciseName, 'En annan övning har redan det namnet.');
       return;
     }
-    const previous = { name: exercise.name, muscle: exercise.muscle };
+    const previous = { name: exercise.name, muscle: exercise.muscle, order: exercise.order };
+    const previousGroup = normalizeMuscle(previous.muscle, previous.name);
     exercise.name = name;
     exercise.muscle = normalizeMuscle(els.editExerciseMuscle?.value || exercise.muscle, name);
+    if (exercise.muscle !== previousGroup) exercise.order = nextExerciseOrder(exercise.muscle);
     if (!await saveData()) {
       exercise.name = previous.name;
       exercise.muscle = previous.muscle;
+      exercise.order = previous.order;
       render();
       return;
     }
@@ -3247,7 +3333,7 @@
     for (const item of demo) {
       let exercise = findExerciseByName(item.name);
       if (!exercise) {
-        exercise = { id: uid(), name: item.name, muscle: item.muscle, favorite: false, createdAt: new Date().toISOString() };
+        exercise = { id: uid(), name: item.name, muscle: item.muscle, favorite: false, order: nextExerciseOrder(item.muscle), createdAt: new Date().toISOString() };
         data.exercises.push(exercise);
       }
       for (const [daysAgo, sets] of item.entries) {
