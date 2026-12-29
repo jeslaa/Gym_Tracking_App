@@ -4039,3 +4039,12 @@ html,body{overflow-x:clip !important}
   #categoryList .category-section.is-open .category-row,#categoryList .category-section.open .category-row{border-radius:6px 6px 0 0!important}
   #categoryList .category-panel,#categoryList .category-body{border-radius:0 0 6px 6px!important}
 }
+
+/* V55: sökbar samma rounding som korten (6px), samma bredd */
+.categories-card .category-search,.categories-card #categorySearch,.category-search,#categorySearch,.category-search input{
+  border-radius:6px!important;
+  box-sizing:border-box!important;width:100%!important;max-width:100%!important;margin-inline:0!important;
+}
+@media (max-width:380px){
+  .categories-card .category-search,.categories-card #categorySearch{border-radius:6px!important;width:100%!important}
+}
