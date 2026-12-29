@@ -4221,3 +4221,14 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 #progressContent .progression-chart + #progressionLegend{margin:10px 0 2px;justify-content:center}
 #progressionLegend .legend-item--weight .legend-swatch,#progressionLegend .legend-swatch--weight{background:#a3e635;box-shadow:0 0 8px rgba(163,230,53,.45)}
 #progressionLegend .legend-item--reps .legend-swatch,#progressionLegend .legend-swatch--reps{background:#22d3ee;box-shadow:0 0 8px rgba(34,211,238,.4)}
+
+/* V66: 6-month set history, clean bars (sets only) */
+.weekly-history-section{margin-top:20px;padding-top:16px}
+.weekly-history-note{color:#a1a1aa}
+.weekly-history-list,.weekly-history{display:flex;flex-direction:column;gap:6px}
+.weekly-history-item{display:flex;align-items:center;gap:10px;padding:8px 10px !important;border-radius:6px}
+.weekly-history-bars{display:flex !important;align-items:flex-end;gap:2px !important;height:40px !important;flex:1 1 auto;min-width:0}
+.weekly-history-bar{flex:1 1 0 !important;width:auto !important;min-width:0 !important;border-radius:2px 2px 0 0 !important;background:rgba(163,230,53,.38) !important}
+.weekly-history-bar.is-current{background:#a3e635 !important;box-shadow:0 0 8px rgba(163,230,53,.45)}
+.weekly-history-total,.weekly-history-item strong{color:#a3e635;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:380px){.weekly-history-bars{gap:1px !important;height:34px !important}}

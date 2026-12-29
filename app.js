@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='65';
+  const APP_VERSION='66';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1037,8 +1037,8 @@
     renderWeeklyHistory();
   }
 
-  // Historical weekly volume per muscle group: last 8 weeks (Mon-Sun buckets).
-  function weeklyHistoryData(weeks = 8) {
+  // Historical weekly sets per muscle group: last 6 months / 26 weeks (Mon-Sun buckets).
+  function weeklyHistoryData(weeks = 26) {
     const now = new Date();
     const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -1049,7 +1049,7 @@
       return {
         start: localDateString(startDate), end: localDateString(endDate),
         label: formatDayMonth(localDateString(startDate)),
-        groups: new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0, volume: 0 }])),
+        groups: new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0 }])),
       };
     });
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
@@ -1059,7 +1059,6 @@
       if (!bucket || !exercise) continue;
       const total = bucket.groups.get(normalizeMuscle(exercise.muscle, exercise.name));
       total.sets += workout.sets.length;
-      total.volume += workoutVolume(workout);
     }
     return buckets;
   }
@@ -1074,33 +1073,32 @@
       container.className = 'weekly-history';
       list.parentNode.insertBefore(container, list.nextSibling);
     }
-    const buckets = weeklyHistoryData(8);
+    const buckets = weeklyHistoryData(26);
     const hasData = buckets.some((bucket) =>
       [...bucket.groups.values()].some((total) => total.sets > 0));
     if (!hasData) {
-      container.innerHTML = `<h3 class="weekly-history-heading">Historik · senaste 8 veckorna</h3>
-        <p class="muted weekly-history-empty">Logga pass så visas volym per muskelgrupp och vecka här.</p>`;
+      container.innerHTML = `<h3 class="weekly-history-heading">Historik · senaste 6 månaderna</h3>
+        <p class="muted weekly-history-empty">Logga pass så visas set per muskelgrupp och vecka här.</p>`;
       return;
     }
     const rows = MUSCLE_GROUPS.map((group) => {
       const series = buckets.map((bucket) => bucket.groups.get(group));
-      const maxVolume = Math.max(0, ...series.map((total) => total.volume));
+      const maxSets = Math.max(0, ...series.map((total) => total.sets));
       const avgSets = series.reduce((sum, total) => sum + total.sets, 0) / series.length;
-      const avgVolume = series.reduce((sum, total) => sum + total.volume, 0) / series.length;
       const bars = series.map((total, index) => {
-        const height = maxVolume ? Math.max(total.volume ? 8 : 2, Math.round((total.volume / maxVolume) * 100)) : 2;
+        const height = maxSets ? Math.max(total.sets ? 8 : 2, Math.round((total.sets / maxSets) * 100)) : 2;
         const current = index === series.length - 1;
-        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="Vecka från ${buckets[index].label}: ${total.sets} set · ${escapeHtml(formatKg(total.volume))}" style="display:inline-block;width:10px;height:${height}%;min-height:2px;border-radius:2px 2px 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
+        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="Vecka från ${buckets[index].label}: ${total.sets} set" style="display:inline-block;flex:1 1 0;min-width:2px;height:${height}%;min-height:2px;border-radius:2px 2px 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
       }).join('');
       return `<div class="weekly-history-item" style="display:flex;align-items:center;gap:10px;padding:6px 0">
         <span class="weekly-group" style="flex:0 0 64px">${escapeHtml(group)}</span>
-        <span class="weekly-history-bars" aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:3px;height:34px;flex:1">${bars}</span>
-        <span class="weekly-value">snitt ${escapeHtml(numberFormat.format(avgSets))} set/v · ${escapeHtml(formatKg(avgVolume))}</span>
+        <span class="weekly-history-bars" aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2px;height:34px;flex:1;min-width:0">${bars}</span>
+        <span class="weekly-value" style="flex:0 0 auto">snitt ${escapeHtml(numberFormat.format(avgSets))} set/v</span>
       </div>`;
     }).join('');
-    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">Historik · senaste 8 veckorna</h3>
-      <p class="muted weekly-history-note">Volym per muskelgrupp och vecka, senaste veckan i lime.</p>${rows}`;
-    container.setAttribute('aria-label', 'Historisk träningsvolym per vecka och muskelgrupp, senaste 8 veckorna');
+    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">Historik · senaste 6 månaderna</h3>
+      <p class="muted weekly-history-note">Set per muskelgrupp och vecka (${buckets[0].label}–${buckets[buckets.length - 1].label}), senaste veckan i lime.</p>${rows}`;
+    container.setAttribute('aria-label', 'Historiska set per vecka och muskelgrupp, senaste 6 månaderna');
   }
 
   function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
