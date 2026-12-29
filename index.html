@@ -9,8 +9,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=70">
-  <script src="app.js?v=70" defer></script>
+  <link rel="stylesheet" href="styles.css?v=71">
+  <script src="app.js?v=71" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -134,11 +134,14 @@
         <p id="templateRunMeta" class="template-run-meta" aria-live="polite"></p>
         <div class="template-progress" aria-hidden="true"><div id="templateProgressFill" class="template-progress-fill"></div></div>
         <div class="log-clock" data-log-clock role="group" aria-label="Stoppur för vila mellan set">
-          <span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-          <span class="log-clock-label">Vila</span>
-          <output id="templateClockTime" class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
-          <button id="templateClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
-          <button id="templateClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span class="log-clock-main">
+            <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Vila</span></span>
+            <output id="templateClockTime" class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
+          </span>
+          <span class="log-clock-actions">
+            <button id="templateClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
+            <button id="templateClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </span>
         </div>
         <div id="templateRunList" class="template-run-list"></div>
         <div class="button-row template-run-actions">
@@ -154,12 +157,16 @@
           <h2 id="stopwatchHeading" tabindex="-1">Stoppur</h2>
         </div>
         <p class="categories-subtitle">Mät vilan mellan seten och spara varvtider.</p>
-        <p id="stopwatchTime" class="stopwatch-time" aria-live="off">00:00,0</p>
-        <p id="stopwatchStatus" class="stopwatch-status" aria-live="polite">Redo</p>
-        <div class="button-row stopwatch-actions">
-          <button id="stopwatchStartPause" class="primary grow-button" type="button">Starta</button>
-          <button id="stopwatchLap" class="ghost" type="button" disabled>Varv</button>
-          <button id="stopwatchReset" class="ghost" type="button" disabled>Nollställ</button>
+        <div class="stopwatch-layout">
+          <div class="stopwatch-main">
+            <p id="stopwatchTime" class="stopwatch-time" aria-live="off">00:00,0</p>
+            <p id="stopwatchStatus" class="stopwatch-status" aria-live="polite">Redo</p>
+          </div>
+          <div class="button-row stopwatch-actions">
+            <button id="stopwatchStartPause" class="primary grow-button" type="button">Starta</button>
+            <button id="stopwatchLap" class="ghost" type="button" disabled>Varv</button>
+            <button id="stopwatchReset" class="ghost" type="button" disabled>Nollställ</button>
+          </div>
         </div>
         <p id="lapEmpty" class="empty">Inga varv ännu.</p>
         <ol id="lapList" class="lap-list" aria-label="Varvtider"></ol>
@@ -411,11 +418,14 @@
           </div>
 
           <div class="log-clock" data-log-clock role="group" aria-label="Stoppur för vila mellan set">
-            <span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-            <span class="log-clock-label">Vila</span>
-            <output id="logClockTime" class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
-            <button id="logClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
-            <button id="logClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <span class="log-clock-main">
+              <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Vila</span></span>
+              <output id="logClockTime" class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
+            </span>
+            <span class="log-clock-actions">
+              <button id="logClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
+              <button id="logClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </span>
           </div>
 
           <div class="field date-field">
@@ -508,11 +518,14 @@
       <p id="quickLogMeta" class="quick-log-meta muted"></p>
       <form id="quickLogForm" class="quick-log-form">
         <div class="log-clock" data-log-clock role="group" aria-label="Stoppur för vila mellan set">
-          <span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-          <span class="log-clock-label">Vila</span>
-          <output id="quickLogClockTime" class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
-          <button id="quickLogClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
-          <button id="quickLogClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span class="log-clock-main">
+            <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Vila</span></span>
+            <output id="quickLogClockTime" class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
+          </span>
+          <span class="log-clock-actions">
+            <button id="quickLogClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
+            <button id="quickLogClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </span>
         </div>
         <div class="field date-field">
           <label for="quickLogDate">Datum</label>

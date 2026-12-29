@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='70';
+  const APP_VERSION='71';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -205,8 +205,7 @@
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
-  const inlineStopwatches = []; // stoppur inuti loggningen (detalj + snabblogg)
-  let inlineClockTimer = null;
+  const inlineStopwatches = []; // exakt en stoppurklocka per loggyta (detalj, snabblogg, mall)
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
   document.documentElement.style.overflowX = 'clip';
@@ -3337,19 +3336,15 @@
   }
 
 
-  // --- Stoppur/klocka inuti loggningen: samma timer som Stoppur-fliken,
-  // synlig och styrbar direkt i detaljloggningen och snabbloggen,
-  // utan flikbyte. Injiceras av JS (eller kopplas till befintlig markup
-  // om HTML redan har en inline-stoppur-widget på platsen).
-  function formatClockNow() {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  }
-
+  // --- Stoppur i loggningen: exakt en klocka per loggyta (detalj,
+  // snabblogg, mall), kopplad till samma timer som Stoppur-fliken.
+  // HTML:ens [data-log-clock] kopplas när den finns; JS injicerar
+  // bara en klocka på ytor som saknar en — aldrig en andra.
   function renderInlineStopwatches(elapsed = stopwatchElapsed()) {
-    for (const widget of inlineStopwatches) {
+    for (let i = inlineStopwatches.length - 1; i >= 0; i -= 1) {
+      const widget = inlineStopwatches[i];
+      if (!widget.root.isConnected) { inlineStopwatches.splice(i, 1); continue; }
       if (widget.display) widget.display.textContent = formatStopwatch(elapsed);
-      if (widget.clock) widget.clock.textContent = formatClockNow();
       if (widget.toggleBtn) {
         widget.toggleBtn.textContent = stopwatch.running ? 'Pausa' : (elapsed > 0 ? 'Fortsätt' : 'Starta');
         widget.toggleBtn.setAttribute('aria-pressed', String(stopwatch.running));
@@ -3383,81 +3378,140 @@
     if ($('inlineStopwatchStyles')) return;
     const style = document.createElement('style');
     style.id = 'inlineStopwatchStyles';
+    // "Stoppur" överst till vänster, tiden under texten, knapparna
+    // (Nollställ + Starta/Pausa) till höger på tidens rad. Wrapper-
+    // elementen görs display:contents så ikon/text/tid/knappar blir
+    // gridceller direkt i klockan trots nästlad markup.
     style.textContent = `
-      .inline-stopwatch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;
-        margin:0 0 14px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);
-        border-radius:14px;background:var(--inset,var(--card-2,#f8fafc))}
-      .inline-stopwatch-main{display:flex;align-items:baseline;gap:8px;min-width:0;margin-right:auto}
-      .inline-stopwatch-label{color:var(--muted,#64748b);font-size:.78rem;font-weight:750;
+      .log-clock,.inline-stopwatch{display:grid!important;
+        grid-template-columns:auto minmax(0,1fr) auto auto!important;
+        grid-template-rows:auto auto!important;column-gap:8px!important;
+        row-gap:6px!important;align-items:center!important;min-width:0;
+        padding:10px 10px 10px 12px!important;border-radius:12px!important}
+      .log-clock-main,.log-clock-head,.log-clock-actions,
+      .inline-stopwatch-main,.inline-stopwatch-timerow,
+      .inline-stopwatch-actions{display:contents!important}
+      .log-clock-icon{grid-row:1!important;grid-column:1!important}
+      .log-clock-label,.inline-stopwatch-label{grid-row:1!important;
+        grid-column:2/-1!important;display:block!important;
+        justify-self:start!important;text-align:left}
+      .inline-stopwatch-label{grid-column:1/-1!important;
+        color:var(--muted,#64748b);font-size:.78rem;font-weight:750;
         letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
-      .inline-stopwatch-time{color:var(--text,#0f172a);font-size:1.45rem;line-height:1;
-        font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .log-clock-time,.inline-stopwatch-time{grid-row:2!important;
+        grid-column:2!important;justify-self:start!important;
+        align-self:center!important;min-width:0!important;
+        font-size:1.35rem!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .inline-stopwatch-time{grid-column:1/3!important;color:var(--text,#0f172a);
+        line-height:1;font-weight:800;letter-spacing:-.02em}
       .inline-stopwatch.is-running .inline-stopwatch-time{color:var(--lime,#65a30d)}
-      .inline-stopwatch-clock{color:var(--muted,#64748b);font-size:.85rem;font-weight:650;
-        font-variant-numeric:tabular-nums;white-space:nowrap}
-      .inline-stopwatch-actions{display:flex;gap:8px;flex:0 0 auto}
-      .inline-stopwatch-actions button{min-height:42px;padding-inline:14px;white-space:nowrap}
-      .inline-stopwatch-actions .primary{background:var(--lime,#a6e86b);color:var(--lime-text,#14240a)}
-      @media (max-width:360px){.inline-stopwatch{gap:8px;padding:9px 10px}
-        .inline-stopwatch-time{font-size:1.25rem}
-        .inline-stopwatch-actions button{padding-inline:10px}}`;
+      .log-clock-reset,.inline-stopwatch [data-stopwatch-action="reset"]{
+        grid-row:2!important;grid-column:3!important;justify-self:end!important;
+        width:auto!important;min-width:38px!important;padding:8px 12px!important;
+        font-size:.88rem!important;font-weight:750!important;white-space:nowrap!important}
+      .log-clock-toggle,.inline-stopwatch [data-stopwatch-action="toggle"]{
+        grid-row:2!important;grid-column:4!important;justify-self:end!important;
+        min-width:72px!important;padding:8px 14px!important;white-space:nowrap!important}
+      .inline-stopwatch{margin:0 0 14px;border:1px solid var(--line,#e5e7eb);
+        background:var(--inset,var(--card-2,#f8fafc))}
+      .inline-stopwatch button{min-height:42px;white-space:nowrap}
+      .inline-stopwatch .primary{background:var(--lime,#a6e86b);color:var(--lime-text,#14240a)}
+      .stopwatch-layout{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap}
+      .stopwatch-layout .stopwatch-main{display:flex;flex-direction:column;align-items:flex-start;min-width:0;margin-right:auto;text-align:left}
+      .stopwatch-layout .stopwatch-time,.stopwatch-layout .stopwatch-status{margin:0;text-align:left}
+      .stopwatch-layout .stopwatch-actions{display:flex;flex-direction:column;gap:8px;flex:0 0 auto;margin-left:auto}
+      .stopwatch-layout .stopwatch-actions button{width:100%;white-space:nowrap}
+      @media (max-width:380px){
+        .log-clock,.inline-stopwatch{column-gap:6px!important;padding:9px 8px 9px 10px!important}
+        .log-clock-time,.inline-stopwatch-time{font-size:1.2rem!important}
+        .log-clock-reset,.inline-stopwatch [data-stopwatch-action="reset"]{padding-inline:9px!important;font-size:.82rem!important}
+        .log-clock-toggle,.inline-stopwatch [data-stopwatch-action="toggle"]{min-width:64px!important;padding-inline:11px!important}}`;
     document.head?.appendChild(style);
   }
 
-  function wireInlineStopwatch(root) {
-    if (!root || root.dataset.inlineStopwatchWired) return;
-    root.dataset.inlineStopwatchWired = 'true';
-    root.classList.add('inline-stopwatch');
-    if (!root.querySelector('[data-stopwatch-action],button')) {
-      root.innerHTML = `
-        <span class="inline-stopwatch-main">
-          <span class="inline-stopwatch-label">Stoppur</span>
-          <output class="inline-stopwatch-time" data-stopwatch-display aria-live="off">00:00,0</output>
-          <span class="inline-stopwatch-clock" data-clock-now aria-label="Klockan nu"></span>
-        </span>
-        <span class="inline-stopwatch-actions">
-          <button class="primary" type="button" data-stopwatch-action="toggle" aria-pressed="false">Starta</button>
-          <button class="ghost" type="button" data-stopwatch-action="reset" disabled>Nollställ</button>
-        </span>`;
+  function wireLogClock(root) {
+    if (!root) return null;
+    if (root.dataset.logClockWired) {
+      return inlineStopwatches.find((widget) => widget.root === root) || null;
     }
+    root.dataset.logClockWired = 'true';
+    // Ingen extra väggklocka bredvid stoppuret.
+    root.querySelectorAll('[data-clock-now],.inline-stopwatch-clock')
+      .forEach((el) => el.remove());
+    const label = root.querySelector('.log-clock-label,.inline-stopwatch-label');
+    if (label) label.textContent = 'Stoppur';
+    if (!root.getAttribute('role')) root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', 'Stoppur');
     const buttons = [...root.querySelectorAll('button')];
-    const toggleBtn = root.querySelector('[data-stopwatch-action="toggle"]')
-      || buttons.find((btn) => /starta|pausa|fortsätt/i.test(btn.textContent)) || buttons[0] || null;
-    const resetBtn = root.querySelector('[data-stopwatch-action="reset"]')
-      || buttons.find((btn) => /nollställ|reset/i.test(btn.textContent)) || null;
-    const display = root.querySelector('[data-stopwatch-display],.inline-stopwatch-time,.stopwatch-time,output,time,strong');
-    const clock = root.querySelector('[data-clock-now],.inline-stopwatch-clock');
+    const toggleBtn = root.querySelector('[data-log-clock-toggle],[data-stopwatch-action="toggle"]')
+      || buttons.find((btn) => /starta|pausa|fortsätt/i.test(btn.textContent))
+      || buttons[0] || null;
+    const resetBtn = root.querySelector('[data-log-clock-reset],[data-stopwatch-action="reset"]')
+      || buttons.find((btn) => btn !== toggleBtn
+        && /nollställ|reset/i.test(`${btn.textContent} ${btn.getAttribute('aria-label') || ''}`))
+      || null;
+    const display = root.querySelector(
+      '[data-log-clock-time],[data-stopwatch-display],.log-clock-time,.inline-stopwatch-time,output,time');
+    if (resetBtn && !/nollställ/i.test(resetBtn.textContent)) {
+      resetBtn.textContent = 'Nollställ';
+      resetBtn.removeAttribute('title');
+    }
     for (const btn of [toggleBtn, resetBtn]) if (btn) btn.type = 'button';
     toggleBtn?.addEventListener('click', toggleStopwatch);
     resetBtn?.addEventListener('click', resetStopwatch);
-    inlineStopwatches.push({ root, display, clock, toggleBtn, resetBtn });
+    const widget = { root, display, toggleBtn, resetBtn };
+    inlineStopwatches.push(widget);
+    return widget;
+  }
+
+  function createLogClock() {
+    const root = document.createElement('div');
+    root.className = 'log-clock';
+    root.dataset.logClock = '';
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', 'Stoppur');
+    root.innerHTML = `
+      <span class="log-clock-main">
+        <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Stoppur</span></span>
+        <output class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
+      </span>
+      <span class="log-clock-actions">
+        <button class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
+        <button class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" disabled>Nollställ</button>
+      </span>`;
+    return root;
   }
 
   function ensureInlineStopwatches() {
     ensureInlineStopwatchStyles();
-    const places = [
-      // Detalj: överst i Logga pass-kortet, direkt synlig vid loggning.
-      { container: els.logSection, anchor: els.logForm || els.logEmpty },
-      // Snabblogg: överst i formuläret, synlig direkt när dialogen öppnas.
-      { container: els.quickLogForm || els.quickLogDialog, anchor: els.quickLogForm?.firstElementChild },
+    const surfaces = [
+      { container: els.logSection,
+        insert: (root) => (els.logForm || els.logSection).prepend(root) },
+      { container: els.quickLogDialog || els.quickLogForm,
+        insert: (root) => (els.quickLogForm || els.quickLogDialog)?.prepend(root) },
+      { container: els.templateRunView,
+        insert: (root) => (els.templateRunList?.parentNode
+          ? els.templateRunList.parentNode.insertBefore(root, els.templateRunList)
+          : els.templateRunView?.append(root)) },
     ];
-    for (const { container, anchor } of places) {
+    const handled = new Set();
+    for (const { container, insert } of surfaces) {
       if (!container) continue;
-      const existing = container.querySelector(
-        '[data-inline-stopwatch],.inline-stopwatch,#detailStopwatch,#logStopwatch,#quickStopwatch,#quickLogStopwatch');
-      if (existing) { wireInlineStopwatch(existing); continue; }
-      const root = document.createElement('div');
-      root.dataset.inlineStopwatch = 'true';
-      root.setAttribute('role', 'group');
-      root.setAttribute('aria-label', 'Stoppur');
-      if (anchor && anchor.parentNode === container) container.insertBefore(root, anchor);
-      else container.prepend(root);
-      wireInlineStopwatch(root);
+      const clocks = [...container.querySelectorAll(
+        '[data-log-clock],[data-inline-stopwatch],.inline-stopwatch')];
+      // HTML:ens [data-log-clock] vinner; dubbletter (t.ex. tidigare
+      // JS-injicerad inline-klocka) tas bort — exakt en per loggyta.
+      const keep = clocks.find((el) => el.hasAttribute('data-log-clock')) || clocks[0] || null;
+      for (const clock of clocks) if (clock !== keep) clock.remove();
+      const root = keep || createLogClock();
+      if (!keep) insert(root);
+      handled.add(root);
+      wireLogClock(root);
     }
-    if (!inlineClockTimer) {
-      // Håll väggklockan aktuell även när stoppuret står stilla.
-      inlineClockTimer = window.setInterval(() => renderInlineStopwatches(), 15000);
-    }
+    // Klockor på andra ytor kopplas också till samma stoppur.
+    document.querySelectorAll('[data-log-clock]').forEach((root) => {
+      if (!handled.has(root)) wireLogClock(root);
+    });
     renderInlineStopwatches();
   }
 
