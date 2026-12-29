@@ -4254,3 +4254,8 @@ body.exercise-dragging,body.is-dragging-exercise{overflow-x:clip !important;over
 .weekly-history-range-btn:active{transform:scale(.98)}
 .weekly-history-range-btn:focus-visible{outline:2px solid #a3e635;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.weekly-history-range-btn{transition:none}}
+
+/* V68: samma färg på volym- och set-historikstaplar — övre volymfärgen (emerald) även i historiken */
+.weekly-bar-fill,.weekly-history-fill{background:#34d399 !important}
+.weekly-history-bar{background:rgba(52,211,153,.45) !important}
+.weekly-history-bar.is-current{background:#34d399 !important;box-shadow:0 0 8px rgba(52,211,153,.45)}
