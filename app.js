@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='58';
+  const APP_VERSION='59';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -184,6 +184,8 @@
   let categorySearchQuery = '';
   let openCategoryGroup = null;
   let searchCategoryGroup; // undefined = auto-open first hit, null = closed by user
+  let exerciseDrag = null;
+  let suppressExerciseClickUntil = 0;
   let editingTemplateId = null;
   let templateDraftExerciseIds = [];
   let templateEditorReturnFocus = null;
@@ -1085,14 +1087,14 @@
     return `${sign}${numberFormat.format(change)} kg sedan start`;
   }
 
-  function exerciseCardHtml(exercise, { showMuscle = true, reorderIndex = -1, reorderTotal = 0 } = {}) {
+  function exerciseCardHtml(exercise, { showMuscle = true, canReorder = false } = {}) {
     const workouts = exerciseWorkouts(exercise.id);
     const latest = workouts[0] || null;
     const active = exercise.id === data.selectedExerciseId;
     const lastText = latest ? formatSets(latest) : 'Inga pass ännu';
     return `
-        <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}">
-          <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}">
+        <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}" data-exercise-card-id="${escapeHtml(exercise.id)}"${canReorder ? ' data-can-reorder="true" title="Håll ned och dra för att rangordna"' : ''}>
+          <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}${canReorder ? '. Håll ned och dra för att rangordna' : ''}">
             <span class="exercise-icon-box" aria-hidden="true"><svg class="exercise-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span>
             <span class="exercise-main exercise-card-main">
               <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
@@ -1102,10 +1104,6 @@
             <span class="exercise-card-arrow" style="color:#9ca3af" aria-hidden="true">›</span>
           </button>
           <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
-          ${reorderTotal > 1 ? `<span class="exercise-reorder" role="group" aria-label="Rangordna ${escapeHtml(exercise.name)}">
-            <button type="button" class="reorder-exercise-btn move-up-btn" data-move-exercise-id="${escapeHtml(exercise.id)}" data-direction="-1" ${reorderIndex <= 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
-            <button type="button" class="reorder-exercise-btn move-down-btn" data-move-exercise-id="${escapeHtml(exercise.id)}" data-direction="1" ${reorderIndex >= reorderTotal - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
-          </span>` : ''}
           <button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>
         </article>`;
   }
@@ -1176,7 +1174,7 @@
       const weekText = `${weeklySets} set denna vecka`;
       const panelId = `categoryPanel-${group}`;
       const body = shown.length
-        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, reorderIndex: all.indexOf(exercise), reorderTotal: all.length })).join('')}</div>`
+        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1 })).join('')}</div>`
         : '<p class="category-empty muted">Inga övningar ännu</p>';
       return `
         <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
@@ -1949,6 +1947,160 @@
     });
   }
 
+
+  function clearExerciseDragStyles(state) {
+    state.list?.classList.remove('is-reordering');
+    state.cards?.forEach((card) => {
+      card.classList.remove('is-dragging', 'drag-active', 'is-drag-target');
+      card.style.removeProperty('transform');
+      card.style.removeProperty('transition');
+      card.style.removeProperty('position');
+      card.style.removeProperty('z-index');
+      card.style.removeProperty('touch-action');
+      card.style.removeProperty('user-select');
+      card.style.removeProperty('-webkit-user-select');
+      card.style.removeProperty('box-shadow');
+      card.style.removeProperty('opacity');
+    });
+  }
+
+  function cancelExerciseDrag() {
+    if (!exerciseDrag) return;
+    window.clearTimeout(exerciseDrag.timer);
+    clearExerciseDragStyles(exerciseDrag);
+    exerciseDrag = null;
+  }
+
+  function activateExerciseDrag(state) {
+    if (exerciseDrag !== state || state.active) return;
+    state.active = true;
+    state.rects = state.cards.map((card) => {
+      const rect = card.getBoundingClientRect();
+      return { top: rect.top, height: rect.height, center: rect.top + rect.height / 2 };
+    });
+    state.stride = state.cards.length > 1
+      ? Math.abs(state.rects[1].top - state.rects[0].top) || state.rects[0].height + 6
+      : state.rects[0].height + 6;
+    state.list.classList.add('is-reordering');
+    state.cards.forEach((card) => {
+      if (card !== state.card) card.style.transition = 'transform 160ms ease';
+    });
+    state.card.classList.add('is-dragging', 'drag-active');
+    Object.assign(state.card.style, {
+      position: 'relative',
+      zIndex: '5',
+      touchAction: 'none',
+      userSelect: 'none',
+      webkitUserSelect: 'none',
+      boxShadow: '0 14px 30px rgba(0,0,0,.55)',
+      opacity: '.97',
+      transform: 'translateY(0) scale(1.02)',
+    });
+    try { state.card.setPointerCapture(state.pointerId); } catch { /* pointer may already be released */ }
+    navigator.vibrate?.(15);
+  }
+
+  function updateExerciseDrag(state, clientY) {
+    const original = state.rects[state.originalIndex];
+    const minDy = state.rects[0].top - original.top;
+    const maxDy = state.rects[state.rects.length - 1].top - original.top;
+    const dy = Math.max(minDy, Math.min(maxDy, clientY - state.startY));
+    const draggedCenter = original.center + dy;
+    state.targetIndex = state.rects.reduce((count, rect, index) => (
+      index !== state.originalIndex && rect.center < draggedCenter ? count + 1 : count
+    ), 0);
+    state.card.style.transform = `translateY(${dy}px) scale(1.02)`;
+    state.cards.forEach((card, index) => {
+      if (index === state.originalIndex) return;
+      let shift = 0;
+      if (state.targetIndex > state.originalIndex && index > state.originalIndex && index <= state.targetIndex) {
+        shift = -state.stride;
+      } else if (state.targetIndex < state.originalIndex && index >= state.targetIndex && index < state.originalIndex) {
+        shift = state.stride;
+      }
+      card.style.transform = shift ? `translateY(${shift}px)` : '';
+      card.classList.toggle('is-drag-target', index === state.targetIndex);
+    });
+  }
+
+  async function finishExerciseDrag(state, commit = true) {
+    if (exerciseDrag !== state) return;
+    window.clearTimeout(state.timer);
+    exerciseDrag = null;
+    if (!state.active) return;
+    suppressExerciseClickUntil = Date.now() + 600;
+    clearExerciseDragStyles(state);
+    if (!commit || state.targetIndex === state.originalIndex) return;
+
+    const ordered = exercisesInGroup(state.group);
+    const dragged = ordered.find((exercise) => exercise.id === state.exerciseId);
+    if (!dragged) return;
+    const previousOrders = new Map(ordered.map((exercise) => [exercise.id, exercise.order]));
+    const shownIds = state.cards.map((card) => card.dataset.exerciseCardId);
+    const anchorId = shownIds[state.targetIndex];
+    const withoutDragged = ordered.filter((exercise) => exercise.id !== dragged.id);
+    let insertIndex = withoutDragged.findIndex((exercise) => exercise.id === anchorId);
+    if (insertIndex < 0) insertIndex = withoutDragged.length;
+    else if (state.targetIndex > state.originalIndex) insertIndex += 1;
+    withoutDragged.splice(insertIndex, 0, dragged);
+    withoutDragged.forEach((exercise, order) => { exercise.order = order; });
+    if (!await saveData()) {
+      ordered.forEach((exercise) => { exercise.order = previousOrders.get(exercise.id); });
+    }
+    renderCategories();
+  }
+
+  function onExercisePointerDown(event) {
+    if (exerciseDrag || (event.button !== undefined && event.button !== 0)) return;
+    if (event.target.closest('[data-favorite-id], [data-log-id]')) return;
+    const card = event.target.closest('[data-exercise-card-id][data-can-reorder="true"]');
+    const list = card?.closest('.category-exercise-list');
+    const section = card?.closest('[data-muscle-group]');
+    if (!card || !list || !section) return;
+    const cards = [...list.querySelectorAll('[data-exercise-card-id]')];
+    const originalIndex = cards.indexOf(card);
+    if (cards.length < 2 || originalIndex < 0) return;
+    const state = {
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      card,
+      cards,
+      list,
+      group: section.dataset.muscleGroup,
+      exerciseId: card.dataset.exerciseCardId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originalIndex,
+      targetIndex: originalIndex,
+      active: false,
+      rects: null,
+      stride: 0,
+      timer: null,
+    };
+    exerciseDrag = state;
+    state.timer = window.setTimeout(() => activateExerciseDrag(state), 400);
+  }
+
+  function onExercisePointerMove(event) {
+    const state = exerciseDrag;
+    if (!state || event.pointerId !== state.pointerId) return;
+    if (!state.active) {
+      if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) > 10) {
+        cancelExerciseDrag();
+      }
+      return;
+    }
+    event.preventDefault();
+    updateExerciseDrag(state, event.clientY);
+  }
+
+  function onExercisePointerEnd(event, commit) {
+    const state = exerciseDrag;
+    if (!state || event.pointerId !== state.pointerId) return;
+    if (state.active) event.preventDefault();
+    finishExerciseDrag(state, commit);
+  }
+
   async function handleExerciseListClick(event) {
     const categoryToggle = event.target.closest('[data-category-toggle]');
     if (categoryToggle) {
@@ -1961,31 +2113,6 @@
       }
       renderCategories();
       document.querySelector(`[data-category-tile="${CSS.escape(group)}"]`)
-        ?.focus({ preventScroll: true });
-      return;
-    }
-    const moveButton = event.target.closest('[data-move-exercise-id]');
-    if (moveButton) {
-      const exercise = data.exercises.find((item) => item.id === moveButton.dataset.moveExerciseId);
-      const direction = Number(moveButton.dataset.direction);
-      if (!exercise || ![ -1, 1 ].includes(direction)) return;
-      const group = normalizeMuscle(exercise.muscle, exercise.name);
-      const ordered = exercisesInGroup(group);
-      const index = ordered.indexOf(exercise);
-      const targetIndex = index + direction;
-      if (index < 0 || targetIndex < 0 || targetIndex >= ordered.length) return;
-      const previousOrders = new Map(ordered.map((item) => [item.id, item.order]));
-      [ordered[index], ordered[targetIndex]] = [ordered[targetIndex], ordered[index]];
-      ordered.forEach((item, order) => { item.order = order; });
-      if (!await saveData()) {
-        ordered.forEach((item) => { item.order = previousOrders.get(item.id); });
-        renderCategories();
-        return;
-      }
-      renderCategories();
-      const focusSelector = `[data-move-exercise-id="${CSS.escape(exercise.id)}"][data-direction="${direction}"]:not(:disabled)`;
-      const fallbackSelector = `[data-move-exercise-id="${CSS.escape(exercise.id)}"]:not(:disabled)`;
-      (document.querySelector(focusSelector) || document.querySelector(fallbackSelector))
         ?.focus({ preventScroll: true });
       return;
     }
@@ -2012,6 +2139,41 @@
   }
 
   els.categoryList?.addEventListener('click', handleExerciseListClick);
+
+  els.categoryList?.addEventListener('pointerdown', onExercisePointerDown);
+  els.categoryList?.addEventListener('pointermove', onExercisePointerMove, { passive: false });
+  els.categoryList?.addEventListener('pointerup', (event) => onExercisePointerEnd(event, true), { passive: false });
+  els.categoryList?.addEventListener('pointercancel', (event) => onExercisePointerEnd(event, false), { passive: false });
+  els.categoryList?.addEventListener('contextmenu', (event) => {
+    if (exerciseDrag && event.target.closest('[data-exercise-card-id]')) event.preventDefault();
+  });
+  els.categoryList?.addEventListener('click', (event) => {
+    if (Date.now() < suppressExerciseClickUntil) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  document.addEventListener('touchmove', (event) => {
+    if (exerciseDrag?.active) event.preventDefault();
+  }, { passive: false });
+  els.categoryList?.addEventListener('keydown', async (event) => {
+    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    const selectButton = event.target.closest('[data-select-id]');
+    if (!selectButton) return;
+    const exercise = data.exercises.find((item) => item.id === selectButton.dataset.selectId);
+    if (!exercise) return;
+    event.preventDefault();
+    const ordered = exercisesInGroup(normalizeMuscle(exercise.muscle, exercise.name));
+    const index = ordered.indexOf(exercise);
+    const targetIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+    if (index < 0 || targetIndex < 0 || targetIndex >= ordered.length) return;
+    const previousOrders = new Map(ordered.map((item) => [item.id, item.order]));
+    [ordered[index], ordered[targetIndex]] = [ordered[targetIndex], ordered[index]];
+    ordered.forEach((item, order) => { item.order = order; });
+    if (!await saveData()) ordered.forEach((item) => { item.order = previousOrders.get(item.id); });
+    renderCategories();
+    document.querySelector(`[data-select-id="${CSS.escape(exercise.id)}"]`)?.focus({ preventScroll: true });
+  });
 
 
   els.backBtn?.addEventListener('click', closeExercise);
