@@ -147,3 +147,85 @@ body #templateEditorForm #templateEditorDelete:not([hidden]){
 #templateDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
 body #templateEditorDialog #templateDays button{padding:0!important;min-width:0!important;width:100%!important;font-size:12px!important;min-height:44px!important;border-radius:11px!important;background:#22251e!important;color:#d8dcd4!important;border:1px solid #33372d!important}
 body #templateEditorDialog #templateDays button[aria-pressed=true]{background:#b7ef45!important;color:#18210b!important;border-color:#b7ef45!important}
+
+/* Rubrik och status får varsin rad, även med långa synkmeddelanden. */
+body #viewGarmin #garminSection .garmin-overview-head,
+body #viewGarmin #garminSection .garmin-overview-head > div {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:6px!important;
+  align-items:start!important;
+}
+body #viewGarmin #garminSection :is(.garmin-eyebrow,#garminHeading,#garminStatus){
+  margin:0!important;
+  padding:0!important;
+  text-align:left!important;
+  line-height:1.24!important;
+}
+body #viewGarmin #garminSection #garminStatus{
+  background:none!important;
+  border:none!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  font-size:12px!important;
+  line-height:1.45!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere;
+}
+body #viewGarmin #garminStatus:empty{display:none!important}
+body #viewGarmin #garminGrid :is(.garmin-metric-label,.garmin-metric-sub){
+  white-space:normal!important;
+  overflow-wrap:anywhere;
+  line-height:1.4!important;
+  font-size:12px!important;
+}
+body #viewGarmin #garminGrid .garmin-metric-head{gap:7px!important}
+body #viewGarmin #garminGrid .garmin-metric-icon{flex:none}
+body #viewGarmin #garminGrid .garmin-metric-sub{font-size:11px!important}
+body #viewGarmin #bodyWeightOpenBtn{
+  display:grid!important;
+  grid-template-columns:auto minmax(0,1fr) auto auto!important;
+  gap:9px!important;
+  align-items:center!important;
+  text-align:left!important;
+  padding:12px!important;
+}
+body #viewGarmin #bodyWeightOpenBtn .body-weight-entry-copy{gap:4px;line-height:1.35;white-space:normal}
+body #viewGarmin #bodyWeightOpenBtn .body-weight-entry-chevron{
+  position:static!important;
+  transform:none!important;
+  margin:0!important;
+}
+body #viewGarmin #bodyWeightOpenBtn #bodyWeightEntryValue{margin:0!important;position:static!important;white-space:nowrap!important}
+@media(max-width:370px){
+  body #viewGarmin #bodyWeightOpenBtn{grid-template-columns:minmax(0,1fr) auto auto!important}
+  body #viewGarmin #bodyWeightOpenBtn .body-weight-entry-icon{display:none!important}
+}
+
+/* Kroppsvikt – ge varje del eget utrymme. */
+body #bodyWeightView #bodyWeightSection{
+ display:grid!important;grid-template-columns:minmax(0,1fr);gap:16px!important;
+ padding:14px!important;background:#141613!important;border-color:#292d24!important}
+body #bodyWeightView #bodyWeightSection > *{margin:0!important;min-width:0}
+body #bodyWeightView #bodyWeightSection .body-weight-topbar{
+ display:grid!important;grid-template-columns:44px minmax(0,1fr);gap:12px!important;align-items:center}
+body #bodyWeightView #bodyWeightBackBtn{height:44px!important;width:44px!important;margin:0!important;padding:0!important}
+body #bodyWeightView #bodyWeightSection #bodyWeightHeading{line-height:1.2!important;margin:0!important}
+body #bodyWeightView #bodyWeightSection .categories-subtitle{margin:6px 0 0!important;line-height:1.45!important;font-size:12px!important}
+body #bodyWeightView #bodyWeightSection .body-weight-stat{display:grid;gap:6px!important;padding:10px!important;min-width:0}
+body #bodyWeightView #bodyWeightSummary .body-weight-stat>*{line-height:1.25!important;margin:0!important}
+body #bodyWeightView #bodyWeightSection :is(#bodyWeightChart:empty,#bodyWeightError:empty,.body-weight-history-wrap:has(#bodyWeightHistoryToggle[hidden])){display:none!important}
+body #bodyWeightView #bodyWeightSection #bodyWeightForm{gap:12px!important}
+body #bodyWeightView #bodyWeightForm .field{display:grid;gap:7px;min-width:0}
+body #bodyWeightView #bodyWeightForm #bodyWeightSave{grid-column:1/-1;width:100%!important}
+body #bodyWeightView #bodyWeightHistoryToggle:not([hidden]){display:flex!important;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px!important}
+body #bodyWeightView #bodyWeightHistoryToggle .body-weight-history-chevron{position:static!important;transform:none!important;margin:0!important}
+body #bodyWeightView #bodyWeightHistoryToggle[aria-expanded=true] .body-weight-history-chevron{transform:rotate(180deg)!important}
+body #bodyWeightView #bodyWeightHistoryLatestSummary{margin:9px 0 0!important;line-height:1.5!important}
+body #bodyWeightView #bodyWeightHistory>li{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto!important;gap:8px!important;padding:6px 8px!important;align-items:center;font-size:13px}
+body #bodyWeightView #bodyWeightHistory>li :is(strong,button){white-space:nowrap!important}
+body #bodyWeightView #bodyWeightHistory>li button{padding:4px 6px!important;min-width:0!important;font-size:12px!important}
+@media(max-width:370px){
+ body #bodyWeightView #bodyWeightHistory>li{grid-template-columns:minmax(0,1fr) auto!important;gap:3px 8px!important}
+ body #bodyWeightView #bodyWeightHistory>li button{grid-column:2;grid-row:1/3}
+}

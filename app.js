@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='107';
+  const APP_VERSION='108';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2260,13 +2260,6 @@
     const weeklySection = els.weeklySection || $('weeklySection');
     if (analysisContent && weeklySection && !analysisContent.contains(weeklySection)) {
       analysisContent.appendChild(weeklySection);
-    }
-    if (analysisContent && weeklySection && analysisContent.contains(weeklySection)) {
-      // På Analys-sidan är volymen själva innehållet: visa den utfälld.
-      const content = els.weeklyContent || $('weeklyContent');
-      const toggle = els.weeklyToggle || $('weeklyToggle');
-      if (content) content.hidden = false;
-      if (toggle) toggle.setAttribute('aria-expanded', 'true');
     }
     const accountContent = els.accountContent || $('accountContent');
     if (accountContent) {
@@ -4799,7 +4792,7 @@
   function bodyWeightChart(entries) {
     if (!entries.length) return '';
     const width = 360; const height = 200;
-    const margin = { left: 42, right: 16, top: 22, bottom: 30 };
+    const margin = { left: 48, right: 16, top: 34, bottom: 30 };
     const plotW = width - margin.left - margin.right;
     const plotH = height - margin.top - margin.bottom;
     const baseline = margin.top + plotH;
@@ -4824,8 +4817,8 @@
       body = `<path d="${line} L${coords.at(-1)[0].toFixed(1)},${baseline} L${coords[0][0].toFixed(1)},${baseline} Z" fill="url(#bodyWeightGradient)"/><path d="${line}" fill="none" stroke="url(#bodyWeightLine)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     const dots = coords.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === coords.length - 1 ? 5 : 3}" fill="#111113" stroke="${i === coords.length - 1 ? '#A3E635' : '#22D3EE'}" stroke-width="2.5"/>`).join('');
-    const [lx, ly] = coords.at(-1);
-    const labelY = ly < margin.top + 22 ? ly + 24 : ly - 14;
+    const [lx] = coords.at(-1);
+    const labelY = 16;
     const first = entries[0]; const latest = entries.at(-1);
     const periodChange = entries.length > 1 ? latest.weight - first.weight : 0;
     const changeText = entries.length > 1
@@ -5343,7 +5336,7 @@
   }
   initGarminOverview();
 
-  // Weekly volume lives on Ny övning, collapsed by default on every app start.
+  // Träningsvolym på Analys är stängd vid appstart.
   const weeklyToggle = els.weeklyToggle || $('weeklyToggle');
   const weeklyContent = els.weeklyContent || $('weeklyContent');
   if (weeklyContent) weeklyContent.hidden = true;
