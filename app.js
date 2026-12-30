@@ -8,7 +8,7 @@
   const ACCOUNT_KEY = 'gymlogg-account-v1';
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
-  const APP_VERSION='111';
+  const APP_VERSION='112';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -268,6 +268,7 @@
   let suppressExerciseClickUntil = 0;
   let editingTemplateId = null;
   let templateDraftExerciseIds = [];
+  let templateDraftSetCounts = Object.create(null);
   let templateEditorReturnFocus = null;
   let templatesScrollY = 0;
   let templateSessionEditorReturnFocus = null;
@@ -643,6 +644,18 @@
     return merged;
   }
 
+  // Optional per-exercise set targets. Missing (Auto) uses the last workout.
+  const MAX_TEMPLATE_SETS = 100;
+  function templateSetCounts(raw, ids) {
+    return Object.fromEntries(ids.flatMap(id => {
+      const count = isPlainObject(raw) && Object.hasOwn(raw, id) ? raw[id] : null;
+      return Number.isInteger(count) && count >= 1 && count <= MAX_TEMPLATE_SETS ? [[id, count]] : [];
+    }));
+  }
+  function plannedSets(plan, id) {
+    return plan?.setCounts && Object.hasOwn(plan.setCounts, id) ? plan.setCounts[id] : null;
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error('Ogiltig data');
@@ -703,6 +716,7 @@
         templateIds.add(id);
         templates.push({
           id, name, exerciseIds: exerciseIdsForTemplate,
+          setCounts: templateSetCounts(item.setCounts, exerciseIdsForTemplate),
           createdAt: String(item.createdAt || new Date().toISOString()),
           updatedAt: String(item.updatedAt || item.createdAt || new Date().toISOString()),
         });
@@ -743,6 +757,7 @@
       activeTemplateSession = {
         templateId: template.id,
         exerciseIds: exerciseIdsForSession,
+        setCounts: templateSetCounts(rawDraft.setCounts, exerciseIdsForSession),
         date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.activeTemplateSession.date || ''))
           ? String(raw.activeTemplateSession.date) : localDateString(),
         completedExerciseIds: (Array.isArray(raw.activeTemplateSession.completedExerciseIds)
@@ -831,6 +846,8 @@
     const created = Date.parse(template.createdAt);
     const updated = Date.parse(template.updatedAt);
     const record = { i: template.id, n: template.name, x: [...template.exerciseIds] };
+    const counts = templateSetCounts(template.setCounts, template.exerciseIds);
+    if (Object.keys(counts).length) record.s = counts;
     if (Number.isFinite(created)) record.c = created;
     if (Number.isFinite(updated)) record.u = updated;
     return record;
@@ -861,7 +878,7 @@
           : [],
       })),
       templates: (Array.isArray(templates) ? templates : []).map((item) => isPlainObject(item) && item.i ? ({
-        id: item.i, name: item.n, exerciseIds: item.x,
+        id: item.i, name: item.n, exerciseIds: item.x, setCounts: item.s,
         createdAt: item.c ? new Date(item.c).toISOString() : new Date().toISOString(),
         updatedAt: item.u ? new Date(item.u).toISOString() : new Date().toISOString(),
       }) : item),
@@ -1520,7 +1537,8 @@
   // Övningarna i det pågående passet. Faller tillbaka på mallens lista för
   // pass som startades innan sessionen fick en egen lista.
   function newTemplateSession(template) {
-    return { templateId: template.id, exerciseIds: [...template.exerciseIds], date: localDateString(),
+    return { templateId: template.id, exerciseIds: [...template.exerciseIds],
+      setCounts: templateSetCounts(template.setCounts, template.exerciseIds), date: localDateString(),
       completedExerciseIds: [], startedAt: new Date().toISOString(), draftWorkouts: [], draftExercises: [] };
   }
 
@@ -1603,13 +1621,14 @@
       if (!exercise) return '';
       const done = completed.has(id);
       const draft = draftWorkout(id, session);
+      const targetSets = plannedSets(session, id);
       return `<article class="template-run-item${done ? ' done' : ''}${id === nextId ? ' next' : ''}">
         <label class="template-done-label">
           <input type="checkbox" data-template-done-id="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="Markera ${escapeHtml(exercise.name)} som klar">
         </label>
         <span class="template-run-main">
           <strong>${escapeHtml(exercise.name)}</strong>
-          <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${draft ? ' · ' + draft.sets.length + ' set i utkast' : ''}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
+          <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${draft ? ' · ' + draft.sets.length + ' set i utkast' : targetSets ? ' · ' + targetSets + ' set' : ''}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
         </span>
         <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">${draft ? 'Redigera' : 'Logga'}</button>
       </article>`;
@@ -1623,11 +1642,20 @@
     target.innerHTML = templateDraftExerciseIds.length ? templateDraftExerciseIds.map((id, index) => {
       const exercise = byId.get(id);
       if (!exercise) return '';
+      const count = plannedSets({setCounts: templateDraftSetCounts}, id);
       return `<div class="template-selected-item">
         <span>${index + 1}. ${escapeHtml(exercise.name)}</span>
         <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
         <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="1" ${index === templateDraftExerciseIds.length - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
-        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}">Ta bort</button>
+        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">×</button>
+        <div class="template-set-target" role="group" aria-label="Antal set för ${escapeHtml(exercise.name)}">
+          <span>Set</span>
+          <div class="template-set-stepper">
+            <button type="button" class="ghost" data-template-set-id="${escapeHtml(id)}" data-set-step="-1" ${count === null ? 'disabled' : ''} aria-label="Minska antal set för ${escapeHtml(exercise.name)}">−</button>
+            <output aria-live="polite">${count ?? 'Auto'}</output>
+            <button type="button" class="ghost" data-template-set-id="${escapeHtml(id)}" data-set-step="1" ${count === MAX_TEMPLATE_SETS ? 'disabled' : ''} aria-label="Öka antal set för ${escapeHtml(exercise.name)}">+</button>
+          </div>
+        </div>
       </div>`;
     }).join('') : '<p class="empty">Inga övningar valda ännu.</p>';
   }
@@ -2619,8 +2647,10 @@
     // Arbetsset: senaste loggade antal set per övning (loggningens
     // standard är 3 set för en övning som aldrig loggats).
     const workingSets = exercises.reduce((sum, exercise) => {
-      const latest = (isActive ? draftWorkout(exercise.id, session) : null) || latestWorkout(exercise.id);
-      return sum + (Array.isArray(latest?.sets) && latest.sets.length ? latest.sets.length : 3);
+      const draft = isActive ? draftWorkout(exercise.id, session) : null;
+      const latest = latestWorkout(exercise.id);
+      return sum + (draft?.sets.length || plannedSets(isActive ? session : template, exercise.id)
+        || (Array.isArray(latest?.sets) && latest.sets.length ? latest.sets.length : 3));
     }, 0);
     const meta = `${exercises.length} ${exercises.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset`
       + (isActive ? ` · ${doneCount} av ${exercises.length} klara` : '');
@@ -3136,12 +3166,15 @@
     data.workouts = data.workouts.filter((workout) => workout.exerciseId !== exercise.id);
     data.templates = (data.templates || []).map((template) => ({
       ...template, exerciseIds: template.exerciseIds.filter((id) => id !== exercise.id),
-    })).filter((template) => template.exerciseIds.length);
+    })).filter((template) => template.exerciseIds.length).map(template => ({
+      ...template, setCounts: templateSetCounts(template.setCounts, template.exerciseIds),
+    }));
     if (data.activeTemplateSession) {
       if (Array.isArray(data.activeTemplateSession.exerciseIds)) {
         data.activeTemplateSession.exerciseIds =
           data.activeTemplateSession.exerciseIds.filter((id) => id !== exercise.id);
       }
+      data.activeTemplateSession.setCounts = templateSetCounts(data.activeTemplateSession.setCounts, data.activeTemplateSession.exerciseIds || []);
       data.activeTemplateSession.completedExerciseIds =
         (data.activeTemplateSession.completedExerciseIds || []).filter((id) => id !== exercise.id);
       data.activeTemplateSession.draftWorkouts = (data.activeTemplateSession.draftWorkouts || []).filter(item => item.exerciseId !== exercise.id);
@@ -3597,9 +3630,15 @@
         ? '' : String(normalizeRir(sameDateWorkout.rir));
     }
     if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = sessionDraft ? sessionDraft.exerciseNote : normalizeNote(exercise.note);
-    if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets);
-    else prefillSetsFromLatest(exercise, els.quickLogSets);
     const session = onSaved && data.activeTemplateSession;
+    const targetCount = plannedSets(session, exercise.id);
+    // Reopening a saved draft must retain the actual set count, even if it differs from the plan.
+    if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets);
+    else if (targetCount) {
+      const previous = latest?.sets || [];
+      // Keep previous values for overlapping rows, leave newly planned rows empty.
+      resetSets(Array.from({ length: targetCount }, (_, index) => previous[index] || {}), els.quickLogSets);
+    } else prefillSetsFromLatest(exercise, els.quickLogSets);
     const context = $('sessionContext');
     context.textContent = '';
     if (session) {
@@ -4136,6 +4175,9 @@
       if (index < 0) { data = snapshot; showToast('Välj vilken övning som ska bytas ut.'); return; }
       const replaced = sessionExercises(session).find((item) => item.id === targetId);
       ids[index] = exercise.id;
+      const count = plannedSets(session, targetId);
+      session.setCounts = templateSetCounts(session.setCounts, ids);
+      if (count) session.setCounts = { ...session.setCounts, [exercise.id]: count };
       // Den utbytta övningens loggade set rörs inte; bara klarmarkeringen
       // följer inte med till ersättaren.
       session.completedExerciseIds = (session.completedExerciseIds || [])
@@ -4181,6 +4223,7 @@
     $('templateDays').innerHTML = weekdays.map((name, i) =>
       `<button type="button" aria-label="${name}" aria-pressed="${days.includes(i)}" data-day="${i}">${name.slice(0, 3)}</button>`).join('');
     templateDraftExerciseIds = template ? [...template.exerciseIds] : [];
+    templateDraftSetCounts = Object.assign(Object.create(null), templateSetCounts(template?.setCounts, templateDraftExerciseIds));
     templateEditorReturnFocus = trigger;
     const title = els.templateEditorTitle || $('templateEditorTitle');
     if (title) title.textContent = template ? 'Redigera mall' : 'Ny mall';
@@ -4196,6 +4239,7 @@
     const trigger = templateEditorReturnFocus;
     editingTemplateId = null;
     templateDraftExerciseIds = [];
+    templateDraftSetCounts = Object.create(null);
     templateEditorReturnFocus = null;
     closeModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
       els.templateEditorDialog || $('templateEditorDialog'));
@@ -4331,10 +4375,29 @@
     if (!checkbox) return;
     const id = checkbox.dataset.templatePickId;
     if (checkbox.checked && !templateDraftExerciseIds.includes(id)) templateDraftExerciseIds.push(id);
-    if (!checkbox.checked) templateDraftExerciseIds = templateDraftExerciseIds.filter((item) => item !== id);
+    if (!checkbox.checked) {
+      templateDraftExerciseIds = templateDraftExerciseIds.filter((item) => item !== id);
+      delete templateDraftSetCounts[id];
+    }
     renderTemplateSelected();
   });
   (els.templateSelectedList || $('templateSelectedList'))?.addEventListener('click', (event) => {
+    const step = event.target.closest('[data-template-set-id]');
+    if (step) {
+      const id = step.dataset.templateSetId;
+      if (!templateDraftExerciseIds.includes(id)) return;
+      const direction = Number(step.dataset.setStep);
+      const next = Math.max(0, Math.min(MAX_TEMPLATE_SETS, (templateDraftSetCounts[id] || 0) + direction));
+      if (next) templateDraftSetCounts[id] = next;
+      else delete templateDraftSetCounts[id];
+      // Update just this control so repeated taps and keyboard focus are uninterrupted.
+      const stepper = step.closest('.template-set-stepper');
+      stepper.querySelector('output').textContent = next || 'Auto';
+      stepper.querySelector('[data-set-step="-1"]').disabled = !next;
+      stepper.querySelector('[data-set-step="1"]').disabled = next === MAX_TEMPLATE_SETS;
+      if (step.disabled) stepper.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
+      return;
+    }
     const move = event.target.closest('[data-template-move-id]');
     if (move) {
       const index = templateDraftExerciseIds.indexOf(move.dataset.templateMoveId);
@@ -4348,6 +4411,7 @@
     const remove = event.target.closest('[data-template-remove-id]');
     if (remove) {
       templateDraftExerciseIds = templateDraftExerciseIds.filter((id) => id !== remove.dataset.templateRemoveId);
+      delete templateDraftSetCounts[remove.dataset.templateRemoveId];
       const checkbox = document.querySelector(`[data-template-pick-id="${CSS.escape(remove.dataset.templateRemoveId)}"]`);
       if (checkbox) checkbox.checked = false;
       renderTemplateSelected();
@@ -4384,12 +4448,14 @@
       if (!template) { closeTemplateEditor(); return; }
       template.name = name;
       template.exerciseIds = [...templateDraftExerciseIds];
+      template.setCounts = templateSetCounts(templateDraftSetCounts, templateDraftExerciseIds);
       template.updatedAt = now;
       // Pågående pass har en egen övningslista och påverkas inte av mallredigering.
     } else {
       data.templates = data.templates || [];
       data.templates.push({
-        id: templateId, name, exerciseIds: [...templateDraftExerciseIds], createdAt: now, updatedAt: now,
+        id: templateId, name, exerciseIds: [...templateDraftExerciseIds],
+        setCounts: templateSetCounts(templateDraftSetCounts, templateDraftExerciseIds), createdAt: now, updatedAt: now,
       });
     }
     if (!await saveData()) { data = snapshot; render(); return; }
@@ -6012,7 +6078,7 @@
   // sanitizeData är en whitelist: okända/nästlade fält (t.ex. token i en
   // importerad fil) följer aldrig med till molnet.
   function syncPayload() {
-    return sanitizeData({
+    const payload = sanitizeData({
       exercises: data.exercises || [],
       workouts: data.workouts || [],
       templates: data.templates || [],
@@ -6020,6 +6086,9 @@
       selectedExerciseId: data.selectedExerciseId || null,
       bodyWeights: data.bodyWeights || [],
     });
+    // Server currently accepts only the original template schema, so targets stay local.
+    for (const template of payload.templates) delete template.setCounts;
+    return payload;
   }
 
   function isEmptySyncData(value) {
@@ -6032,6 +6101,7 @@
     const clone = { ...value };
     delete clone.selectedExerciseId; // val per enhet ska inte skapa konflikt
     delete clone.activeTemplateSession; // utkast är lokala, även gamla synkade sessioner
+    clone.templates = (clone.templates || []).map(({setCounts, ...template}) => template);
     const sort = (v) => {
       if (Array.isArray(v)) return v.map(sort);
       if (isPlainObject(v)) {
@@ -6082,6 +6152,14 @@
     const sanitized = sanitizeData(serverData); // kastar vid ogiltig data -> lokal data orörd
     const previousData = snapshotData();
     sanitized.activeTemplateSession = null;
+    // Keep this profile's set targets across a cloud refresh, never across owner changes.
+    if (!ownerApproved) {
+      const localTemplates = new Map(previousData.templates.map(item => [item.id, item]));
+      for (const template of sanitized.templates) {
+        const previous = localTemplates.get(template.id);
+        if (previous) template.setCounts = templateSetCounts(previous.setCounts, template.exerciseIds);
+      }
+    }
     if (previousData.activeTemplateSession && !ownerApproved) {
       const before = previousData.activeTemplateSession;
       const localIds = new Set([...sanitized.exercises, ...(before.draftExercises || [])].map(item => item.id));
