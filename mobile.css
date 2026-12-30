@@ -229,3 +229,11 @@ body #bodyWeightView #bodyWeightHistory>li button{padding:4px 6px!important;min-
  body #bodyWeightView #bodyWeightHistory>li{grid-template-columns:minmax(0,1fr) auto!important;gap:3px 8px!important}
  body #bodyWeightView #bodyWeightHistory>li button{grid-column:2;grid-row:1/3}
 }
+
+/* Passutkast och borttagning av historiska pass. */
+body :is(#analysisView,#recentTraining) .analysis-pass-item .analysis-pass-main{flex:1;min-width:0}
+body :is(#analysisView,#recentTraining) .analysis-pass-item .training-delete-btn{flex:0 0 42px!important;width:42px!important;min-width:42px!important;min-height:42px!important;padding:0!important;align-self:center;border:1px solid #34382e!important;border-radius:12px!important;background:transparent!important;color:#a2a79c!important}
+body :is(#analysisView,#recentTraining) .training-delete-btn svg{width:20px!important;height:20px!important}
+body :is(#analysisView,#recentTraining) .training-delete-btn:hover{color:#ff9d8a!important;border-color:#ff9d8a!important}
+body :is(#analysisView,#recentTraining) .training-history-toggle{width:100%;margin-top:8px;min-height:42px!important;color:#b7ef45!important}
+body #templateRunView .template-draft-hint{margin:0;font-size:12px;line-height:1.45;text-align:center}
