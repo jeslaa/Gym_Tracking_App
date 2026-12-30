@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='99';
+  const APP_VERSION='100';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -177,6 +177,16 @@
     accountForm: $('accountForm'),
     accountLoggedIn: $('accountLoggedIn'),
     accountUserEmail: $('accountUserEmail'),
+    accountNavBtn: $('accountNavBtn'),
+    homeDate: $('homeDate'),
+    homeNextPass: $('homeNextPass'),
+    homeWeekStats: $('homeWeekStats'),
+    homeLatestProgress: $('homeLatestProgress'),
+    analysisView: $('analysisView'),
+    analysisContent: $('analysisContent'),
+    accountView: $('accountView'),
+    accountContent: $('accountContent'),
+    weeklySection: $('weeklySection'),
   };
 
   const numberFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
@@ -2206,8 +2216,310 @@
     observeHistorySentinel();
   }
 
+  // ---- v100 redesign: Hem, Analys, Konto -------------------------------
+  // Sektionerna flyttas (inte kopieras) så alla ID:n, lyssnare och
+  // data/backend/synk/Garmin-logik behålls exakt som förut.
+  function relocateRedesignSections() {
+    const analysisContent = els.analysisContent || $('analysisContent');
+    const weeklySection = els.weeklySection || $('weeklySection');
+    if (analysisContent && weeklySection && !analysisContent.contains(weeklySection)) {
+      analysisContent.appendChild(weeklySection);
+    }
+    if (analysisContent && weeklySection && analysisContent.contains(weeklySection)) {
+      // På Analys-sidan är volymen själva innehållet: visa den utfälld.
+      const content = els.weeklyContent || $('weeklyContent');
+      const toggle = els.weeklyToggle || $('weeklyToggle');
+      if (content) content.hidden = false;
+      if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    }
+    const accountContent = els.accountContent || $('accountContent');
+    if (accountContent) {
+      const dataCard = document.querySelector('.data-card')
+        || $('dataHeading')?.closest('section');
+      const accountSection = document.querySelector('.account-section')
+        || $('accountHeading')?.closest('.account-section');
+      // Konto-sektionen ligger normalt inne i data-kortet och följer då med;
+      // ligger de separat flyttas båda, i ordning, utan att bryta ID:n.
+      for (const section of [dataCard, accountSection]) {
+        if (section && !accountContent.contains(section)) {
+          accountContent.appendChild(section);
+        }
+      }
+    }
+    // Analys-posten i bottennaven är navStopwatch (ID oförändrat).
+    const analysisNav = els.navStopwatch || $('navStopwatch');
+    if (analysisNav) {
+      analysisNav.setAttribute('href', '#/analysis');
+      const label = analysisNav.querySelector('span');
+      if (label && label.textContent.trim() !== 'Analys') label.textContent = 'Analys';
+    }
+    const accountNavBtn = els.accountNavBtn || $('accountNavBtn');
+    if (accountNavBtn && !accountNavBtn.dataset.bound) {
+      accountNavBtn.dataset.bound = '1';
+      if (accountNavBtn.tagName === 'A') accountNavBtn.setAttribute('href', '#/account');
+      if (!accountNavBtn.getAttribute('aria-label')) {
+        accountNavBtn.setAttribute('aria-label', 'Konto');
+      }
+      accountNavBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (window.location.hash === '#/account') handleRoute();
+        else window.location.hash = '#/account';
+      });
+    }
+    const homeNextPass = els.homeNextPass || $('homeNextPass');
+    if (homeNextPass && !homeNextPass.dataset.bound) {
+      homeNextPass.dataset.bound = '1';
+      homeNextPass.addEventListener('click', async (event) => {
+        const start = event.target.closest('[data-home-start-template-id]');
+        if (start) { await startTemplate(start.dataset.homeStartTemplateId); return; }
+        const goTo = event.target.closest('[data-home-goto]');
+        if (goTo) window.location.hash = goTo.dataset.homeGoto;
+      });
+    }
+    const homeLatestProgress = els.homeLatestProgress || $('homeLatestProgress');
+    if (homeLatestProgress && !homeLatestProgress.dataset.bound) {
+      homeLatestProgress.dataset.bound = '1';
+      homeLatestProgress.addEventListener('click', (event) => {
+        const item = event.target.closest('[data-home-exercise-id]');
+        if (item) openExercise(item.dataset.homeExerciseId);
+      });
+    }
+    ensureAnalysisExtraSections();
+  }
+
+  // Ikonplatta + cirkelchevron (chevronen alltid centrerad i cirkeln).
+  function progressIconPlate(className) {
+    return `<span class="${className}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>`;
+  }
+
+  function circleChevron(className) {
+    return `<span class="${className} circle-chevron" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" style="display:block;margin:auto" focusable="false"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+  }
+
+  // Senaste framsteg först: nyaste passet, vid samma datum störst ökning.
+  function topProgressionEntries(limit) {
+    const entries = data.exercises.map((exercise) => {
+      const points = progressionPoints(exercise.id, 'strength');
+      if (!points.length) return null;
+      const latest = points[points.length - 1];
+      const previous = points.length > 1 ? points[points.length - 2] : null;
+      return { exercise, latest, previous };
+    }).filter(Boolean);
+    entries.sort((a, b) => b.latest.date.localeCompare(a.latest.date)
+      || ((b.previous ? b.latest.value - b.previous.value : 0)
+        - (a.previous ? a.latest.value - a.previous.value : 0))
+      || a.exercise.name.localeCompare(b.exercise.name, 'sv-SE'));
+    return entries.slice(0, limit);
+  }
+
+  function progressionRowHtml(prefix, dataAttribute, { exercise, latest, previous }) {
+    const change = previous ? formatWeightRepsChange(previous, latest) : 'Första passet';
+    const direction = !previous ? 'is-first'
+      : latest.value > previous.value ? 'is-up'
+      : latest.value < previous.value ? 'is-down' : 'is-flat';
+    return `<button type="button" class="${prefix}-item" ${dataAttribute}="${escapeHtml(exercise.id)}" aria-label="Öppna ${escapeHtml(exercise.name)}">
+        ${progressIconPlate(`${prefix}-icon`)}
+        <span class="${prefix}-main">
+          <strong class="${prefix}-name">${escapeHtml(exercise.name)}</strong>
+          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))} · ${escapeHtml(formatShortDate(latest.date))}</span>
+        </span>
+        <span class="${prefix}-change ${direction}">${escapeHtml(change)}</span>
+        ${circleChevron(`${prefix}-chevron`)}
+      </button>`;
+  }
+
+  // Övningsprogression + Senaste pass på Analys, under volymen
+  // (weeklySection). Skapas en gång, fylls med riktig data i render().
+  function ensureAnalysisExtraSections() {
+    const analysisContent = els.analysisContent || $('analysisContent');
+    if (!analysisContent) return null;
+    let extra = $('analysisExtra');
+    if (!extra) {
+      extra = document.createElement('div');
+      extra.id = 'analysisExtra';
+      extra.className = 'analysis-extra';
+    }
+    if (analysisContent.lastElementChild !== extra) {
+      analysisContent.appendChild(extra);
+    }
+    if (!extra.dataset.bound) {
+      extra.dataset.bound = '1';
+      extra.addEventListener('click', (event) => {
+        const item = event.target.closest('[data-analysis-exercise-id]');
+        if (item) openExercise(item.dataset.analysisExerciseId);
+      });
+    }
+    return extra;
+  }
+
+  function renderAnalysisExtra() {
+    const extra = ensureAnalysisExtraSections();
+    if (!extra) return;
+    const top = topProgressionEntries(5);
+    const progressionHtml = top.length
+      ? top.map((entry) => progressionRowHtml(
+        'analysis-progress', 'data-analysis-exercise-id', entry)).join('')
+      : '<p class="empty analysis-progress-empty">Logga ett pass så visas din övningsprogression här.</p>';
+    // Ett pass = ett unikt datum; senaste passen med riktiga siffror.
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    const byDate = new Map();
+    for (const workout of data.workouts) {
+      if (!byId.has(workout.exerciseId)) continue;
+      if (!byDate.has(workout.date)) byDate.set(workout.date, []);
+      byDate.get(workout.date).push(workout);
+    }
+    const latestPasses = [...byDate.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 5);
+    const passesHtml = latestPasses.length
+      ? latestPasses.map(([date, workouts]) => {
+        const names = [...new Set(workouts.map(
+          (workout) => byId.get(workout.exerciseId).name))];
+        const workingSets = workouts.reduce(
+          (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
+        const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
+        const shownNames = names.slice(0, 3).join(' · ')
+          + (names.length > 3 ? ` · +${names.length - 3}` : '');
+        return `<article class="analysis-pass-item">
+          <span class="analysis-pass-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
+          <span class="analysis-pass-main">
+            <strong class="analysis-pass-name">${escapeHtml(formatDate(date))}</strong>
+            <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset · ${escapeHtml(formatKg(volume))}</span>
+            <span class="analysis-pass-exercises muted">${escapeHtml(shownNames)}</span>
+          </span>
+        </article>`;
+      }).join('')
+      : '<p class="empty analysis-pass-empty">Logga ett pass så visas dina senaste pass här.</p>';
+    extra.innerHTML = `<div class="analysis-section-heading section-heading">
+        <h2 class="analysis-section-title">Övningsprogression</h2>
+      </div>
+      <div class="analysis-progress-list">${progressionHtml}</div>
+      <div class="analysis-section-heading section-heading">
+        <h2 class="analysis-section-title">Senaste pass</h2>
+      </div>
+      <div class="analysis-pass-list">${passesHtml}</div>`;
+  }
+
+  function renderHome() {
+    const now = new Date();
+    const homeDate = els.homeDate || $('homeDate');
+    if (homeDate) {
+      const text = new Intl.DateTimeFormat('sv-SE', {
+        weekday: 'long', day: 'numeric', month: 'long',
+      }).format(now);
+      homeDate.textContent = text.charAt(0).toLocaleUpperCase('sv-SE') + text.slice(1);
+    }
+    renderHomeNextPass();
+    renderHomeWeekStats(now);
+    renderHomeLatestProgress();
+  }
+
+  function renderHomeNextPass() {
+    const target = els.homeNextPass || $('homeNextPass');
+    if (!target) return;
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    const session = data.activeTemplateSession;
+    const sessionTemplate = session ? templateById(session.templateId) : null;
+    const template = sessionTemplate || (data.templates || [])[0] || null;
+    if (!template) {
+      target.innerHTML = `<div class="home-next-pass-top">
+          <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">Nästa pass</span>
+        </div>
+        <h3 class="home-next-pass-title">Inget pass planerat</h3>
+        <p class="home-next-pass-meta muted">Skapa en mall så visas ditt nästa pass här.</p>
+        <button type="button" class="primary home-next-pass-btn" data-home-goto="#/templates">Skapa mall</button>`;
+      return;
+    }
+    const isActive = Boolean(sessionTemplate);
+    const exerciseIds = isActive
+      ? sessionExerciseIds(session, template) : [...(template.exerciseIds || [])];
+    const exercises = exerciseIds.map((id) => byId.get(id)).filter(Boolean);
+    const completed = new Set(isActive ? (session.completedExerciseIds || []) : []);
+    const doneCount = exercises.filter((exercise) => completed.has(exercise.id)).length;
+    // Arbetsset: senaste loggade antal set per övning (loggningens
+    // standard är 3 set för en övning som aldrig loggats).
+    const workingSets = exercises.reduce((sum, exercise) => {
+      const latest = latestWorkout(exercise.id);
+      return sum + (Array.isArray(latest?.sets) && latest.sets.length ? latest.sets.length : 3);
+    }, 0);
+    const meta = `${exercises.length} ${exercises.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset`
+      + (isActive ? ` · ${doneCount} av ${exercises.length} klara` : '');
+    // Chips: max 3 övningar, resten som +N.
+    const chips = exercises.slice(0, 3).map((exercise) => `<span class="home-next-pass-chip chip${completed.has(exercise.id) ? ' is-done done' : ''}">${escapeHtml(exercise.name)}</span>`).join('')
+      + (exercises.length > 3
+        ? `<span class="home-next-pass-chip home-next-pass-chip-more chip">+${exercises.length - 3}</span>`
+        : '');
+    target.innerHTML = `<div class="home-next-pass-top">
+        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : 'Nästa pass'}</span>
+      </div>
+      <h3 class="home-next-pass-title">${escapeHtml(template.name)}</h3>
+      <p class="home-next-pass-meta muted">${escapeHtml(meta)}</p>
+      <div class="home-next-pass-exercises home-next-pass-chips">${chips}</div>
+      <button type="button" class="primary home-next-pass-btn" data-home-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>`;
+  }
+
+  function renderHomeWeekStats(now = new Date()) {
+    const target = els.homeWeekStats || $('homeWeekStats');
+    if (!target) return;
+    const monday = mondayOf(now);
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(monday);
+      date.setDate(date.getDate() + index);
+      return localDateString(date);
+    });
+    const start = days[0];
+    const end = days[6];
+    const weekWorkouts = data.workouts.filter(
+      (workout) => workout.date >= start && workout.date <= end);
+    // Ett pass = ett unikt datum den här veckan; arbetsset = alla loggade set.
+    const passDates = new Set(weekWorkouts.map((workout) => workout.date));
+    const workingSets = weekWorkouts.reduce(
+      (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
+    const today = localDateString(now);
+    const dayLabels = ['M', 'T', 'O', 'T', 'F', 'L', 'S'];
+    const dayNames = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
+    target.innerHTML = `<div class="home-section-heading section-heading">
+        <h2 class="home-section-title">Din träning</h2>
+        <a class="home-section-link" href="#/analysis">Visa analys ${circleChevron('home-section-link-chevron')}</a>
+      </div>
+      <div class="home-week-summary">
+        <div class="home-week-stat">
+          <span class="home-week-stat-label">Pass denna vecka</span>
+          <strong class="home-week-stat-value">${passDates.size}</strong>
+          <div class="home-week-dots" role="list" aria-label="Träningsdagar den här veckan">
+            ${days.map((date, index) => {
+              const done = passDates.has(date);
+              return `<span class="home-week-day${done ? ' is-done done' : ''}${date === today ? ' is-today today' : ''}" role="listitem" aria-label="${dayNames[index]}${done ? ', tränat' : ''}${date === today ? ', i dag' : ''}">
+                <span class="home-week-day-label" aria-hidden="true">${dayLabels[index]}</span>
+                <span class="home-week-dot" aria-hidden="true"></span>
+              </span>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="home-week-stat">
+          <span class="home-week-stat-label">Arbetsset</span>
+          <strong class="home-week-stat-value">${workingSets}</strong>
+          <span class="home-week-stat-sub muted">Denna vecka</span>
+        </div>
+      </div>`;
+  }
+
+  function renderHomeLatestProgress() {
+    const target = els.homeLatestProgress || $('homeLatestProgress');
+    if (!target) return;
+    const top = topProgressionEntries(2);
+    const rows = top.length
+      ? top.map((entry) => progressionRowHtml(
+        'home-progress', 'data-home-exercise-id', entry)).join('')
+      : '<p class="empty home-progress-empty">Logga ett pass så visas dina senaste framsteg här.</p>';
+    target.innerHTML = `<div class="home-section-heading section-heading">
+        <h2 class="home-section-title">Senaste framsteg</h2>
+      </div>
+      <div class="home-progress-list">${rows}</div>`;
+  }
+
   function render() {
-    for (const renderPart of [renderCategories, renderWeeklySummary, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
+    for (const renderPart of [renderHome, renderCategories, renderWeeklySummary, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
       try { renderPart(); } catch { /* keep other views rendering */ }
     }
   }
@@ -2344,7 +2656,18 @@
     const templateRunView = els.templateRunView || $('templateRunView');
     if (templatesView) templatesView.hidden = view !== 'templates';
     if (templateRunView) templateRunView.hidden = view !== 'templateRun';
-    const activeTab = view === 'exercise' ? returnView : view === 'templateRun' ? 'templates' : view === 'weight' ? 'garmin' : view;
+    const analysisView = els.analysisView || $('analysisView');
+    const accountView = els.accountView || $('accountView');
+    if (analysisView) analysisView.hidden = view !== 'analysis';
+    if (accountView) accountView.hidden = view !== 'account';
+    // v100: Analys bor på navStopwatch (ID oförändrat); Konto har ingen
+    // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
+    const activeTab = view === 'exercise' ? returnView
+      : view === 'templateRun' ? 'templates'
+      : view === 'weight' ? 'garmin'
+      : view === 'analysis' || view === 'stopwatch' ? 'stopwatch'
+      : view === 'account' ? null
+      : view;
     for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navGarmin || $('navGarmin'), 'garmin'], [els.navStopwatch, 'stopwatch']]) {
       if (!el) continue;
       const isActive = tab === activeTab;
@@ -2414,6 +2737,23 @@
       window.requestAnimationFrame(() => {
         window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
         (els.templateRunHeading || $('templateRunHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/analysis') {
+      showView('analysis'); render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        (els.analysisView || $('analysisView'))?.querySelector('h1, h2, [tabindex="-1"]')?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/account') {
+      showView('account'); render();
+      try { renderAccount(); } catch { /* kontostatus uppdateras av initAccount */ }
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        (els.accountView || $('accountView'))?.querySelector('h1, h2, [tabindex="-1"]')?.focus?.({ preventScroll: true });
       });
       return;
     }
@@ -5869,11 +6209,13 @@
     else window.addEventListener('load', registerServiceWorker, { once: true });
   }
 
+  relocateRedesignSections();
   window.addEventListener('hashchange', handleRoute);
 
   if (els.workoutDate) els.workoutDate.value = localDateString();
   (async () => {
     await initData();
+    relocateRedesignSections();
     if (mainEl) { mainEl.inert = false; mainEl.removeAttribute('aria-busy'); }
     render();
     prefillSetsForSelected();
