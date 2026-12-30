@@ -6483,7 +6483,7 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
 .reset-status{margin-top:11px}
 
 /* Optional planned sets in the template editor. */
-#templateSelectedList .template-selected-item {grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:3px 4px}
+#templateSelectedList .template-selected-item {grid-template-columns:auto minmax(0,1fr) repeat(2,auto);gap:3px 4px}
 #templateSelectedList .template-selected-item > button{width:36px;min-width:36px;height:36px;min-height:36px}
 .template-set-help{font-size:.78rem;color:var(--muted);margin:0 0 7px;line-height:1.4}
 .template-set-target{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:4px 0 0;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}

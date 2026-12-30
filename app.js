@@ -8,7 +8,7 @@
   const ACCOUNT_KEY = 'gymlogg-account-v1';
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
-  const APP_VERSION='113';
+  const APP_VERSION='114';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -1644,10 +1644,10 @@
       if (!exercise) return '';
       const count = plannedSets({setCounts: templateDraftSetCounts}, id);
       return `<div class="template-selected-item">
+        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">×</button>
         <span>${index + 1}. ${escapeHtml(exercise.name)}</span>
         <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
         <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="1" ${index === templateDraftExerciseIds.length - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
-        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">×</button>
         <div class="template-set-target" role="group" aria-label="Antal set för ${escapeHtml(exercise.name)}">
           <span>Set</span>
           <div class="template-set-stepper">
