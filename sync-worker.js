@@ -1027,6 +1027,25 @@ export default {
       });
     }
     if (!env || !env.DB) return error(request, 500, 'server_misconfigured');
+    // Readiness probe: validates the key without returning or logging it or
+    // touching any stored data. Remove this route in the encryption release.
+    if (path === '/health/encryption' && request.method === 'GET') {
+      try {
+        const value = typeof env.SYNC_ENCRYPTION_KEY === 'string' ? env.SYNC_ENCRYPTION_KEY.trim() : '';
+        if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) throw new Error('not ready');
+        const bytes = base64ToBytes(value);
+        if (bytes.length !== 32) throw new Error('not ready');
+        const key = await crypto.subtle.importKey('raw', bytes, { name:'AES-GCM' }, false, ['encrypt','decrypt']);
+        const iv = randomBytes(12);
+        const plain = encoder.encode('readiness');
+        const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
+        const decoded = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted));
+        if (!timingSafeEqual(plain,decoded)) throw new Error('not ready');
+        return json(request,200,{ok:true});
+      } catch {
+        return error(request,503,'encryption_not_ready');
+      }
+    }
     if (!ROUTES[path]) return error(request, 404, 'not_found');
     if (!ROUTES[path].includes(request.method)) {
       return error(request, 405, 'method_not_allowed', null, { Allow: ROUTES[path].join(', ') });
