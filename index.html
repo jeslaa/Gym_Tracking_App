@@ -14,9 +14,9 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=105">
-  <link rel="stylesheet" href="mobile.css?v=105">
-  <script src="app.js?v=105" defer></script>
+  <link rel="stylesheet" href="styles.css?v=106">
+  <link rel="stylesheet" href="mobile.css?v=106">
+  <script src="app.js?v=106" defer></script>
 </head>
 <body style="background:#090a09">
   <header class="app-header">
@@ -734,6 +734,11 @@
           <label for="templateName">Mallnamn</label>
           <input id="templateName" name="templateName" type="text" placeholder="T.ex. Push" autocomplete="off" required>
         </div>
+        <fieldset id="templateWeek">
+          <legend>Träningsdagar <span>(valfritt)</span></legend>
+          <div id="templateDays"></div>
+          <small>Visas först på Hem de här dagarna. Sparas på den här enheten.</small>
+        </fieldset>
         <div class="template-selected-wrap">
           <h3>Valda övningar</h3>
           <div id="templateSelectedList" class="template-selected-list"></div>
@@ -742,6 +747,7 @@
           <h3>Välj övningar</h3>
           <div id="templateExercisePicker" class="template-exercise-picker"></div>
         </div>
+        <button id="templateEditorDelete" type="button" class="ghost" hidden>Ta bort passmall</button>
         <div class="button-row modal-actions">
           <button id="templateEditorCancel" class="ghost" type="button">Avbryt</button>
           <button id="templateEditorSave" class="primary grow-button" type="submit">Spara mall</button>

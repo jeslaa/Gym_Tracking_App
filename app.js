@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='105';
+  const APP_VERSION='106';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -723,6 +723,25 @@
   }
 
   let homeTemplateId = null;
+  let homeDate = '';
+  const weekdays = ['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
+  // Enhetens schema hålls utanför synkserverns fasta mallformat.
+  function trainingDays(id) {
+    if (!id) return [];
+    try {
+      const days = JSON.parse(localStorage.getItem('gymlogg-days-' + id));
+      return weekdays.map((_, i) => i).filter(i => Array.isArray(days) && days.includes(i));
+    } catch { return []; }
+  }
+
+  function homePasses() {
+    const day = (new Date().getDay() + 6) % 7;
+    const today = [], other = [];
+    for (const template of data.templates || []) {
+      (trainingDays(template.id).includes(day) ? today : other).push(template);
+    }
+    return { list: today.concat(other), today };
+  }
   let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
 
   function compactExercise(exercise) {
@@ -1459,17 +1478,18 @@
     if (empty) empty.hidden = templates.length > 0;
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     list.innerHTML = templates.map((template) => {
+      const days = trainingDays(template.id);
       const names = template.exerciseIds.map((id) => byId.get(id)?.name).filter(Boolean);
       const isActive = data.activeTemplateSession?.templateId === template.id;
       return `<article class="template-card">
         <span class="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></span><div class="template-card-main">
           <strong class="template-name truncate" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</strong>
           <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
+          ${days.length ? `<span class="scheduled-days">${days.length === 7 ? 'Varje dag' : days.map(i => weekdays[i].slice(0,3)).join(' · ')}</span>` : ''}
         </div>
         <div class="template-actions">
           <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>
           <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}">Redigera</button>
-          <button type="button" class="ghost" data-delete-template-id="${escapeHtml(template.id)}">Ta bort</button>
         </div>
       </article>`;
     }).join('');
@@ -2282,9 +2302,10 @@
     if (homeNextPass && !homeNextPass.dataset.bound) {
       homeNextPass.dataset.bound = '1';
       function switchPass(step) {
-        const templates = data.templates || [];
+        const templates = homePasses().list;
         if (templates.length < 2) return;
-        const index = templates.findIndex(item => item.id === homeTemplateId);
+        const selected = homeNextPass.querySelector('[data-home-start-template-id]')?.dataset.homeStartTemplateId;
+        const index = templates.findIndex(item => item.id === selected);
         homeTemplateId = templates[(index + step + templates.length) % templates.length].id;
         renderHomeNextPass();
       }
@@ -2461,9 +2482,10 @@
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     const session = data.activeTemplateSession;
     const sessionTemplate = session ? templateById(session.templateId) : null;
-    const templates = data.templates || [];
+    const { list: templates, today } = homePasses();
+    const date = localDateString();
+    if (date !== homeDate) { homeDate = date; homeTemplateId = null; }
     const template = templates.find(item => item.id === homeTemplateId) || sessionTemplate || templates[0];
-    homeTemplateId = template?.id ?? null;
     if (!template) {
       target.innerHTML = `<div class="home-next-pass-top">
           <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">Nästa pass</span>
@@ -2493,7 +2515,7 @@
     const meta = `${exercises.length} ${exercises.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset`
       + (isActive ? ` · ${doneCount} av ${exercises.length} klara` : '');
     target.innerHTML = `<div class="home-next-pass-top">
-        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : 'Nästa pass'}</span>
+        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : today.includes(template) ? 'Dagens pass' : 'Nästa pass'}</span>
         ${pager}
       </div>
       <h3 class="home-next-pass-title">${escapeHtml(template.name)}</h3>
@@ -2708,6 +2730,7 @@
   }
 
   function showView(view) {
+    if (view === 'overview' && currentView !== view) homeTemplateId = null;
     currentView = view;
     if (els.overviewView) { els.overviewView.hidden = view !== 'overview'; els.overviewView.style.setProperty('display', view !== 'overview' ? 'none' : 'grid', 'important'); }
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
@@ -3996,6 +4019,10 @@
   function openTemplateEditor(templateId = null, trigger = null, presetName = '') {
     const template = templateId ? templateById(templateId) : null;
     editingTemplateId = template?.id || null;
+    $('templateEditorDelete').hidden = !template;
+    const days = trainingDays(template?.id);
+    $('templateDays').innerHTML = weekdays.map((name, i) =>
+      `<button type="button" aria-label="${name}" aria-pressed="${days.includes(i)}" data-day="${i}">${name.slice(0, 3)}</button>`).join('');
     templateDraftExerciseIds = template ? [...template.exerciseIds] : [];
     templateEditorReturnFocus = trigger;
     const title = els.templateEditorTitle || $('templateEditorTitle');
@@ -4057,19 +4084,23 @@
     if (start) { await startTemplate(start.dataset.startTemplateId); return; }
     const edit = event.target.closest('[data-edit-template-id]');
     if (edit) { openTemplateEditor(edit.dataset.editTemplateId, edit); return; }
-    const remove = event.target.closest('[data-delete-template-id]');
-    if (remove) {
-      const template = templateById(remove.dataset.deleteTemplateId);
-      if (!template || !window.confirm(`Ta bort mallen ${template.name}?`)) return;
-      const snapshot = snapshotData();
-      data.templates = data.templates.filter((item) => item.id !== template.id);
-      if (data.activeTemplateSession?.templateId === template.id) data.activeTemplateSession = null;
-      if (!await saveData()) { data = snapshot; render(); return; }
-      render();
-      showToast(`${template.name} togs bort.`, {
-        label: 'Ångra', onClick: () => restoreSnapshot(snapshot, `${template.name} återställdes.`),
-      });
-    }
+  });
+
+  $('templateEditorDelete').addEventListener('click', async () => {
+    const template = editingTemplateId && templateById(editingTemplateId);
+    if (!template) return;
+    const active = data.activeTemplateSession?.templateId === template.id;
+    const warning = active ? ' Det pågående passet avslutas också.' : '';
+    if (!window.confirm(`Ta bort passmallen ”${template.name}”?${warning} Sparad träningshistorik finns kvar.`)) return;
+    const snapshot = snapshotData();
+    data.templates = data.templates.filter(item => item.id !== template.id);
+    if (active) data.activeTemplateSession = null;
+    if (!await saveData()) { data = snapshot; render(); return; }
+    render();
+    closeTemplateEditor();
+    showToast(`${template.name} togs bort.`, {
+      label: 'Ångra', onClick: () => restoreSnapshot(snapshot, `${template.name} återställdes.`),
+    });
   });
 
   (els.templateRunView || $('templateRunView'))?.addEventListener('click', async (event) => {
@@ -4135,6 +4166,10 @@
       renderTemplateSelected();
     }
   });
+  $('templateDays').addEventListener('click', event => {
+    const button = event.target.closest('[data-day]');
+    if (button) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  });
   els.templateEditorCancel?.addEventListener('click', (event) => {
     event.preventDefault(); closeTemplateEditor();
   });
@@ -4153,6 +4188,8 @@
     const duplicate = (data.templates || []).some((item) => item.id !== editingTemplateId
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
     if (duplicate) { if (nameInput) markInvalid(nameInput, 'En annan mall har redan det namnet.'); return; }
+    const templateId = editingTemplateId || uid();
+    const days = Array.from($('templateDays').querySelectorAll('[aria-pressed="true"]'), el => Number(el.dataset.day));
     const snapshot = snapshotData();
     const now = new Date().toISOString();
     if (editingTemplateId) {
@@ -4165,12 +4202,19 @@
     } else {
       data.templates = data.templates || [];
       data.templates.push({
-        id: uid(), name, exerciseIds: [...templateDraftExerciseIds], createdAt: now, updatedAt: now,
+        id: templateId, name, exerciseIds: [...templateDraftExerciseIds], createdAt: now, updatedAt: now,
       });
     }
     if (!await saveData()) { data = snapshot; render(); return; }
+    let savedDays = true;
+    try {
+      if (days.length) localStorage.setItem('gymlogg-days-' + templateId, JSON.stringify(days));
+      else localStorage.removeItem('gymlogg-days-' + templateId);
+    } catch { savedDays = false; }
+    homeTemplateId = null;
     render();
     closeTemplateEditor();
+    if (!savedDays) { showToast('Mallen sparades men schemat kunde inte sparas på enheten.'); return; }
     showToast(`${name} sparades.`);
   });
 
@@ -4652,7 +4696,10 @@
   els.stopwatchResetBtn?.addEventListener('click', resetStopwatch);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') renderStopwatch();
+    if (document.visibilityState === 'visible') {
+      renderStopwatch();
+      if (currentView === 'overview' && homeDate !== localDateString()) render();
+    }
   });
   ensureInlineStopwatches();
   syncStopwatchTimer();

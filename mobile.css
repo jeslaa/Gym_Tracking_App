@@ -128,3 +128,13 @@ body #homeNextPass .pass-picker{display:flex;align-items:center;margin-right:-7p
 body #homeNextPass .pass-picker button{display:grid!important;place-items:center;background:transparent!important;box-shadow:none!important;border:none!important;padding:0!important;width:44px!important;height:44px!important;color:#eff4e8!important}
 body #homeNextPass .pass-picker svg{width:32px;height:32px;border-radius:50%;background:#ffffff0b;border:1px solid #ffffff17;padding:7px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 body #homeNextPass .pass-picker button:active svg{background:#b7ef45;color:#18210b}
+body #templateEditorForm #templateEditorDelete:not([hidden]){
+ justify-self:start;min-height:44px!important;padding:8px 4px!important;color:#f49e99!important;
+ font-size:13px!important;border:none!important;background:transparent!important;box-shadow:none!important}
+#templateWeek{margin:0;padding:0;border:0;min-width:0}
+#templateWeek legend{font-size:13px;font-weight:650;padding:0}
+#templateWeek legend span,#templateWeek small,.scheduled-days{color:#a7afa0;font-size:12px;font-weight:400}
+#templateWeek small,.scheduled-days{display:block;margin-top:5px;line-height:1.4;white-space:normal}
+#templateDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
+body #templateEditorDialog #templateDays button{padding:0!important;min-width:0!important;width:100%!important;font-size:12px!important;min-height:44px!important;border-radius:11px!important;background:#22251e!important;color:#d8dcd4!important;border:1px solid #33372d!important}
+body #templateEditorDialog #templateDays button[aria-pressed=true]{background:#b7ef45!important;color:#18210b!important;border-color:#b7ef45!important}
