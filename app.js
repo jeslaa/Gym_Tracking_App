@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='104';
+  const APP_VERSION='105';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -722,6 +722,7 @@
     return { exercises, workouts: mergedWorkouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
   }
 
+  let homeTemplateId = null;
   let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
 
   function compactExercise(exercise) {
@@ -1464,7 +1465,6 @@
         <span class="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></span><div class="template-card-main">
           <strong class="template-name truncate" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</strong>
           <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
-          <span class="template-exercises">${escapeHtml(names.join(' · '))}</span>
         </div>
         <div class="template-actions">
           <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>
@@ -2281,7 +2281,36 @@
     const homeNextPass = els.homeNextPass || $('homeNextPass');
     if (homeNextPass && !homeNextPass.dataset.bound) {
       homeNextPass.dataset.bound = '1';
+      function switchPass(step) {
+        const templates = data.templates || [];
+        if (templates.length < 2) return;
+        const index = templates.findIndex(item => item.id === homeTemplateId);
+        homeTemplateId = templates[(index + step + templates.length) % templates.length].id;
+        renderHomeNextPass();
+      }
+      let origin = null;
+      homeNextPass.addEventListener('touchstart', event => {
+        origin = event.touches.length === 1 ? event.touches[0] : null;
+      }, { passive: true });
+      homeNextPass.addEventListener('touchcancel', () => { origin = null; });
+      homeNextPass.addEventListener('touchend', event => {
+        if (!origin) return;
+        const dx = event.changedTouches[0].clientX - origin.clientX;
+        const dy = event.changedTouches[0].clientY - origin.clientY;
+        origin = null;
+        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          if (event.cancelable) event.preventDefault();
+          switchPass(dx < 0 ? 1 : -1);
+        }
+      }, { passive: false });
       homeNextPass.addEventListener('click', async (event) => {
+        const arrow = event.target.closest('[data-pass-step]');
+        if (arrow) {
+          const step = Number(arrow.dataset.passStep);
+          switchPass(step);
+          if (!event.detail) homeNextPass.querySelector(`[data-pass-step="${step}"]`)?.focus({ preventScroll: true });
+          return;
+        }
         const start = event.target.closest('[data-home-start-template-id]');
         if (start) { await startTemplate(start.dataset.homeStartTemplateId); return; }
         const goTo = event.target.closest('[data-home-goto]');
@@ -2392,14 +2421,11 @@
         const workingSets = workouts.reduce(
           (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
         const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
-        const shownNames = names.slice(0, 3).join(' · ')
-          + (names.length > 3 ? ` · +${names.length - 3}` : '');
         return `<article class="analysis-pass-item">
           <span class="analysis-pass-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
           <span class="analysis-pass-main">
             <strong class="analysis-pass-name">${escapeHtml(formatDate(date))}</strong>
             <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset · ${escapeHtml(formatKg(volume))}</span>
-            <span class="analysis-pass-exercises muted">${escapeHtml(shownNames)}</span>
           </span>
         </article>`;
       }).join('')
@@ -2435,7 +2461,9 @@
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     const session = data.activeTemplateSession;
     const sessionTemplate = session ? templateById(session.templateId) : null;
-    const template = sessionTemplate || (data.templates || [])[0] || null;
+    const templates = data.templates || [];
+    const template = templates.find(item => item.id === homeTemplateId) || sessionTemplate || templates[0];
+    homeTemplateId = template?.id ?? null;
     if (!template) {
       target.innerHTML = `<div class="home-next-pass-top">
           <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">Nästa pass</span>
@@ -2445,7 +2473,12 @@
         <button type="button" class="primary home-next-pass-btn" data-home-goto="#/templates">Skapa mall</button>`;
       return;
     }
-    const isActive = Boolean(sessionTemplate);
+    const isActive = sessionTemplate?.id === template.id;
+    const pager = templates.length > 1 ? `<div class="pass-picker">
+      <button type="button" data-pass-step="-1" aria-label="Föregående pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span>${templates.indexOf(template) + 1} / ${templates.length}</span>
+      <button type="button" data-pass-step="1" aria-label="Nästa pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>` : '';
     const exerciseIds = isActive
       ? sessionExerciseIds(session, template) : [...(template.exerciseIds || [])];
     const exercises = exerciseIds.map((id) => byId.get(id)).filter(Boolean);
@@ -2459,17 +2492,12 @@
     }, 0);
     const meta = `${exercises.length} ${exercises.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset`
       + (isActive ? ` · ${doneCount} av ${exercises.length} klara` : '');
-    // Chips: max 3 övningar, resten som +N.
-    const chips = exercises.slice(0, 3).map((exercise) => `<span class="home-next-pass-chip chip${completed.has(exercise.id) ? ' is-done done' : ''}">${escapeHtml(exercise.name)}</span>`).join('')
-      + (exercises.length > 3
-        ? `<span class="home-next-pass-chip home-next-pass-chip-more chip">+${exercises.length - 3}</span>`
-        : '');
     target.innerHTML = `<div class="home-next-pass-top">
         <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : 'Nästa pass'}</span>
+        ${pager}
       </div>
       <h3 class="home-next-pass-title">${escapeHtml(template.name)}</h3>
       <p class="home-next-pass-meta muted">${escapeHtml(meta)}</p>
-      <div class="home-next-pass-exercises home-next-pass-chips">${chips}</div>
       <button type="button" class="primary home-next-pass-btn" data-home-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>`;
   }
 
@@ -4004,6 +4032,7 @@
       };
       if (!await saveData()) { data.activeTemplateSession = previousSession; return; }
     }
+    homeTemplateId = template.id;
     templatesScrollY = window.scrollY;
     const target = `#/templates/${encodeURIComponent(template.id)}/run`;
     if (window.location.hash === target) handleRoute();

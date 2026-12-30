@@ -18,8 +18,6 @@ body main.app-shell .view .subhead{margin:6px 0 9px;font-size:17px;font-weight:6
 body main.app-shell .view :is(.primary,.ghost){box-shadow:none!important}
 body #overviewView #homeNextPass .home-next-pass-eyebrow{max-width:none;padding:0!important;border:0!important;background:none!important}
 body #overviewView #homeNextPass .home-next-pass-meta{position:static!important;padding:0!important;margin:0!important;white-space:normal!important;max-width:100%!important;font-size:12px!important;color:#a2a79c!important;border:0!important}
-body #overviewView #homeNextPass .home-next-pass-chip{padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;white-space:normal!important;overflow-wrap:anywhere}
-body #overviewView #homeNextPass .home-next-pass-chip+.home-next-pass-chip:before{content:'·';color:#8f9b80}
 body #overviewView #homeWeekStats .home-week-dots{order:3!important;width:100%!important;gap:3px!important}
 body #overviewView #homeWeekStats .home-week-dot{width:100%!important;height:100%!important}
 body #overviewView #homeWeekStats .home-week-day-label{font-size:10px!important}
@@ -42,7 +40,6 @@ body #templatesView #templateList .template-actions button{width:auto!important;
 body #templatesView #templateList .template-actions [data-edit-template-id]{grid-column:2}
 body #templatesView #templateList .template-actions .ghost{border:none!important;color:#a2a79c!important;min-height:34px!important;background:none!important}
 body #templatesView #templateList .template-card-main{min-width:0!important}
-body #templatesView .template-exercises{overflow-wrap:anywhere!important;white-space:normal!important}
 body #recentTraining .analysis-pass-item{display:flex;gap:10px;align-items:center;padding:11px;background:#141613;border:1px solid #282b24;border-radius:14px;margin-bottom:8px}
 body #recentTraining .analysis-pass-icon svg{width:20px;height:20px;color:#b7ef45}
 body #recentTraining .analysis-pass-main{display:grid;gap:3px;font-size:13px;overflow-wrap:anywhere}
@@ -123,3 +120,11 @@ body #quickLogDialog #quickLogForm .modal-actions{background:#10120f!important}
 }
 body main #categoriesView #categoryList,body main #categoriesView #categoryList .muscle-group-list{padding:0!important;background:transparent!important;box-shadow:none!important}
 body main #viewGarmin #garminSection .garmin-card .garmin-metric-icon{color:#b7ef45!important}
+
+/* Välj pass direkt på Hem. */
+body #overviewView #homeNextPass .home-next-pass-top:has(.pass-picker){
+ display:flex!important;align-items:center!important;justify-content:space-between!important;width:100%!important;margin-block:-8px -4px!important}
+body #homeNextPass .pass-picker{display:flex;align-items:center;margin-right:-7px;color:#c0c6b6;font-size:12px;font-variant-numeric:tabular-nums;gap:3px}
+body #homeNextPass .pass-picker button{display:grid!important;place-items:center;background:transparent!important;box-shadow:none!important;border:none!important;padding:0!important;width:44px!important;height:44px!important;color:#eff4e8!important}
+body #homeNextPass .pass-picker svg{width:32px;height:32px;border-radius:50%;background:#ffffff0b;border:1px solid #ffffff17;padding:7px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body #homeNextPass .pass-picker button:active svg{background:#b7ef45;color:#18210b}
