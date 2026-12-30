@@ -2,6 +2,11 @@
 <html lang="sv" style="background:#000000">
 <head>
   <meta charset="utf-8">
+  <!-- CSP: script endast egen origin; style tillåter inline (app.js sätter
+       inline-styles och injicerar style-element). connect låst till sync-
+       och Garmin-proxy-workern. frame-ancestors/report-to stöds inte i meta. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://gymlogg-sync.jesperlaaksonen.workers.dev https://gymlogg-garmin-proxy.jesperlaaksonen.workers.dev; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
@@ -9,8 +14,8 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=98">
-  <script src="app.js?v=98" defer></script>
+  <link rel="stylesheet" href="styles.css?v=99">
+  <script src="app.js?v=99" defer></script>
 </head>
 <body style="background:#000000">
   <header class="app-header">
@@ -92,6 +97,46 @@
           <input id="importInput" type="file" accept="application/json" hidden>
         </div>
         <p id="storageInfo" class="storage-info" aria-live="polite"></p>
+
+        <div class="account-section" aria-labelledby="accountHeading">
+          <div class="account-heading-row">
+            <h3 id="accountHeading" class="account-heading">Konto &amp; molnsynk</h3>
+            <span class="account-badge">Synk</span>
+          </div>
+          <p class="muted account-note">Logga in för att synka din träningsdata mellan enheter.</p>
+
+          <form id="accountForm" class="account-form" novalidate>
+            <div class="field">
+              <label for="accountEmail">E-post</label>
+              <input id="accountEmail" name="email" type="email" placeholder="namn@exempel.se" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next">
+            </div>
+            <div class="field">
+              <label for="accountPassword">Lösenord</label>
+              <input id="accountPassword" name="password" type="password" placeholder="Lösenord" autocomplete="current-password" minlength="8" autocapitalize="none" spellcheck="false" aria-describedby="accountPasswordHint" enterkeyhint="done">
+              <p id="accountPasswordHint" class="account-password-hint">Viktigt vid nytt konto: välj ett starkt, unikt lösenord på minst 8 tecken — återanvänd inte ett lösenord från en annan tjänst.</p>
+            </div>
+            <div class="account-actions">
+              <button id="accountLoginBtn" class="primary account-btn" type="submit">Logga in</button>
+              <button id="accountRegisterBtn" class="ghost account-btn" type="button">Skapa konto</button>
+            </div>
+          </form>
+
+          <div id="accountLoggedIn" class="account-logged-in" hidden>
+            <p class="account-user">
+              <span class="account-user-dot" aria-hidden="true"></span>
+              <span id="accountUserEmail" class="account-user-email"></span>
+            </p>
+            <div class="account-actions">
+              <button id="accountSyncBtn" class="primary account-btn" type="button">
+                <span class="account-sync-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 3v4h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                Synka nu
+              </button>
+              <button id="accountLogoutBtn" class="ghost account-btn" type="button">Logga ut</button>
+            </div>
+          </div>
+
+          <p id="accountStatus" class="account-status" aria-live="polite">Inte inloggad — data sparas lokalt på mobilen.</p>
+        </div>
       </section>
     </div>
 
@@ -263,11 +308,11 @@
         <div class="card compact-card garmin-settings">
           <div class="field">
             <label for="garminProxyUrl">Garmin-proxy URL</label>
-            <input id="garminProxyUrl" name="garminProxyUrl" type="url" inputmode="url" placeholder="https://din-proxy.example.com" autocomplete="off">
+            <input id="garminProxyUrl" name="garminProxyUrl" type="url" inputmode="url" placeholder="https://din-proxy.example.com" autocomplete="off" autocapitalize="none" spellcheck="false">
           </div>
           <div class="field">
             <label for="garminAppToken">App-token</label>
-            <input id="garminAppToken" name="garminAppToken" type="password" placeholder="Token till din proxy" autocomplete="off">
+            <input id="garminAppToken" name="garminAppToken" type="password" placeholder="Token till din proxy" autocomplete="off" autocapitalize="none" spellcheck="false">
           </div>
           <p class="muted garmin-help">Din Garmin API-nyckel ligger i din egen proxy och aldrig i appen. Här sparas bara proxy-URL och app-token lokalt på mobilen.</p>
           <div class="button-row wrap garmin-actions">

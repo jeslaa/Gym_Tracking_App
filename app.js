@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='98';
+  const APP_VERSION='99';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -167,6 +167,16 @@
     toast: $('toast'),
     toastMessage: $('toastMessage'),
     toastActionBtn: $('toastActionBtn'),
+    accountStatus: $('accountStatus'),
+    accountEmail: $('accountEmail'),
+    accountPassword: $('accountPassword'),
+    accountLoginBtn: $('accountLoginBtn'),
+    accountRegisterBtn: $('accountRegisterBtn'),
+    accountLogoutBtn: $('accountLogoutBtn'),
+    accountSyncBtn: $('accountSyncBtn'),
+    accountForm: $('accountForm'),
+    accountLoggedIn: $('accountLoggedIn'),
+    accountUserEmail: $('accountUserEmail'),
   };
 
   const numberFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
@@ -195,6 +205,7 @@
   let returnView = 'overview';
   let pendingDetailFocus = 'heading';
   let toastAction = null;
+  let scheduleAccountSync = () => {}; // sätts av kontomodulen nedan
   let quickLogExerciseId = null;
   let quickLogReturnFocus = null;
   let quickLogSaving = false;
@@ -887,9 +898,11 @@
       if (usingIndexedDb && db) {
         await writeDatabase();
       } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        // Whitelist via sanitizeData: inga token/lösenord/okända fält sparas.
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeData(data)));
       }
       updateStorageInfo();
+      try { scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
       return true;
     } catch {
       showToast('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.');
@@ -4554,6 +4567,7 @@
   const GARMIN_CACHE_KEY = 'gymlogg-garmin-cache-v1';
   const GARMIN_AUTO_REFRESH_MS = 15 * 60 * 1000;
   let garminRefreshing = false;
+  let garminRateLimitedUntil = 0; // 429-cooldown (ms epoch)
 
   function garminEl(id, ...aliases) {
     return els[id] || $(id) || aliases.map((alias) => $(alias)).find(Boolean) || null;
@@ -4577,7 +4591,30 @@
   }
   function setGarminStatus(message) {
     const status = garminEl('garminStatus');
-    if (status) status.textContent = message || '';
+    if (!status) return;
+    // Visa aldrig token i status, även om ett felmeddelande skulle innehålla den.
+    let text = String(message || '');
+    for (const secret of [loadGarminSettings()?.appToken, garminEl('garminAppToken')?.value?.trim()]) {
+      if (secret && secret.length >= 4) text = text.split(secret).join('•••');
+    }
+    status.textContent = text;
+  }
+  function retryAfterMs(response, payload) {
+    const header = response?.headers?.get?.('Retry-After');
+    if (header) {
+      const seconds = Number(header);
+      if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, 15 * 60 * 1000);
+      const when = Date.parse(header);
+      if (Number.isFinite(when)) return Math.min(Math.max(when - Date.now(), 0), 15 * 60 * 1000);
+    }
+    const raw = payload?.retryAfterSeconds ?? payload?.retryAfter ?? payload?.retry_after;
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.min(seconds * 1000, 15 * 60 * 1000);
+    return null;
+  }
+  function waitText(ms) {
+    const seconds = Math.max(1, Math.ceil(ms / 1000));
+    return seconds < 90 ? `${seconds} sekunder` : `${Math.ceil(seconds / 60)} minuter`;
   }
   function garminValue(value, suffix = '') {
     if (value === null || value === undefined || value === '') return '–';
@@ -4679,7 +4716,12 @@
     const proxyInput = garminEl('garminProxyUrl');
     const tokenInput = garminEl('garminAppToken');
     if (proxyInput) proxyInput.value = settings?.proxyUrl || '';
-    if (tokenInput) tokenInput.value = settings?.appToken || '';
+    // Token fylls aldrig tillbaka i fältet; tomt fält = behåll sparad token
+    // (bara om proxyadressen är oförändrad, se saveGarminSettings).
+    if (tokenInput) {
+      tokenInput.value = '';
+      tokenInput.placeholder = settings ? 'Sparad token – skriv ny för att byta' : 'Token till din proxy';
+    }
     return settings;
   }
   function saveGarminSettings(event) {
@@ -4687,19 +4729,29 @@
     const proxyInput = garminEl('garminProxyUrl');
     const tokenInput = garminEl('garminAppToken');
     const rawUrl = proxyInput?.value.trim() || '';
-    const appToken = tokenInput?.value.trim() || '';
+    const typedToken = tokenInput?.value.trim() || '';
+    if (tokenInput) tokenInput.value = ''; // rensa tokenfältet direkt, även vid fel
     let proxyUrl = '';
     try {
       const url = new URL(rawUrl);
-      if (url.protocol !== 'https:') throw new Error('https');
+      // Inga inloggningsuppgifter/query/fragment i adressen (kan läcka token).
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+        throw new Error('https');
+      }
       proxyUrl = url.href.replace(/\/+$/, '');
     } catch {
       setGarminStatus('Ange en giltig HTTPS-adress till Garmin-proxyn.');
       proxyInput?.focus({ preventScroll: true });
       return false;
     }
+    const existing = loadGarminSettings();
+    // Sparad token återanvänds bara mot samma proxy – aldrig skickas till ny adress.
+    const appToken = typedToken
+      || (existing && existing.proxyUrl === proxyUrl ? existing.appToken : '');
     if (!appToken) {
-      setGarminStatus('Ange app-token för Garmin-proxyn.');
+      setGarminStatus(existing && existing.proxyUrl !== proxyUrl
+        ? 'Ny proxyadress: ange app-token igen.'
+        : 'Ange app-token för Garmin-proxyn.');
       tokenInput?.focus({ preventScroll: true });
       return false;
     }
@@ -4710,11 +4762,18 @@
       return false;
     }
     if (proxyInput) proxyInput.value = proxyUrl;
+    if (tokenInput) tokenInput.placeholder = 'Sparad token – skriv ny för att byta';
     setGarminStatus('Garmin-inställningarna sparades.');
     return true;
   }
   async function refreshGarminOverview({ automatic = false } = {}) {
     if (garminRefreshing) return false;
+    if (Date.now() < garminRateLimitedUntil) {
+      if (!automatic) {
+        setGarminStatus(`För många förfrågningar. Vänta ${waitText(garminRateLimitedUntil - Date.now())} och försök igen.`);
+      }
+      return false;
+    }
     const settings = loadGarminSettings();
     if (!settings) {
       if (!automatic) setGarminStatus('Spara proxyadress och app-token först.');
@@ -4733,18 +4792,18 @@
         signal: controller?.signal,
       });
       if (!response.ok) {
-        let serverError = '';
-        try {
-          const errorData = await response.json();
-          if (isPlainObject(errorData) && typeof errorData.error === 'string') serverError = errorData.error.trim();
-        } catch { /* fall through to HTTP status below */ }
+        // Serverns feltext visas aldrig (kan eka token) – bara fasta meddelanden.
         const messages = {
           401: 'Garmin-proxyn nekade app-token. Kontrollera token och försök igen.',
           403: 'Garmin-proxyn nekade åtkomst. Kontrollera inställningarna.',
           404: 'Garmin-proxyn hittades inte. Kontrollera proxyadressen.',
-          429: 'Garmin-proxyn har fått för många förfrågningar. Vänta en stund och försök igen.',
         };
-        throw new Error(serverError || messages[response.status] || `Garmin-proxyn svarade med fel ${response.status}.`);
+        if (response.status === 429) {
+          const waitMs = retryAfterMs(response, null) ?? 60 * 1000;
+          garminRateLimitedUntil = Date.now() + waitMs;
+          throw new Error(`För många förfrågningar till Garmin-proxyn. Vänta ${waitText(waitMs)} och försök igen.`);
+        }
+        throw new Error(messages[response.status] || `Garmin-proxyn svarade med fel ${response.status}.`);
       }
       const data = await response.json();
       if (!isPlainObject(data)) throw new Error('Garmin-proxyn returnerade ogiltig data.');
@@ -4822,6 +4881,808 @@
     });
   }
 
+  // Konto + molnsynk (v99). Sessionen ligger separat i localStorage och ingår
+  // aldrig i export eller synkad data; Garmin-inställningar/-cache synkas inte.
+  const ACCOUNT_API = 'https://gymlogg-sync.jesperlaaksonen.workers.dev';
+  const ACCOUNT_KEY = 'gymlogg-account-v1';
+  // Ägarbindning för lokal data, separat från sessionen: överlever utloggning
+  // så att ett annat konto aldrig tyst kan ladda upp/ersätta datan.
+  const DATA_OWNER_KEY = 'gymlogg-data-owner-v1';
+  let accountSession = loadAccountSession();
+  let accountBusy = false;
+  let accountSyncing = false;
+  let accountQueuedMode = null;
+  let accountQueuedPrompt = false;
+  let accountSuppressSync = false;
+  let accountSyncTimer = null;
+  let accountRateLimitedUntil = 0; // 429-cooldown (ms epoch), gäller auth + synk
+  let accountRateLimitStreak = 0; // för backoff när Retry-After saknas
+  let accountCooldownTimer = null;
+  let accountExpiryTimer = null;
+
+  function sessionExpiresAtMs(session = accountSession) {
+    const ms = session?.expiresAt ? Date.parse(session.expiresAt) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  function loadAccountSession() {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(ACCOUNT_KEY) || 'null');
+      if (isPlainObject(value) && typeof value.token === 'string' && value.token) {
+        const expiresAt = typeof value.expiresAt === 'string'
+          && Number.isFinite(Date.parse(value.expiresAt)) ? value.expiresAt : null;
+        if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+          window.localStorage.removeItem(ACCOUNT_KEY); // utgången session rensas direkt
+          return null;
+        }
+        // Endast dessa fält – aldrig lösenord eller annat från lagringen.
+        return {
+          token: value.token,
+          userId: value.userId === null || value.userId === undefined ? '' : String(value.userId),
+          email: typeof value.email === 'string' ? value.email : '',
+          revision: Number.isFinite(value.revision) ? value.revision : null,
+          expiresAt,
+        };
+      }
+    } catch { /* trasig session ignoreras, lokal data påverkas inte */ }
+    return null;
+  }
+
+  function saveAccountSession() {
+    try {
+      if (accountSession) {
+        window.localStorage.setItem(ACCOUNT_KEY, JSON.stringify({
+          token: accountSession.token,
+          userId: accountSession.userId || '',
+          email: accountSession.email || '',
+          revision: Number.isFinite(accountSession.revision) ? accountSession.revision : null,
+          expiresAt: accountSession.expiresAt || null,
+        }));
+      } else window.localStorage.removeItem(ACCOUNT_KEY);
+    } catch { /* sessionen lever kvar i minnet för den här körningen */ }
+  }
+
+  function normalizeAccountEmail(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+
+  function loadDataOwner() {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(DATA_OWNER_KEY) || 'null');
+      if (isPlainObject(value)) {
+        const owner = {
+          id: value.id === null || value.id === undefined ? '' : String(value.id),
+          email: normalizeAccountEmail(value.email),
+        };
+        if (owner.id || owner.email) return owner;
+      }
+    } catch { /* trasig ägarbindning ignoreras */ }
+    return null;
+  }
+
+  // Binder lokal data till sessionens konto. Bara om sessionen fortfarande
+  // är den aktuella (race: ett kontobyte mitt i synk får inte binda om).
+  function bindDataOwnerToSession(session = accountSession) {
+    if (!session || accountSession !== session) return false;
+    const id = session.userId ? String(session.userId) : '';
+    const email = normalizeAccountEmail(session.email);
+    if (!id && !email) return false;
+    try {
+      window.localStorage.setItem(DATA_OWNER_KEY, JSON.stringify({ id, email }));
+      return true;
+    } catch { return false; }
+  }
+
+  function ownerMatchesSession(owner, session = accountSession) {
+    if (!owner || !session) return false;
+    const sessionId = session.userId ? String(session.userId) : '';
+    // Båda har id: id avgör (samma e-post men nytt konto = annan ägare).
+    if (owner.id && sessionId) return owner.id === sessionId;
+    const sessionEmail = normalizeAccountEmail(session.email);
+    if (owner.email && sessionEmail) return owner.email === sessionEmail;
+    return false; // går inte att verifiera samma ägare -> behandla som annan
+  }
+
+  // Sant när lokal data finns och tillhör ett annat konto än sessionen.
+  // Tom lokal data är aldrig i fara och får hämtas/bindas om fritt.
+  function localDataOwnerMismatch(session = accountSession) {
+    const owner = loadDataOwner();
+    return Boolean(owner && session?.token && !ownerMatchesSession(owner, session)
+      && !isEmptySyncData(syncPayload()));
+  }
+
+  function ownerMismatchMessage(session = accountSession) {
+    const owner = loadDataOwner();
+    const ownerLabel = owner?.email || 'ett annat konto';
+    const sessionLabel = normalizeAccountEmail(session?.email) || 'det inloggade kontot';
+    return `Synk pausad: datan på den här enheten tillhör ${ownerLabel}, `
+      + `men du är inloggad som ${sessionLabel}. Ingenting har laddats upp eller skrivits över. `
+      + 'Tryck på Synka för att välja vad som ska hända.';
+  }
+
+  // Första kontot (ingen ägare ännu) med befintlig lokal data får ladda upp:
+  // bind då datan till kontot. Matchande ägare uppgraderas med id/e-post.
+  function claimLocalDataForSession(session = accountSession) {
+    if (!session || accountSession !== session) return;
+    const owner = loadDataOwner();
+    if (!owner) {
+      if (!isEmptySyncData(syncPayload())) bindDataOwnerToSession(session);
+    } else if (ownerMatchesSession(owner, session)) {
+      bindDataOwnerToSession(session);
+    }
+  }
+
+  function clearPasswordField() {
+    const input = accountEl('accountPassword');
+    if (input) input.value = '';
+  }
+
+  // Utgången/nekad session: rensa token + lösenordsfält + väntande synk.
+  // Lokal träningsdata rörs aldrig.
+  function clearAccountSession(message) {
+    // Ägarbindningen (DATA_OWNER_KEY) rensas medvetet INTE: lokal data
+    // behålls vid utloggning och ska fortfarande tillhöra samma konto.
+    accountSession = null;
+    saveAccountSession();
+    clearPasswordField();
+    window.clearTimeout(accountSyncTimer);
+    window.clearTimeout(accountExpiryTimer);
+    accountQueuedMode = null;
+    accountQueuedPrompt = false;
+    renderAccount(message);
+  }
+
+  function armSessionExpiryTimer() {
+    window.clearTimeout(accountExpiryTimer);
+    const expiresMs = sessionExpiresAtMs();
+    if (!expiresMs) return; // äldre session utan expiresAt: serverns 401 avgör
+    const delay = expiresMs - Date.now();
+    if (delay <= 0) {
+      clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+      return;
+    }
+    // setTimeout klarar max ~24,8 dygn; vakna då och räkna om.
+    accountExpiryTimer = window.setTimeout(armSessionExpiryTimer, Math.min(delay, 24 * 60 * 60 * 1000));
+  }
+
+  function accountCooldownMs() {
+    return Math.max(0, accountRateLimitedUntil - Date.now());
+  }
+
+  function armCooldownTimer() {
+    window.clearTimeout(accountCooldownTimer);
+    const waitMs = accountCooldownMs();
+    if (!waitMs) return;
+    accountCooldownTimer = window.setTimeout(() => renderAccount(), waitMs + 50);
+  }
+
+  function accountEl(id) { return $(id); }
+
+  function setAccountStatus(message) {
+    const status = accountEl('accountStatus');
+    if (!status) return;
+    // Visa aldrig token/lösenord i status, även om ett fel skulle innehålla dem.
+    let text = String(message || '');
+    for (const secret of [accountSession?.token, accountEl('accountPassword')?.value]) {
+      if (secret && secret.length >= 4) text = text.split(secret).join('•••');
+    }
+    status.textContent = text;
+  }
+
+  function renderAccount(message) {
+    const loggedIn = Boolean(accountSession?.token);
+    const form = accountEl('accountForm');
+    const panel = accountEl('accountLoggedIn');
+    const userEmail = accountEl('accountUserEmail');
+    if (form) form.hidden = loggedIn;
+    if (panel) panel.hidden = !loggedIn;
+    if (userEmail) userEmail.textContent = loggedIn ? (accountSession.email || '') : '';
+    const coolingDown = accountCooldownMs() > 0;
+    for (const id of ['accountLoginBtn', 'accountRegisterBtn', 'accountSyncBtn']) {
+      const btn = accountEl(id);
+      if (btn) btn.disabled = accountBusy || accountSyncing || coolingDown;
+    }
+    const logoutBtn = accountEl('accountLogoutBtn');
+    if (logoutBtn) logoutBtn.disabled = accountBusy; // utloggning lokalt alltid möjlig
+    if (message !== undefined) setAccountStatus(message);
+  }
+
+  function accountErrorMessage(payload, status) {
+    const raw = payload?.error ?? payload?.message;
+    const text = typeof raw === 'string' ? raw : (isPlainObject(raw) ? (raw.message || raw.code) : '');
+    const known = {
+      invalid_email: 'Ange en giltig e-postadress.',
+      password_too_short: 'Lösenordet måste vara minst 8 tecken.',
+      email_taken: 'Det finns redan ett konto med den e-postadressen. Logga in i stället.',
+      invalid_credentials: 'Fel e-post eller lösenord.',
+      unauthorized: 'Sessionen har gått ut. Logga in igen — lokal data finns kvar.',
+      payload_too_large: 'Datan är för stor för att synka.',
+      revision_conflict: 'Datan har ändrats på en annan enhet.',
+      session_expired: 'Sessionen har gått ut. Logga in igen — lokal data finns kvar.',
+      rate_limited: 'För många försök. Vänta en stund och försök igen.',
+      too_many_requests: 'För många försök. Vänta en stund och försök igen.',
+      invalid_password: 'Fel e-post eller lösenord.',
+      weak_password: 'Lösenordet måste vara minst 8 tecken.',
+    };
+    // Serverns feltext visas aldrig ordagrant (kan eka lösenord/token).
+    if (text && known[text]) return known[text];
+    if (status === 401) return 'Fel e-post eller lösenord, eller sessionen har gått ut.';
+    if (status === 409) return 'Det finns redan ett konto med den e-postadressen, eller datan har ändrats på en annan enhet.';
+    if (status === 429) return 'För många försök. Vänta en stund och försök igen.';
+    return `Servern svarade med fel ${status}. Försök igen.`;
+  }
+
+  // session: den session anropet hör till. Token tas från den (aldrig från
+  // en nyare session som hunnit loggas in), och 401 rensar bara om den
+  // fortfarande är aktuell.
+  async function accountFetch(path, { method = 'GET', body = null, auth = true, session = accountSession } = {}) {
+    // Skicka aldrig en utgången token; behandla som 401 direkt.
+    if (auth && session?.token) {
+      const expiresMs = sessionExpiresAtMs(session);
+      if (expiresMs && expiresMs <= Date.now()) {
+        if (accountSession === session) {
+          clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        }
+        const error = new Error('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        error.status = 401;
+        throw error;
+      }
+    }
+    const sentToken = auth ? session?.token : null;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 15000) : null;
+    try {
+      const headers = { Accept: 'application/json' };
+      if (body !== null) headers['Content-Type'] = 'application/json';
+      if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
+      const response = await fetch(`${ACCOUNT_API}${path}`, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : undefined,
+        signal: controller?.signal,
+      });
+      const text = await response.text().catch(() => '');
+      let payload = null;
+      if (text) { try { payload = JSON.parse(text); } catch { payload = null; } }
+      if (!response.ok) {
+        let message = accountErrorMessage(payload, response.status);
+        const error = new Error(message);
+        error.status = response.status;
+        // Ingen payload på felet: den kan innehålla känsliga fält och ska
+        // aldrig kunna loggas/visas vidare.
+        if (response.status === 429) {
+          accountRateLimitStreak += 1;
+          const backoffMs = Math.min(30 * 1000 * 2 ** (accountRateLimitStreak - 1), 5 * 60 * 1000);
+          const waitMs = retryAfterMs(response, payload) ?? backoffMs;
+          accountRateLimitedUntil = Math.max(accountRateLimitedUntil, Date.now() + waitMs);
+          armCooldownTimer();
+          error.retryAfterMs = accountCooldownMs();
+          message = `För många försök. Vänta ${waitText(error.retryAfterMs)} och försök igen.`;
+          error.message = message;
+        }
+        if (response.status === 401 && auth && sentToken
+            && accountSession === session && accountSession?.token === sentToken) {
+          // Sessionen nekades/utgått. Rensa direkt (men inte en nyare
+          // session som hunnit loggas in under tiden).
+          clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        }
+        throw error;
+      }
+      accountRateLimitStreak = 0;
+      return payload;
+    } catch (error) {
+      if (error?.name === 'AbortError') throw new Error('Servern svarade inte i tid. Kontrollera uppkopplingen och försök igen.');
+      if (error instanceof TypeError) throw new Error('Kunde inte nå servern. Kontrollera uppkopplingen och försök igen.');
+      throw error;
+    } finally {
+      if (timer) window.clearTimeout(timer);
+    }
+  }
+
+  function extractAccount(payload, fallbackEmail = '') {
+    const token = payload?.token || payload?.accessToken || payload?.sessionToken
+      || payload?.session?.token || payload?.auth?.token || '';
+    const email = payload?.user?.email || payload?.email || payload?.account?.email || fallbackEmail;
+    const rawId = payload?.user?.id ?? payload?.userId ?? payload?.account?.id ?? payload?.id;
+    const rawExpiry = payload?.expiresAt || payload?.session?.expiresAt || payload?.auth?.expiresAt;
+    const expiresAt = typeof rawExpiry === 'string' && Number.isFinite(Date.parse(rawExpiry))
+      ? rawExpiry : null;
+    return {
+      token: typeof token === 'string' ? token : '',
+      userId: rawId === null || rawId === undefined ? '' : String(rawId),
+      email: String(email || ''), expiresAt,
+    };
+  }
+
+  // Endast träningsdata synkas — aldrig Garmin, session, token eller lösenord.
+  // sanitizeData är en whitelist: okända/nästlade fält (t.ex. token i en
+  // importerad fil) följer aldrig med till molnet.
+  function syncPayload() {
+    return sanitizeData({
+      exercises: data.exercises || [],
+      workouts: data.workouts || [],
+      templates: data.templates || [],
+      activeTemplateSession: data.activeTemplateSession || null,
+      selectedExerciseId: data.selectedExerciseId || null,
+      bodyWeights: data.bodyWeights || [],
+    });
+  }
+
+  function isEmptySyncData(value) {
+    if (!isPlainObject(value)) return true;
+    return !(value.exercises?.length || value.workouts?.length || value.templates?.length
+      || value.bodyWeights?.length || value.activeTemplateSession);
+  }
+
+  function canonicalSync(value) {
+    const clone = { ...value };
+    delete clone.selectedExerciseId; // val per enhet ska inte skapa konflikt
+    const sort = (v) => {
+      if (Array.isArray(v)) return v.map(sort);
+      if (isPlainObject(v)) {
+        return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])]));
+      }
+      return v;
+    };
+    return JSON.stringify(sort(clone));
+  }
+
+  function parseServerSync(payload) {
+    let serverData = isPlainObject(payload) && 'data' in payload ? payload.data : payload;
+    if (typeof serverData === 'string') {
+      try { serverData = JSON.parse(serverData); } catch { serverData = null; }
+    }
+    const revisionRaw = payload?.revision ?? payload?.rev ?? payload?.version
+      ?? payload?.data?.revision;
+    return {
+      data: isPlainObject(serverData) ? serverData : null,
+      revision: Number.isFinite(Number(revisionRaw)) && revisionRaw !== null && revisionRaw !== undefined
+        ? Number(revisionRaw) : null,
+    };
+  }
+
+  // Revision sätts bara på den session synken hörde till — aldrig på en
+  // annan session som hunnit loggas in under tiden (race vid kontobyte).
+  function setAccountRevision(revision, session = accountSession) {
+    if (!session || accountSession !== session || !Number.isFinite(revision)) return;
+    session.revision = revision;
+    saveAccountSession();
+  }
+
+  function assertSessionCurrent(session) {
+    if (!session || accountSession !== session) {
+      const error = new Error('Kontot byttes under synkningen. Ingenting skrevs över.');
+      error.sessionChanged = true;
+      throw error;
+    }
+  }
+
+  // ownerApproved: användaren har uttryckligen valt att ersätta lokal data
+  // trots att den tillhör ett annat konto (se resolveOwnerMismatch).
+  async function applyServerData(serverData, revision, session = accountSession, ownerApproved = false) {
+    assertSessionCurrent(session);
+    if (!ownerApproved && localDataOwnerMismatch(session)) {
+      throw new Error(ownerMismatchMessage(session));
+    }
+    const sanitized = sanitizeData(serverData); // kastar vid ogiltig data -> lokal data orörd
+    const previousData = snapshotData();
+    const previousHistoryExpanded = historyExpanded;
+    const previousHistoryVisibleCount = historyVisibleCount;
+    let saved = false;
+    accountSuppressSync = true;
+    try {
+      data = sanitized;
+      historyExpanded = false; historyVisibleCount = HISTORY_BATCH_SIZE;
+      try { saved = await saveData(); } catch { saved = false; }
+      if (!saved) {
+        // Lokal save misslyckades: molndatan får inte stanna i minnet
+        // (nästa render/save skulle annars visa/spara den som om den
+        // gällde, och revisionen sätts inte). Återställ gamla data.
+        data = previousData;
+        historyExpanded = previousHistoryExpanded;
+        historyVisibleCount = previousHistoryVisibleCount;
+      }
+    } finally {
+      accountSuppressSync = false;
+    }
+    if (!saved) {
+      render();
+      prefillSetsForSelected();
+      const message = 'Molndatan kunde inte sparas lokalt. Lokal data finns kvar.';
+      setAccountStatus(message);
+      throw new Error(message);
+    }
+    // Datan på enheten är nu kontots data: bind ägaren och sätt revisionen,
+    // men bara om samma session fortfarande är aktuell.
+    if (accountSession === session) {
+      bindDataOwnerToSession(session);
+      setAccountRevision(revision, session);
+    }
+    render();
+    prefillSetsForSelected();
+  }
+
+  function confirmCloudOrLocal() {
+    return window.confirm(
+      'Molnet och den här enheten har olika data.\n\n'
+      + 'OK = använd molnets data (ersätter datan på den här enheten)\n'
+      + 'Avbryt = använd den här enhetens data (ersätter molnets data)');
+  }
+
+  async function putLocalData(baseRevision, allowConflict = true, session = accountSession, ownerApproved = false) {
+    // Kontrollera direkt före uppladdning: aldrig automatisk upload av
+    // ett annat kontos lokala data, och aldrig med en ny sessions token.
+    assertSessionCurrent(session);
+    if (!ownerApproved && localDataOwnerMismatch(session)) {
+      throw new Error(ownerMismatchMessage(session));
+    }
+    try {
+      const payload = await accountFetch('/sync', {
+        method: 'PUT',
+        body: { data: syncPayload(), baseRevision },
+        session,
+      });
+      let { revision } = parseServerSync(payload);
+      if (!Number.isFinite(revision)) {
+        const fresh = parseServerSync(await accountFetch('/sync', { session }));
+        revision = fresh.revision;
+      }
+      if (accountSession === session) {
+        bindDataOwnerToSession(session);
+        setAccountRevision(revision, session);
+        setAccountStatus('Synkad med molnet.');
+      }
+      return true;
+    } catch (error) {
+      if (error?.status === 409 && allowConflict && accountSession === session) {
+        return resolveSyncConflict(session);
+      }
+      throw error;
+    }
+  }
+
+  // 409 / olika data: användaren väljer alltid själv, inget skrivs över tyst.
+  async function resolveSyncConflict(session = accountSession) {
+    const server = parseServerSync(await accountFetch('/sync', { session }));
+    assertSessionCurrent(session);
+    if (!server.data || isEmptySyncData(server.data)) {
+      return putLocalData(server.revision ?? 0, false, session);
+    }
+    const serverSanitized = sanitizeData(server.data);
+    if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
+      bindDataOwnerToSession(session);
+      setAccountRevision(server.revision, session);
+      setAccountStatus('Synkad med molnet.');
+      return true;
+    }
+    if (confirmCloudOrLocal()) {
+      assertSessionCurrent(session);
+      await applyServerData(serverSanitized, server.revision, session);
+      setAccountStatus('Molnets data hämtades till den här enheten.');
+    } else {
+      assertSessionCurrent(session);
+      await putLocalData(server.revision ?? 0, false, session);
+      setAccountStatus('Den här enhetens data sparades till molnet.');
+    }
+    return true;
+  }
+
+  // Lokal data tillhör ett annat konto än det inloggade. Varnar tydligt och
+  // kräver ett uttryckligt val innan något laddas upp eller skrivs över.
+  // Avbryt = synka ingenting (både lokal data och molnet lämnas orörda).
+  async function resolveOwnerMismatch(session) {
+    const owner = loadDataOwner();
+    const ownerLabel = owner?.email || 'ett annat konto';
+    const sessionLabel = normalizeAccountEmail(session.email) || 'det inloggade kontot';
+    const server = parseServerSync(await accountFetch('/sync', { session }));
+    assertSessionCurrent(session);
+    const cloudEmpty = !server.data || isEmptySyncData(server.data);
+    const proceed = window.confirm(
+      'VARNING: datan på den här enheten tillhör ' + ownerLabel
+      + ', men du är inloggad som ' + sessionLabel + '.\n\n'
+      + 'Ingenting har laddats upp till ' + sessionLabel
+      + ' och ingenting har skrivits över.\n\n'
+      + 'OK = välj vad som ska hända\n'
+      + 'Avbryt = synka ingenting (rekommenderas om du loggat in på fel konto)');
+    if (!proceed) {
+      setAccountStatus(ownerMismatchMessage(session));
+      return false;
+    }
+    assertSessionCurrent(session);
+    const useCloud = window.confirm(
+      'Välj för kontot ' + sessionLabel + ':\n\n'
+      + 'OK = hämta molnets data för ' + sessionLabel
+      + (cloudEmpty ? ' (molnet är tomt, så datan på enheten raderas)' : '')
+      + ' och ERSÄTT datan på den här enheten som tillhör ' + ownerLabel + '.\n\n'
+      + 'Avbryt = ladda upp datan på den här enheten (tillhör ' + ownerLabel
+      + ') till ' + sessionLabel + ' och ERSÄTT molnets data där.');
+    assertSessionCurrent(session);
+    if (useCloud) {
+      const cloudData = cloudEmpty
+        ? { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] }
+        : sanitizeData(server.data);
+      await applyServerData(cloudData, server.revision, session, true);
+      if (accountSession === session) {
+        setAccountStatus('Molnets data för ' + sessionLabel + ' hämtades till den här enheten.');
+      }
+    } else {
+      await putLocalData(server.revision ?? 0, false, session, true);
+      if (accountSession === session) {
+        setAccountStatus('Den här enhetens data laddades upp till ' + sessionLabel + '.');
+      }
+    }
+    return true;
+  }
+
+  async function reconcileSync(session = accountSession) {
+    const server = parseServerSync(await accountFetch('/sync', { session }));
+    assertSessionCurrent(session);
+    const local = syncPayload();
+    const localEmpty = isEmptySyncData(local);
+    if (!server.data || isEmptySyncData(server.data)) {
+      if (localEmpty) {
+        // Ingen data någonstans: inget att skydda, bind till kontot så att
+        // data som skapas inloggad hör till rätt konto.
+        bindDataOwnerToSession(session);
+        setAccountRevision(server.revision ?? 0, session);
+        setAccountStatus('Inloggad. Ingen data att synka ännu.');
+        return;
+      }
+      await putLocalData(server.revision ?? 0, true, session); // molnet tomt -> ladda upp lokalt
+      return;
+    }
+    const serverSanitized = sanitizeData(server.data);
+    if (localEmpty) {
+      await applyServerData(serverSanitized, server.revision, session); // lokalt tomt -> hämta
+      setAccountStatus('Molnets data hämtades till den här enheten.');
+      return;
+    }
+    if (canonicalSync(serverSanitized) === canonicalSync(local)) {
+      bindDataOwnerToSession(session);
+      setAccountRevision(server.revision, session);
+      setAccountStatus('Synkad med molnet.');
+      return;
+    }
+    // Känd revision och molnet oförändrat sedan senast: lokala ändringar laddas upp.
+    if (Number.isFinite(session.revision) && server.revision === session.revision) {
+      await putLocalData(server.revision, true, session);
+      return;
+    }
+    // Båda har olika data (t.ex. första inloggning): fråga användaren.
+    if (confirmCloudOrLocal()) {
+      assertSessionCurrent(session);
+      await applyServerData(serverSanitized, server.revision, session);
+      setAccountStatus('Molnets data hämtades till den här enheten.');
+    } else {
+      assertSessionCurrent(session);
+      await putLocalData(server.revision ?? 0, false, session);
+      setAccountStatus('Den här enhetens data sparades till molnet.');
+    }
+  }
+
+  async function pushSync(session = accountSession) {
+    if (!Number.isFinite(session?.revision)) { await reconcileSync(session); return; }
+    await putLocalData(session.revision, true, session);
+  }
+
+  // allowOwnerPrompt: bara vid login/register och manuell synk får
+  // ägarvalet visas. Automatisk synk (sparning, online, appstart) blockeras
+  // tyst med statusmeddelande i stället för att ladda upp eller tjata.
+  async function syncAccount(mode = 'reconcile', allowOwnerPrompt = false) {
+    const session = accountSession;
+    if (!session?.token) return false;
+    const cooldownMs = accountCooldownMs();
+    if (cooldownMs > 0) {
+      // 429: ingen förfrågan under cooldown; ett (1) nytt försök efteråt.
+      setAccountStatus(`För många försök. Synkar igen om ${waitText(cooldownMs)}.`);
+      window.clearTimeout(accountSyncTimer);
+      accountSyncTimer = window.setTimeout(() => { syncAccount(mode, allowOwnerPrompt); }, cooldownMs + 100);
+      renderAccount();
+      return false;
+    }
+    if (accountSyncing) {
+      accountQueuedMode = mode === 'reconcile' ? 'reconcile' : (accountQueuedMode || mode);
+      accountQueuedPrompt = accountQueuedPrompt || allowOwnerPrompt;
+      return false;
+    }
+    accountSyncing = true;
+    renderAccount('Synkar…');
+    try {
+      claimLocalDataForSession(session);
+      if (localDataOwnerMismatch(session)) {
+        if (!allowOwnerPrompt) {
+          setAccountStatus(ownerMismatchMessage(session));
+          return false;
+        }
+        return await resolveOwnerMismatch(session);
+      }
+      let nextMode = mode;
+      while (nextMode && accountSession === session) {
+        accountQueuedMode = null;
+        accountQueuedPrompt = false;
+        if (nextMode === 'push') await pushSync(session);
+        else await reconcileSync(session);
+        nextMode = accountQueuedMode;
+      }
+      return accountSession === session;
+    } catch (error) {
+      if (error?.sessionChanged || accountSession !== session) {
+        // Kontot byttes mitt i synken: rör inte den nya sessionen.
+        return false;
+      }
+      if (error?.status === 401) {
+        clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+      } else if (error?.status === 429) {
+        const waitMs = Math.max(accountCooldownMs(), error.retryAfterMs || 0);
+        setAccountStatus(`För många försök. Synkar igen om ${waitText(waitMs)} — lokal data finns kvar.`);
+        window.clearTimeout(accountSyncTimer);
+        accountSyncTimer = window.setTimeout(() => { syncAccount(mode, allowOwnerPrompt); }, waitMs + 100);
+      } else {
+        setAccountStatus(error?.message || 'Synkningen misslyckades. Lokal data finns kvar.');
+      }
+      return false;
+    } finally {
+      accountSyncing = false;
+      const queuedMode = accountQueuedMode;
+      const queuedPrompt = accountQueuedPrompt;
+      accountQueuedMode = null;
+      accountQueuedPrompt = false;
+      renderAccount();
+      // Synk som köades av en ny session medan den gamla synkade körs nu
+      // för den nya sessionen (med dess eget ägarkontroll/val).
+      if (queuedMode && accountSession?.token && accountSession !== session) {
+        window.setTimeout(() => { syncAccount(queuedMode, queuedPrompt); }, 0);
+      }
+    }
+  }
+
+  scheduleAccountSync = () => {
+    if (!accountSession?.token || accountSuppressSync) return;
+    const session = accountSession;
+    claimLocalDataForSession(session);
+    // Annat kontos data: schemalägg aldrig automatisk uppladdning.
+    if (localDataOwnerMismatch(session)) {
+      setAccountStatus(ownerMismatchMessage(session));
+      return;
+    }
+    window.clearTimeout(accountSyncTimer);
+    const delay = Math.max(1500, accountCooldownMs() + 100);
+    accountSyncTimer = window.setTimeout(() => {
+      if (accountSession === session) syncAccount('push');
+    }, delay);
+  };
+
+  async function accountAuth(path) {
+    if (accountBusy) { clearPasswordField(); return; }
+    const email = String(accountEl('accountEmail')?.value || '').trim();
+    let password = String(accountEl('accountPassword')?.value || '');
+    // Lösenordsfältet rensas vid varje utfall: lyckat, fel, validering, 429.
+    const fail = (message) => { clearPasswordField(); password = ''; setAccountStatus(message); };
+    const cooldownMs = accountCooldownMs();
+    if (cooldownMs > 0) {
+      fail(`För många försök. Vänta ${waitText(cooldownMs)} och försök igen.`);
+      return;
+    }
+    if (!email || !email.includes('@')) { fail('Ange en giltig e-postadress.'); return; }
+    if (!password) { fail('Ange ett lösenord.'); return; }
+    if (path.endsWith('register') && password.length < 8) {
+      fail('Lösenordet måste vara minst 8 tecken.'); return;
+    }
+    accountBusy = true;
+    renderAccount(path.endsWith('register') ? 'Skapar konto…' : 'Loggar in…');
+    try {
+      const payload = await accountFetch(path, { method: 'POST', body: { email, password }, auth: false });
+      clearPasswordField();
+      password = '';
+      const account = extractAccount(payload, email);
+      if (!account.token) throw new Error('Servern returnerade ingen session. Försök igen.');
+      if (account.expiresAt && Date.parse(account.expiresAt) <= Date.now()) {
+        throw new Error('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+      }
+      accountSession = {
+        token: account.token, userId: account.userId || '', email: account.email || email,
+        revision: null, expiresAt: account.expiresAt,
+      };
+      saveAccountSession();
+      armSessionExpiryTimer();
+      accountBusy = false;
+      renderAccount('Inloggad. Synkar…');
+      // Login/register: tillhör lokal data ett annat konto krävs ett
+      // uttryckligt val här — aldrig automatisk uppladdning till nya kontot.
+      await syncAccount('reconcile', true);
+    } catch (error) {
+      // 429-meddelandet från accountFetch innehåller redan väntetiden.
+      setAccountStatus(error?.message || 'Det gick inte att logga in. Försök igen.');
+    } finally {
+      clearPasswordField();
+      password = '';
+      accountBusy = false;
+      renderAccount();
+    }
+  }
+
+  async function accountLogout() {
+    if (accountBusy) return;
+    accountBusy = true;
+    clearPasswordField();
+    renderAccount('Loggar ut…');
+    window.clearTimeout(accountSyncTimer);
+    // Under 429-cooldown eller med utgången session: logga bara ut lokalt,
+    // skicka ingen förfrågan (och ingen utgången token).
+    const session = accountSession;
+    const expiresMs = sessionExpiresAtMs(session);
+    if (session?.token && accountCooldownMs() === 0
+        && !(expiresMs && expiresMs <= Date.now())) {
+      try { await accountFetch('/auth/logout', { method: 'POST', body: {}, session }); }
+      catch { /* logga ut lokalt ändå */ }
+    }
+    accountBusy = false;
+    // Bara om ingen ny session hunnit loggas in under utloggningen.
+    // Lokal data + ägarbindning behålls alltid.
+    if (accountSession === session) {
+      clearAccountSession('Utloggad. Lokal data finns kvar på den här enheten.');
+    }
+  }
+
+  function initAccount() {
+    // Inget autofokus: tangentbordet ska aldrig öppnas av sig självt.
+    accountEl('accountEmail')?.removeAttribute('autofocus');
+    accountEl('accountPassword')?.removeAttribute('autofocus');
+    accountEl('accountForm')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      accountAuth('/auth/login');
+    });
+    accountEl('accountLoginBtn')?.addEventListener('click', (event) => {
+      // Om knappen är submit sköter formuläret inloggningen (undvik dubbelanrop).
+      if (event.currentTarget.type !== 'submit') accountAuth('/auth/login');
+    });
+    accountEl('accountRegisterBtn')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      accountAuth('/auth/register');
+    });
+    accountEl('accountLogoutBtn')?.addEventListener('click', accountLogout);
+    accountEl('accountSyncBtn')?.addEventListener('click', () => syncAccount('reconcile', true));
+    window.addEventListener('online', () => { if (accountSession?.token) syncAccount('reconcile'); });
+    // Session kan ha gått ut medan appen var i bakgrunden.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') armSessionExpiryTimer();
+    });
+    clearPasswordField();
+    armSessionExpiryTimer(); // rensar direkt om sessionen redan gått ut
+    renderAccount(accountSession?.token ? 'Inloggad.' : 'Logga in för att synka mellan enheter. Lokal data fungerar utan konto.');
+    if (!accountSession?.token) return;
+    if (accountCooldownMs() > 0) { syncAccount('reconcile'); return; }
+    const session = accountSession;
+    (async () => {
+      try {
+        const me = await accountFetch('/me', { session });
+        if (accountSession !== session) return; // kontot byttes under tiden
+        const email = me?.user?.email || me?.email || me?.account?.email;
+        const userId = me?.user?.id ?? me?.userId ?? me?.account?.id;
+        if (email) session.email = String(email);
+        if (userId !== null && userId !== undefined) session.userId = String(userId);
+        if (email || (userId !== null && userId !== undefined)) saveAccountSession();
+        renderAccount();
+        // Appstart synkar aldrig upp ett annat kontos data och visar ingen
+        // dialog direkt; statusen förklarar och Synka-knappen ger valet.
+        await syncAccount('reconcile');
+      } catch (error) {
+        if (accountSession !== session) return;
+        if (error?.status === 401) {
+          clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        } else if (error?.status === 429) {
+          // Sessionen behålls; synk försöks igen efter cooldown.
+          renderAccount(`För många försök. Synkar igen om ${waitText(accountCooldownMs())} — lokal data finns kvar.`);
+          window.clearTimeout(accountSyncTimer);
+          accountSyncTimer = window.setTimeout(
+            () => { syncAccount('reconcile'); }, accountCooldownMs() + 100);
+        } else {
+          renderAccount('Inloggad. Kunde inte synka just nu — lokal data finns kvar.');
+        }
+      }
+    })();
+  }
+
   els.demoBtn?.addEventListener('click', async () => {
     const demo = [
       { name: 'Bänkpress', muscle: 'Bröst', entries: [[21, [[8, 50], [8, 50], [6, 55]]], [14, [[8, 55], [7, 57.5], [6, 60]]], [7, [[8, 60], [8, 60], [6, 62.5]]], [0, [[8, 62.5], [7, 65], [6, 65]]]] },
@@ -4856,10 +5717,15 @@
   });
 
   els.exportBtn?.addEventListener('click', () => {
-    const exportData = { ...data };
-    delete exportData.garminSettings;
-    delete exportData.garminCache;
-    delete exportData.appToken;
+    // Whitelist via sanitizeData: token/lösenord/Garmin/session och alla
+    // okända eller nästlade fält kan aldrig följa med i exporten.
+    let exportData;
+    try {
+      exportData = sanitizeData(data);
+    } catch {
+      showToast('Kunde inte exportera datan just nu.');
+      return;
+    }
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -5012,5 +5878,6 @@
     render();
     prefillSetsForSelected();
     handleRoute();
+    initAccount();
   })();
 })();
