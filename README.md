@@ -59,3 +59,49 @@ Gymlogg hämtar Garmin-data via en privat Cloudflare Worker-proxy, eftersom Garm
 5. I Gymlogg: öppna Garmin-fliken, klistra in proxy-adressen och samma `APP_TOKEN`, spara och tryck Uppdatera Garmin.
 
 Data uppdateras efter att klockan synkat till Garmin Connect. Gymlogg cachar senaste översikten lokalt och auto-uppdaterar om den är äldre än 6 timmar.
+
+## Säkerhetsdrift (v116–v119)
+
+**Deployordning:** Kör `sync-schema.sql` mot den befintliga D1-databasen före v116. Migrationen är additiv och kan köras igen; befintliga konton blir verifierade utan att pågående verifieringar ändras. Kontrollera sedan registrering, e-postverifiering, synk och lösenordsåterställning. Publicera inte v119 förrän krypteringsnyckeln är sparad.
+
+### Krypterad synk
+
+I Cloudflare, Worker **gymlogg-sync → Settings → Variables and Secrets**, lägg till **Secret** `SYNC_ENCRYPTION_KEY`, en slumpmässig 32-byte-nyckel kodad som standard-Base64 (generera lokalt och spara en säker kopia). Skriv aldrig nyckeln i en fil som pushas till GitHub. Behåll även de befintliga Brevo-inställningarna och DB-bindningen.
+
+Nya synkblobbar skrivs som binära AES-256-GCM-poster med en unik 12-byte-nonce och autentiserad användar-ID/revision. Äldre JSON-rader kan läsas och krypteras nästa gång de skrivs. Felaktig nyckel eller manipulerad krypterad data orsakar ett synkfel i stället för att tolkas som tom data. Äldre Worker-versioner kan **inte** läsa krypterade poster: återställ aldrig till en Worker som saknar dekryptering när v119 väl har använts. Byt inte nyckeln utan en planerad och verifierad omkryptering.
+
+### Daglig D1-backup med 30 dagars lagring
+
+D1 Time Travel räcker som extra återställningsskydd, men Free har sju dagar. För 30 dagar använder Gymlogg en schemalagd, krypterad SQL-export till en privat R2-bucket. Ingen klient kan läsa backupfilerna; Worker har ingen HTTP-rutt för backup eller återställning.
+
+1. Skapa privat Standard-bucket `gymlogg-backups` i R2 (ingen offentlig URL). Sätt en lifecycle-regel med prefix `gymlogg/` och expiration efter 30 dagar. R2 är kostnadsfritt inom de inkluderade användningsgränserna; kontrollera storage och fakturering vid tillväxt.
+2. Skapa en Cloudflare API-token med D1 Edit för rätt konto, med minsta möjliga behörighet. Lägg den som Worker-secret `D1_EXPORT_API_TOKEN`. Lägg kontots identifierare i `D1_ACCOUNT_ID` och databasens identifierare i `D1_DATABASE_ID` (icke-hemliga variabler).
+3. Bind R2-bucket som `BACKUP_BUCKET`. Lägg till Cron Trigger `0 3 * * *` (03:00 UTC). Behåll DB, `RESET_FROM_EMAIL`, workers_dev och observability. **Ersätt inte** det genererade Wrangler-byggkommandot. Om bygget genererar wrangler.toml ska R2-bindningen och Cron läggas till i dess befintliga konfiguration utan att ta bort andra fält. Lägg till, inte ersätt, eventuella befintliga triggers:
+
+```toml
+[[r2_buckets]]
+binding = "BACKUP_BUCKET"
+bucket_name = "gymlogg-backups"
+
+[triggers]
+crons = ["0 3 * * *"]
+```
+
+Lägg de två ID-variablerna i befintlig `[vars]`-sektion; behåll RESET_FROM_EMAIL. Secret-värden ska aldrig finnas i TOML.
+
+4. Verifiera första Cron-körningen i Workers Logs och att dagens `gymlogg/YYYY-MM-DD.sql.aesgcm` finns i R2. Exporten använder D1:s konsekventa SQL-export (som tillfälligt kan pausa databasfrågor), väntar på att den blir klar, krypterar arkivet och skriver det till R2. Den raderar äldre kopior inom exakt detta prefix först efter att dagens kopia finns. Vid fel behålls tidigare kopior, körningen markeras misslyckad: kontrollera loggarna. Exporter över 32 MiB avbryts avsiktligt för att respektera gratis-Workerns minne; vid större databaser krävs en anpassad backupstrategi. Inget automatiskt återställningsanrop finns.
+
+Källor: [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), [D1 export API](https://developers.cloudflare.com/api/d1/methods/export/), [R2 lifecycle](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [R2-priser](https://developers.cloudflare.com/r2/pricing/).
+
+### Verifiera en backup och planera återställning
+
+Hämta en krypterad backup från den privata bucketen till en säker lokal katalog. Behåll datumet i filnamnet exakt. Läs in nyckeln utan att visa den eller lägga den i shellhistorik, exempelvis i Bash:
+
+```bash
+read -rs SYNC_ENCRYPTION_KEY
+export SYNC_ENCRYPTION_KEY
+node backup-decrypt.mjs YYYY-MM-DD.sql.aesgcm restore.sql
+unset SYNC_ENCRYPTION_KEY
+```
+
+Testimportera bara till en **ny testdatabas**, kontrollera radantal, autentisering, schemat och dekrypterad synk. Verktyget skriver endast den autentiserade SQL-filen lokalt, aldrig till D1. SQL-filen innehåller känslig kontodata och måste skyddas och raderas efter test. Historiska backuper innehåller historiska kontorader fram till att kopian löper ut. Vid verklig återställning måste man förhindra att raderade konton återuppstår, återkalla alla gamla sessioner/återställnings- och verifieringslänkar och verifiera den nya databasen innan en separat, uttryckligt godkänd produktionsmigrering.

@@ -45,7 +45,8 @@
 //   hashes are transparently upgraded on login if parameters ever increase.
 
 const ALLOWED_ORIGIN = 'https://jeslaa.github.io';
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB HTTP
+const MAX_D1_SYNC_BYTES = 1_999_700; // leave room for D1 row metadata and AEAD overhead
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, hard maximum
 const MAX_SESSIONS_PER_USER = 10;
 const PBKDF2_ITERATIONS = 100000; // Cloudflare Workers maximum for PBKDF2
@@ -941,42 +942,93 @@ async function handlePasswordResetConfirm(request, db) {
   return json(request, 200, { ok: true });
 }
 
-async function handleGetSync(request, db, userId) {
+// --- Authenticated encryption at rest (AES-256-GCM, versioned binary frame) ---
+// No schema rewrite: SQLite's existing TEXT-affinity column can also hold BLOBs.
+// A binary frame avoids base64 inflation and permits old plaintext JSON reads.
+// AAD binds ciphertext to its user and revision, preventing row substitution.
+const SYNC_MAGIC = encoder.encode('GLG1');
+const BACKUP_MAGIC = encoder.encode('GLB1');
+const IV_BYTES = 12, TAG_BYTES = 16;
+
+async function encryptionKey(env) {
+  const value = typeof env.SYNC_ENCRYPTION_KEY === 'string' ? env.SYNC_ENCRYPTION_KEY.trim() : '';
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) throw new Error('encryption key is not configured correctly');
+  const bytes = base64ToBytes(value);
+  if (bytes.length !== 32) throw new Error('encryption key is not configured correctly');
+  return crypto.subtle.importKey('raw',bytes,{name:'AES-GCM'},false,['encrypt','decrypt']);
+}
+
+async function encryptFrame(plain,magic,aad,env) {
+  const iv=randomBytes(IV_BYTES);
+  const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(aad),tagLength:128},await encryptionKey(env),plain));
+  const frame=new Uint8Array(magic.length+IV_BYTES+ciphertext.length);
+  frame.set(magic);frame.set(iv,magic.length);frame.set(ciphertext,magic.length+IV_BYTES);
+  return frame;
+}
+
+async function decryptFrame(bytes,magic,aad,env) {
+  if(bytes.length<magic.length+IV_BYTES+TAG_BYTES || !timingSafeEqual(bytes.subarray(0,magic.length),magic)) throw new Error('invalid encrypted frame');
+  const iv=bytes.subarray(magic.length,magic.length+IV_BYTES);
+  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:encoder.encode(aad),tagLength:128},await encryptionKey(env),bytes.subarray(magic.length+IV_BYTES)));
+}
+
+function syncAad(userId,revision) { return JSON.stringify(['gymlogg-sync',1,userId,revision]); }
+function syncBytes(value) {
+  // D1 returns BLOB as an array of bytes; local runtimes may use a typed array.
+  if(Array.isArray(value)) return Uint8Array.from(value);
+  if(value instanceof ArrayBuffer) return new Uint8Array(value);
+  if(ArrayBuffer.isView(value)) return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+  throw new Error('invalid stored sync data');
+}
+async function decodeSyncRow(row,env,userId) {
+  const serialized=typeof row.data==='string' ? row.data
+    : new TextDecoder('utf-8',{fatal:true}).decode(await decryptFrame(syncBytes(row.data),SYNC_MAGIC,syncAad(userId,row.revision),env));
+  const result=parseStoredSyncData(serialized);
+  // A corruption or wrong key must fail closed, never masquerade as an empty cloud.
+  if(!result) throw new Error('stored sync data could not be decoded');
+  return result;
+}
+
+async function handleGetSync(request, env, userId) {
+  const db=env.DB;
   const row = await db
     .prepare('SELECT data, revision, updated_at FROM sync_data WHERE user_id = ?')
     .bind(userId)
     .first();
   if (!row) return json(request, 200, { data: null, revision: 0, updatedAt: null });
-  return json(request, 200, { data: parseStoredSyncData(row.data), revision: row.revision, updatedAt: row.updated_at });
+  return json(request, 200, { data: await decodeSyncRow(row,env,userId), revision: row.revision, updatedAt: row.updated_at });
 }
 
-async function conflictResponse(request, db, userId) {
+async function conflictResponse(request, env, userId) {
+  const db=env.DB;
   const row = await db
     .prepare('SELECT data, revision, updated_at FROM sync_data WHERE user_id = ?')
     .bind(userId)
     .first();
   return error(request, 409, 'revision_conflict', {
     revision: row ? row.revision : 0,
-    data: row ? parseStoredSyncData(row.data) : null,
+    data: row ? await decodeSyncRow(row,env,userId) : null,
     updatedAt: row ? row.updated_at : null,
   });
 }
 
-async function handlePutSync(request, db, userId) {
+async function handlePutSync(request, env, userId) {
+  const db=env.DB;
   const body = await readJsonBody(request);
   const invalid = bodyError(request, body);
   if (invalid) return invalid;
   const { data, baseRevision } = body.value;
   if (data === undefined) return error(request, 400, 'missing_data');
-  if (!Number.isInteger(baseRevision) || baseRevision < 0) {
+  if (!Number.isSafeInteger(baseRevision) || baseRevision < 0 || baseRevision >= Number.MAX_SAFE_INTEGER) {
     return error(request, 400, 'invalid_base_revision');
   }
   const validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
-  const serialized = JSON.stringify(validated);
-  if (encoder.encode(serialized).length > MAX_BODY_BYTES) {
-    return error(request, 413, 'payload_too_large');
-  }
+  const plain = encoder.encode(JSON.stringify(validated));
+  if (plain.length > MAX_D1_SYNC_BYTES) return error(request,413,'payload_too_large');
+  // Always encrypt before any D1 mutation. A missing/invalid key fails closed.
+  const encrypted = await encryptFrame(plain,SYNC_MAGIC,syncAad(userId,baseRevision+1),env);
+  const serialized = encrypted.buffer;
   const now = new Date().toISOString();
 
   if (baseRevision === 0) {
@@ -987,7 +1039,7 @@ async function handlePutSync(request, db, userId) {
         .run();
       return json(request, 200, { ok: true, revision: 1, updatedAt: now });
     } catch (e) {
-      if (String(e && e.message).includes('UNIQUE')) return conflictResponse(request, db, userId);
+      if (String(e && e.message).includes('UNIQUE')) return conflictResponse(request, env, userId);
       throw e;
     }
   }
@@ -996,8 +1048,79 @@ async function handlePutSync(request, db, userId) {
     .prepare('UPDATE sync_data SET data = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?')
     .bind(serialized, now, userId, baseRevision)
     .run();
-  if (!result.meta || result.meta.changes !== 1) return conflictResponse(request, db, userId);
+  if (!result.meta || result.meta.changes !== 1) return conflictResponse(request, env, userId);
   return json(request, 200, { ok: true, revision: baseRevision + 1, updatedAt: now });
+}
+
+// --- Daily D1 backup (Cron + private R2) ---
+// Use Cloudflare's consistent SQL export rather than separate live table reads.
+// Backup files are encrypted with an independently domain-separated AAD.
+// Configuration is exclusively in Worker bindings/secret variables, never Git.
+const BACKUP_PREFIX='gymlogg/';
+const BACKUP_MAX_BYTES=32*1024*1024; // bounded memory on Workers Free
+const BACKUP_MAX_POLLS=30;
+function utcDay(ms) { return new Date(ms).toISOString().slice(0,10); }
+function backupAad(key) { return JSON.stringify(['gymlogg-backup',1,key]); }
+async function boundedDownload(response,maxBytes) {
+  if(!response.ok||!response.body)throw new Error('backup download failed');
+  const declared=Number(response.headers.get('Content-Length')||0);
+  if(declared>maxBytes)throw new Error('backup exceeds size cap');
+  const reader=response.body.getReader(), chunks=[];
+  let size=0;
+  try {
+    for(;;) {
+      const {value,done}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>maxBytes)throw new Error('backup exceeds size cap');
+      chunks.push(value);
+    }
+  } catch(e) { await reader.cancel().catch(()=>{});throw e; }
+  if(!size)throw new Error('empty backup');
+  const bytes=new Uint8Array(size);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+  return bytes;
+}
+async function dailyBackup(env,scheduledTime) {
+  // Validate all config before initiating the export (which can briefly lock D1).
+  if(!env.BACKUP_BUCKET||!env.D1_EXPORT_API_TOKEN||
+    !/^[a-f0-9]{32}$/i.test(env.D1_ACCOUNT_ID||'')||
+    !/^[a-f0-9-]{36}$/i.test(env.D1_DATABASE_ID||'')) throw new Error('backup configuration incomplete');
+  await encryptionKey(env);
+  const key=BACKUP_PREFIX+utcDay(scheduledTime)+'.sql.aesgcm';
+  if(!await env.BACKUP_BUCKET.head(key)){
+    const endpoint='https://api.cloudflare.com/client/v4/accounts/'+env.D1_ACCOUNT_ID+'/d1/database/'+env.D1_DATABASE_ID+'/export';
+    let bookmark=null,signedUrl=null;
+    for(let i=0;i<BACKUP_MAX_POLLS;i++){
+      const body=bookmark?{output_format:'polling',current_bookmark:bookmark}:{output_format:'polling'};
+      const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+env.D1_EXPORT_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(!response.ok)throw new Error('D1 export request failed');
+      const payload=await response.json(),result=payload?.result;
+      if(payload?.success===false||!result||result.status==='error')throw new Error('D1 export failed');
+      signedUrl=result.signed_url||result.result?.signed_url||null;
+      if(signedUrl)break;
+      bookmark=result.at_bookmark||bookmark;
+      if(!bookmark)throw new Error('D1 export did not return a bookmark');
+      await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+    if(!signedUrl||new URL(signedUrl).protocol!=='https:')throw new Error('D1 export did not complete');
+    // Do not forward the export API credential to the signed download URL.
+    const response=await fetch(signedUrl);
+    const plain=await boundedDownload(response,BACKUP_MAX_BYTES);
+    const encrypted=await encryptFrame(plain,BACKUP_MAGIC,backupAad(key),env);
+    await env.BACKUP_BUCKET.put(key,encrypted.buffer,{httpMetadata:{contentType:'application/octet-stream'},customMetadata:{format:'GLB1',utcDay:utcDay(scheduledTime)}});
+  }
+  // 30 calendar-day snapshots; prune only this dedicated backup namespace,
+  // and only after today's backup exists. R2 also gets a 30-day lifecycle rule.
+  const cutoff=utcDay(scheduledTime-29*86400000);
+  let cursor;
+  do {
+    const page=await env.BACKUP_BUCKET.list({prefix:BACKUP_PREFIX,limit:1000,...(cursor?{cursor}:{})});
+    const old=page.objects.filter(object=>/^gymlogg\/\d{4}-\d{2}-\d{2}\.sql\.aesgcm$/.test(object.key)&&object.key.slice(BACKUP_PREFIX.length,BACKUP_PREFIX.length+10)<cutoff).map(object=>object.key);
+    if(old.length)await env.BACKUP_BUCKET.delete(old);
+    cursor=page.truncated?page.cursor:null;
+  }while(cursor);
+  console.log('Daily encrypted D1 backup completed');
 }
 
 const ROUTES = {
@@ -1015,6 +1138,11 @@ const ROUTES = {
 };
 
 export default {
+  async scheduled(controller,env,ctx) {
+    ctx.waitUntil(dailyBackup(env,controller.scheduledTime).catch(()=>{
+      console.error('Daily D1 backup failed');throw new Error('Daily D1 backup failed');
+    }));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -1027,25 +1155,6 @@ export default {
       });
     }
     if (!env || !env.DB) return error(request, 500, 'server_misconfigured');
-    // Readiness probe: validates the key without returning or logging it or
-    // touching any stored data. Remove this route in the encryption release.
-    if (path === '/health/encryption' && request.method === 'GET') {
-      try {
-        const value = typeof env.SYNC_ENCRYPTION_KEY === 'string' ? env.SYNC_ENCRYPTION_KEY.trim() : '';
-        if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) throw new Error('not ready');
-        const bytes = base64ToBytes(value);
-        if (bytes.length !== 32) throw new Error('not ready');
-        const key = await crypto.subtle.importKey('raw', bytes, { name:'AES-GCM' }, false, ['encrypt','decrypt']);
-        const iv = randomBytes(12);
-        const plain = encoder.encode('readiness');
-        const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
-        const decoded = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted));
-        if (!timingSafeEqual(plain,decoded)) throw new Error('not ready');
-        return json(request,200,{ok:true});
-      } catch {
-        return error(request,503,'encryption_not_ready');
-      }
-    }
     if (!ROUTES[path]) return error(request, 404, 'not_found');
     if (!ROUTES[path].includes(request.method)) {
       return error(request, 405, 'method_not_allowed', null, { Allow: ROUTES[path].join(', ') });
@@ -1070,12 +1179,12 @@ export default {
         return json(request, 200, { ok: true });
       }
       if (path === '/me') return json(request, 200, { user: publicUser(auth.user) });
-      if (path === '/sync' && request.method === 'GET') return await handleGetSync(request, env.DB, auth.user.id);
-      if (path === '/sync' && request.method === 'PUT') return await handlePutSync(request, env.DB, auth.user.id);
+      if (path === '/sync' && request.method === 'GET') return await handleGetSync(request, env, auth.user.id);
+      if (path === '/sync' && request.method === 'PUT') return await handlePutSync(request, env, auth.user.id);
       return error(request, 404, 'not_found');
     } catch (e) {
       // Server-side log only; the client always gets a generic code.
-      console.error('sync-worker error', e && e.message);
+      console.error('sync-worker internal error');
       return error(request, 500, 'internal_error');
     }
   },
