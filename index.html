@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=118">
-  <link rel="stylesheet" href="mobile.css?v=118">
-  <link rel="stylesheet" href="auth.css?v=118">
-  <script src="app.js?v=118" defer></script>
+  <link rel="stylesheet" href="styles.css?v=120">
+  <link rel="stylesheet" href="mobile.css?v=120">
+  <link rel="stylesheet" href="auth.css?v=120">
+  <script src="app.js?v=120" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -701,6 +701,7 @@
       <h2 id="quickLogTitle">Logga pass</h2>
       <p id="quickLogMeta" class="quick-log-meta muted"></p>
       <form id="quickLogForm" class="quick-log-form">
+        <div class="quick-log-clock-sticky">
         <div class="log-clock" data-log-clock role="group" aria-label="Stoppur för vila mellan set">
           <span class="log-clock-main">
             <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Vila</span></span>
@@ -710,6 +711,7 @@
             <button id="quickLogClockToggle" class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
             <button id="quickLogClockReset" class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" title="Nollställ" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9a8 8 0 1 1-.6 6M4.5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </span>
+        </div>
         </div>
         <div class="field date-field">
           <input id="quickLogDate" name="quickLogDate" type="date" aria-label="Datum" required>

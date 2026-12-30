@@ -237,3 +237,23 @@ body :is(#analysisView,#recentTraining) .training-delete-btn svg{width:20px!impo
 body :is(#analysisView,#recentTraining) .training-delete-btn:hover{color:#ff9d8a!important;border-color:#ff9d8a!important}
 body :is(#analysisView,#recentTraining) .training-history-toggle{width:100%;margin-top:8px;min-height:42px!important;color:#b7ef45!important}
 body #templateRunView .template-draft-hint{margin:0;font-size:12px;line-height:1.45;text-align:center}
+
+/* Keep the existing rest timer in view as the workout sheet scrolls. */
+body #quickLogDialog{scroll-padding-top:112px;scroll-padding-bottom:100px}
+body #quickLogDialog #quickLogForm .quick-log-clock-sticky{
+  position:sticky;top:0;z-index:5;align-self:start;min-width:0;
+  background:#10120f;margin:0 -4px;padding:4px 4px 8px;
+  isolation:isolate;box-shadow:0 -14px 0 #10120f;
+}
+body #quickLogDialog .quick-log-clock-sticky .log-clock{margin:0!important}
+/* Leave room for form fields even with a short landscape or keyboard viewport. */
+@media(max-height:480px){
+  body #quickLogDialog{scroll-padding-top:75px}
+  body #quickLogDialog .quick-log-clock-sticky .log-clock{
+    grid-template-rows:auto!important;grid-template-columns:minmax(0,1fr) auto auto!important;gap:6px!important;padding:7px!important
+  }
+  body #quickLogDialog .quick-log-clock-sticky :is(.log-clock-icon,.log-clock-label){display:none!important}
+  body #quickLogDialog .quick-log-clock-sticky .log-clock-time{grid-row:1!important;grid-column:1!important}
+  body #quickLogDialog .quick-log-clock-sticky .log-clock-reset{grid-row:1!important;grid-column:2!important}
+  body #quickLogDialog .quick-log-clock-sticky .log-clock-toggle{grid-row:1!important;grid-column:3!important}
+}
