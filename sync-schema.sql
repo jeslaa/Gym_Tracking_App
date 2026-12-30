@@ -63,3 +63,17 @@ CREATE TABLE IF NOT EXISTS auth_rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_updated_at ON auth_rate_limits(updated_at);
+
+-- v116: a verification row is created atomically with every new account.
+-- Existing accounts are grandfathered as verified. Running the migration
+-- again never verifies or modifies an already pending account.
+CREATE TABLE IF NOT EXISTS email_verifications (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  verified_at TEXT,
+  token_hash TEXT UNIQUE,
+  expires_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_email_verifications_expires_at ON email_verifications(expires_at);
+INSERT OR IGNORE INTO email_verifications (user_id, verified_at, created_at)
+SELECT id, created_at, created_at FROM users;

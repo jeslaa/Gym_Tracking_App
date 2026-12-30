@@ -6519,3 +6519,13 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
 .account-delete-dialog .account-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .account-danger-confirm{background:#9f3030!important;color:white!important;border:1px solid #c75050!important}
 #accountDeleteStatus:not(:empty){font-size:13px;color:#fca5a5}
+
+.verification-banner[hidden]{display:none!important}
+.verification-banner{border:1px solid #799e394f;background:#1a2313;border-radius:12px;padding:12px;margin:0 0 12px;display:grid;gap:8px;color:var(--text)}
+.verification-banner strong{font-size:14px;color:#b7ef45}
+.verification-banner p{font-size:12px;line-height:1.45;margin:0;color:var(--muted)}
+.verification-banner #verificationStatus:empty{display:none}
+.verification-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.verification-actions button{min-height:42px;padding:6px;min-width:0;font-size:12px}
+#landingVerify{display:grid;gap:14px}
+#landingVerify[hidden],#verifyContinueBtn[hidden]{display:none!important}

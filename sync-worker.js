@@ -4,7 +4,7 @@
 // env RESET_FROM_EMAIL (verified Brevo sender address).
 //
 // API:
-//   POST /auth/register {email, password} -> 201 {token, expiresAt, user}
+//   POST /auth/register {email, password} -> generic 202 {ok:true}; login separately
 //   POST /auth/login    {email, password} -> 200 {token, expiresAt, user}
 //   POST /auth/password-reset/request {email} -> always 200 {ok:true}
 //        (generic: reveals neither account existence nor rate limiting)
@@ -55,6 +55,9 @@ const RESET_TOKEN_BYTES = 32;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 60 minutes
 const RESET_LINK_BASE = 'https://jeslaa.github.io/Gym_Tracking_App/#/reset?token=';
 const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
+const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
+const VERIFY_LINK_BASE = 'https://jeslaa.github.io/Gym_Tracking_App/#/verify?token=';
+
 
 // Rate limits: {limit, windowMs}. Login counts failures only (checked before
 // the attempt, recorded after a failure); register and password-reset count
@@ -69,6 +72,8 @@ const RATE_LIMITS = {
   resetIp: { limit: 10, windowMs: 60 * 60 * 1000 },
   accountUser: { limit: 5, windowMs: 15 * 60 * 1000 },
   accountIp: { limit: 30, windowMs: 15 * 60 * 1000 },
+  verifyUser: { limit: 3, windowMs: 60 * 60 * 1000 },
+  verifyIp: { limit: 15, windowMs: 60 * 60 * 1000 },
 };
 
 const SECURITY_HEADERS = {
@@ -191,7 +196,7 @@ function validPassword(value) {
 }
 
 function publicUser(row) {
-  return { id: row.id, email: row.email, createdAt: row.created_at };
+  return { id: row.id, email: row.email, createdAt: row.created_at, emailVerified: row.email_verified === 1 };
 }
 
 // --- Rate limiting (D1, fixed window, hashed keys) ---
@@ -291,8 +296,10 @@ async function authenticate(request, db) {
   const tokenHash = await sha256Hex(token);
   const row = await db
     .prepare(
-      `SELECT u.id, u.email, u.created_at, s.token_hash, s.created_at AS session_created_at, s.expires_at
+      `SELECT u.id, u.email, u.created_at, s.token_hash, s.created_at AS session_created_at, s.expires_at,
+       CASE WHEN v.user_id IS NULL OR v.verified_at IS NOT NULL THEN 1 ELSE 0 END AS email_verified
        FROM sessions s JOIN users u ON u.id = s.user_id
+       LEFT JOIN email_verifications v ON v.user_id = u.id
        WHERE s.token_hash = ?`,
     )
     .bind(tokenHash)
@@ -518,7 +525,8 @@ function parseStoredSyncData(serialized) {
 
 // --- Handlers ---
 
-async function handleRegister(request, db) {
+async function handleRegister(request, env, ctx) {
+  const db = env.DB;
   const body = await readJsonBody(request);
   const invalid = bodyError(request, body);
   if (invalid) return invalid;
@@ -542,28 +550,28 @@ async function handleRegister(request, db) {
   await maybeCleanupRateLimits(db, now);
   if (retryAfter > 0) return rateLimited(request, retryAfter);
 
-  // Hash before the existence check so taken and free emails cost the same;
-  // the UNIQUE constraint decides. (email_taken itself is kept for API/UX
-  // compatibility; the rate limits above bound enumeration attempts.)
+  // The same status and body for newly created and existing addresses.
+  // Never send a token or distinguish a duplicate in the registration response.
+  // A new account and its pending verification record are created atomically.
   const salt = randomBytes(SALT_BYTES);
   const hash = await hashPassword(password, salt, PBKDF2_ITERATIONS);
   const timestamp = new Date().toISOString();
-  const user = { id: crypto.randomUUID(), email, created_at: timestamp };
+  const user = { id: crypto.randomUUID(), email, created_at: timestamp, email_verified: 0 };
+  const accepted = () => json(request, 202, { ok:true });
   try {
-    await db
-      .prepare(
-        `INSERT INTO users (id, email, password_hash, password_salt, password_iterations, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(user.id, email, bytesToBase64(hash), bytesToBase64(salt), PBKDF2_ITERATIONS, timestamp, timestamp)
-      .run();
+    await db.batch([
+      db.prepare(`INSERT INTO users (id, email, password_hash, password_salt, password_iterations, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .bind(user.id, email, bytesToBase64(hash), bytesToBase64(salt), PBKDF2_ITERATIONS, timestamp, timestamp),
+      db.prepare('INSERT INTO email_verifications (user_id, created_at) VALUES (?, ?)').bind(user.id,timestamp),
+    ]);
   } catch (e) {
-    if (String(e && e.message).includes('UNIQUE')) return error(request, 409, 'email_taken');
+    if (String(e && e.message).includes('UNIQUE')) return accepted();
     throw e;
   }
-  const session = await createSession(db, user.id, bytesToBase64(hash));
-  if (!session) return error(request, 401, 'invalid_credentials');
-  return json(request, 201, { token: session.token, expiresAt: session.expiresAt, user: publicUser(user) });
+  const work = issueVerification(request,env,user).catch(()=>console.error('verification email issuance failed'));
+  if (ctx?.waitUntil) ctx.waitUntil(work); else await work;
+  return accepted();
 }
 
 async function handleLogin(request, db) {
@@ -586,8 +594,9 @@ async function handleLogin(request, db) {
 
   const row = await db
     .prepare(
-      `SELECT id, email, created_at, password_hash, password_salt, password_iterations
-       FROM users WHERE email = ?`,
+      `SELECT u.id, u.email, u.created_at, u.password_hash, u.password_salt, u.password_iterations,
+       CASE WHEN v.user_id IS NULL OR v.verified_at IS NOT NULL THEN 1 ELSE 0 END AS email_verified
+       FROM users u LEFT JOIN email_verifications v ON v.user_id = u.id WHERE u.email = ?`,
     )
     .bind(email)
     .first();
@@ -687,6 +696,69 @@ async function handleDeleteAccount(request, db, auth) {
     .bind(auth.user.id, verified.row.password_hash, auth.tokenHash, new Date().toISOString()).run();
   if (!result.meta.changes) return error(request, 409, 'credentials_changed');
   return json(request, 200, { ok: true });
+}
+
+// --- Email verification ---
+// The existing-account migration marks all current rows as verified.
+// Absent rows are also grandfathered for registrations in the brief
+// migration-to-deploy window; every registration in this Worker is atomic.
+async function issueVerification(request, env, user) {
+  const db=env.DB;
+  const now=Date.now();
+  const buckets=[
+    {key:await rateBucketKey('verify:user',user.id),...RATE_LIMITS.verifyUser},
+    {key:await rateBucketKey('verify:ip',clientIp(request)),...RATE_LIMITS.verifyIp},
+  ];
+  let retryAfter=0;
+  for(const bucket of buckets){
+    const hit=await rateHit(db,bucket.key,bucket.windowMs,now);
+    if(hit.count>bucket.limit) retryAfter=Math.max(retryAfter,Math.ceil((hit.windowStart+bucket.windowMs-now)/1000));
+  }
+  await maybeCleanupRateLimits(db,now);
+  if(retryAfter) return retryAfter;
+  if(!env.BREVO_API_KEY || !env.RESET_FROM_EMAIL) {
+    console.error('verification email sender not configured'); return 0;
+  }
+  const token=bytesToBase64Url(randomBytes(32));
+  const tokenHash=await sha256Hex(token);
+  const expiresAt=new Date(now+VERIFY_TTL_MS).toISOString();
+  const result=await db.prepare(`UPDATE email_verifications SET token_hash=?, expires_at=?
+    WHERE user_id=? AND verified_at IS NULL`).bind(tokenHash,expiresAt,user.id).run();
+  if(!result.meta.changes) return 0;
+  const link=VERIFY_LINK_BASE+encodeURIComponent(token);
+  try {
+    const response=await fetch(BREVO_SEND_URL,{
+      method:'POST',headers:{'api-key':env.BREVO_API_KEY,'Content-Type':'application/json',Accept:'application/json'},
+      body:JSON.stringify({sender:{name:'Gymlogg',email:env.RESET_FROM_EMAIL},to:[{email:user.email}],
+        subject:'Bekräfta din e-postadress för Gymlogg',
+        textContent:'Hej!\nBekräfta din e-postadress för Gymlogg: '+link+'\nLänken gäller i 24 timmar och kan bara användas en gång. Om du inte skapade ett konto, ignorera mejlet.',
+        htmlContent:'<p>Hej!</p><p>Bekräfta din e-postadress för Gymlogg.</p><p><a href="'+link+'">Bekräfta e-postadress</a></p><p>Länken gäller i 24 timmar och kan bara användas en gång. Om du inte skapade ett konto, ignorera mejlet.</p>'}),
+    });
+    if(!response.ok) console.error('verification email failed with status',response.status);
+  } catch { console.error('verification email failed'); }
+  return 0;
+}
+
+async function handleVerificationResend(request,env,auth) {
+  // Bearer authentication already proves the requester owns this account.
+  if(auth.user.email_verified===1) return json(request,200,{ok:true});
+  const retry=await issueVerification(request,env,auth.user);
+  if(retry) return rateLimited(request,retry);
+  return json(request,200,{ok:true});
+}
+
+async function handleVerificationConfirm(request,db) {
+  const body=await readJsonBody(request);
+  const invalid=bodyError(request,body);
+  if(invalid) return invalid;
+  const token=body.value.token;
+  const failure=()=>error(request,400,'invalid_or_expired_verification');
+  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token)) return failure();
+  const now=new Date().toISOString();
+  const result=await db.prepare(`UPDATE email_verifications SET verified_at=?, token_hash=NULL, expires_at=NULL
+    WHERE token_hash=? AND verified_at IS NULL AND expires_at>?`)
+    .bind(now,await sha256Hex(token),now).run();
+  return result.meta.changes===1?json(request,200,{ok:true}):failure();
 }
 
 // --- Password reset ---
@@ -934,6 +1006,8 @@ const ROUTES = {
   '/auth/password-reset/request': ['POST'],
   '/auth/password-reset/confirm': ['POST'],
   '/auth/logout': ['POST'],
+  '/auth/verify/resend': ['POST'],
+  '/auth/verify/confirm': ['POST'],
   '/auth/change-password': ['POST'],
   '/auth/delete-account': ['POST'],
   '/me': ['GET'],
@@ -959,14 +1033,17 @@ export default {
     }
 
     try {
-      if (path === '/auth/register') return await handleRegister(request, env.DB);
+      if (path === '/auth/register') return await handleRegister(request, env, ctx);
       if (path === '/auth/login') return await handleLogin(request, env.DB);
       if (path === '/auth/password-reset/request') return await handlePasswordResetRequest(request, env, ctx);
       if (path === '/auth/password-reset/confirm') return await handlePasswordResetConfirm(request, env.DB);
+      if (path === '/auth/verify/confirm') return await handleVerificationConfirm(request,env.DB);
 
       const auth = await authenticate(request, env.DB);
       if (!auth) return error(request, 401, 'unauthorized');
 
+      if (path === '/auth/verify/resend') return await handleVerificationResend(request,env,auth);
+      if (path === '/sync' && auth.user.email_verified !== 1) return error(request,403,'email_not_verified');
       if (path === '/auth/change-password') return await handleChangePassword(request, env.DB, auth);
       if (path === '/auth/delete-account') return await handleDeleteAccount(request, env.DB, auth);
       if (path === '/auth/logout') {

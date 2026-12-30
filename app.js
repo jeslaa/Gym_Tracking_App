@@ -9,7 +9,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='115';
+  const APP_VERSION='116';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2936,6 +2936,9 @@
   }
 
   function handleRoute() {
+    const verifyMatch = window.location.hash.match(/^#\/verify(?:\?(.+))?$/);
+    if (verifyMatch) { openVerificationView(verifyMatch[1] || ''); return; }
+    if (landingMode === 'verify') { verificationToken = ''; authOverlay = false; showLandingMode('login',{focus:false}); renderAccount(); }
     const resetMatch = window.location.hash.match(/^#\/reset(?:\?(.+))?$/);
     if (resetMatch) {
       openResetView(resetMatch[1] || '');
@@ -5537,7 +5540,13 @@
           403: 'Garmin-proxyn nekade åtkomst. Kontrollera inställningarna.',
           404: 'Garmin-proxyn hittades inte. Kontrollera proxyadressen.',
         };
-        if (response.status === 429) {
+        if (response.status === 403 && payload?.error === 'email_not_verified' && accountSession === session) {
+          session.emailVerified = false; saveAccountSession(); renderAccount();
+        }
+        if (response.status === 429 && separateRateLimit) {
+          error.retryAfterMs=retryAfterMs(response,payload)??3600000;
+          error.message='För många försök. Vänta '+waitText(error.retryAfterMs)+' och försök igen.';
+        } else if (response.status === 429) {
           const waitMs = retryAfterMs(response, null) ?? 60 * 1000;
           garminRateLimitedUntil = Date.now() + waitMs;
           throw new Error(`För många förfrågningar till Garmin-proxyn. Vänta ${waitText(waitMs)} och försök igen.`);
@@ -5642,6 +5651,9 @@
   let accountSwitching = false;
   let passwordResetToken = '';
   let passwordResetBusy = false;
+  let verificationToken = '';
+  let verificationBusy = false;
+  let verificationRetryUntil = 0;
 
   function setLandingPasswordVisible(visible) {
     const input = accountEl('accountPassword');
@@ -5658,8 +5670,10 @@
     const start = mode === 'start';
     const signup = mode === 'register';
     const reset = mode === 'reset';
+    const verify = mode === 'verify';
     accountEl('landingIntro').hidden = !start;
-    accountEl('landingAuth').hidden = start || reset;
+    accountEl('landingAuth').hidden = start || reset || verify;
+    accountEl('landingVerify').hidden = !verify;
     accountEl('landingReset').hidden = !reset;
     accountEl('landingBack').hidden = start;
     accountEl('accountForgotBtn').hidden = signup;
@@ -5671,7 +5685,7 @@
     }
     if (start) {
       accountEl('accountEmail').value = '';
-    } else if (!reset) {
+    } else if (!reset && !verify) {
       const heading = accountEl('landingAuthHeading');
       heading.textContent = signup ? 'Skapa konto' : 'Välkommen tillbaka';
       const dot = document.createElement('em');
@@ -5696,7 +5710,7 @@
     }
     if (focus) {
       window.scrollTo({ top: 0, behavior: 'instant' });
-      accountEl(start ? 'landingIntroHeading' : reset ? 'resetHeading' : 'landingAuthHeading')?.focus({ preventScroll: true });
+      accountEl(start ? 'landingIntroHeading' : reset ? 'resetHeading' : verify ? 'verifyHeading' : 'landingAuthHeading')?.focus({ preventScroll: true });
     }
   }
 
@@ -5758,7 +5772,8 @@
   }
 
   function leaveLandingFlow() {
-    if (accountBusy || passwordResetBusy) return;
+    if (accountBusy || passwordResetBusy || verificationBusy) return;
+    if (landingMode === 'verify') { leaveVerificationFlow(); return; }
     if (landingMode === 'reset') {
       clearPasswordReset();
       window.history.replaceState(null, '', (guestMode || accountSession?.token) ? '#/account' : '#/');
@@ -5796,6 +5811,7 @@
           token: value.token,
           userId: value.userId === null || value.userId === undefined ? '' : String(value.userId),
           email: typeof value.email === 'string' ? value.email : '',
+          emailVerified: typeof value.emailVerified === 'boolean' ? value.emailVerified : null,
           revision: Number.isFinite(value.revision) ? value.revision : null,
           expiresAt,
         };
@@ -5811,6 +5827,7 @@
           token: accountSession.token,
           userId: accountSession.userId || '',
           email: accountSession.email || '',
+          emailVerified: typeof accountSession.emailVerified === 'boolean' ? accountSession.emailVerified : null,
           revision: Number.isFinite(accountSession.revision) ? accountSession.revision : null,
           expiresAt: accountSession.expiresAt || null,
         }));
@@ -5944,7 +5961,7 @@
     if (!status) return;
     // Visa aldrig token/lösenord i status, även om ett fel skulle innehålla dem.
     let text = String(message || '');
-    for (const secret of [accountSession?.token, passwordResetToken, accountEl('accountPassword')?.value, accountEl('resetPassword')?.value, accountEl('resetPasswordConfirm')?.value]) {
+    for (const secret of [accountSession?.token, passwordResetToken, verificationToken, accountEl('accountPassword')?.value, accountEl('resetPassword')?.value, accountEl('resetPasswordConfirm')?.value]) {
       if (secret && secret.length >= 4) text = text.split(secret).join('•••');
     }
     status.textContent = text;
@@ -5956,13 +5973,18 @@
 
   function renderAccount(message) {
     const loggedIn = Boolean(accountSession?.token);
+    const pending = loggedIn && accountSession.emailVerified === false;
     renderAccountGate(loggedIn);
+    accountEl('verificationBanner').hidden = !pending;
+    accountEl('verificationResendBtn').disabled = verificationBusy || Date.now()<verificationRetryUntil;
+    accountEl('verificationCheckBtn').disabled = verificationBusy || accountSyncing;
+    if (!pending) accountEl('verificationStatus').textContent = '';
     const guestPanel = accountEl('accountGuestPanel');
     if (guestPanel) guestPanel.hidden = loggedIn;
     const note = accountEl('accountNote');
-    if (note) note.textContent = loggedIn ? 'Din träningsdata synkas mellan dina enheter när du är online.' : 'Du använder Gymlogg gratis. Dina pass sparas lokalt på den här enheten.';
+    if (note) note.textContent = loggedIn ? (pending ? 'Bekräfta din e-postadress för att aktivera molnsynk.' : 'Din träningsdata synkas mellan dina enheter när du är online.') : 'Du använder Gymlogg gratis. Dina pass sparas lokalt på den här enheten.';
     const badge = accountEl('accountBadge');
-    if (badge) badge.textContent = loggedIn ? 'Synk' : 'Gratis';
+    if (badge) badge.textContent = loggedIn ? (pending ? 'Ej verifierad' : 'Synk') : 'Gratis';
     if (els.accountNavBtn) els.accountNavBtn.title = loggedIn ? 'Konto och inställningar' : 'Gratis · Konto och inställningar';
     const form = accountEl('accountForm');
     const panel = accountEl('accountLoggedIn');
@@ -5973,7 +5995,7 @@
     const coolingDown = accountCooldownMs() > 0;
     for (const id of ['accountLoginBtn', 'accountSyncBtn', 'accountForgotBtn']) {
       const btn = accountEl(id);
-      if (btn) btn.disabled = accountBusy || accountSyncing || coolingDown;
+      if (btn) btn.disabled = accountBusy || accountSyncing || coolingDown || (id==='accountSyncBtn' && pending);
     }
     for (const id of ['landingCreate', 'landingLogin', 'landingGuest', 'landingBack', 'landingChange', 'accountGuestLogin', 'accountGuestCreate']) {
       const btn = accountEl(id);
@@ -5996,7 +6018,8 @@
     const known = {
       invalid_email: 'Ange en giltig e-postadress.',
       password_too_short: 'Lösenordet måste vara minst 8 tecken.',
-      email_taken: 'Det finns redan ett konto med den e-postadressen. Logga in i stället.',
+      email_taken: 'Om kontot redan finns kan du logga in eller återställa lösenordet.',
+      email_not_verified: 'Bekräfta din e-postadress innan molnsynk. Lokal data finns kvar.',
       invalid_credentials: 'Fel e-post eller lösenord.',
       unauthorized: 'Sessionen har gått ut. Logga in igen — lokal data finns kvar.',
       payload_too_large: 'Datan är för stor för att synka.',
@@ -6020,7 +6043,7 @@
   // session: den session anropet hör till. Token tas från den (aldrig från
   // en nyare session som hunnit loggas in), och 401 rensar bara om den
   // fortfarande är aktuell.
-  async function accountFetch(path, { method = 'GET', body = null, auth = true, session = accountSession } = {}) {
+  async function accountFetch(path, { method = 'GET', body = null, auth = true, session = accountSession, separateRateLimit = false } = {}) {
     // Skicka aldrig en utgången token; behandla som 401 direkt.
     if (auth && session?.token) {
       const expiresMs = sessionExpiresAtMs(session);
@@ -6096,6 +6119,7 @@
       token: typeof token === 'string' ? token : '',
       userId: rawId === null || rawId === undefined ? '' : String(rawId),
       email: String(email || ''), expiresAt,
+      emailVerified: typeof payload?.user?.emailVerified === 'boolean' ? payload.user.emailVerified : null,
     };
   }
 
@@ -6398,6 +6422,17 @@
   async function syncAccount(mode = 'reconcile', allowOwnerPrompt = false) {
     const session = accountSession;
     if (!session?.token || accountMaintenance) return false;
+    // Unverified users never send training data to the server. An old cached
+    // session must refresh /me first; a verified session is still enforced server-side.
+    if (session.emailVerified !== true) {
+      try {
+        await refreshVerification(session);
+        if (accountSession !== session || session.emailVerified !== true) return false;
+      } catch (error) {
+        if (accountSession === session) setAccountStatus(error.message || 'Kontostatus kunde inte kontrolleras.');
+        return false;
+      }
+    }
     const cooldownMs = accountCooldownMs();
     if (cooldownMs > 0) {
       // 429: ingen förfrågan under cooldown; ett (1) nytt försök efteråt.
@@ -6464,7 +6499,7 @@
   }
 
   scheduleAccountSync = () => {
-    if (!accountSession?.token || accountSuppressSync || accountMaintenance) return;
+    if (!accountSession?.token || accountSession.emailVerified !== true || accountSuppressSync || accountMaintenance) return;
     const session = accountSession;
     claimLocalDataForSession(session);
     // Annat kontos data: schemalägg aldrig automatisk uppladdning.
@@ -6502,6 +6537,12 @@
       const payload = await accountFetch(path, { method: 'POST', body: { email, password }, auth: false });
       clearPasswordField();
       password = '';
+      if (path.endsWith('register') && payload?.ok===true && !payload.token) {
+        showLandingMode('login');
+        accountEl('accountEmail').value=email;
+        setAccountStatus('Om kontot kunde skapas skickas en bekräftelselänk. Logga in med ditt lösenord; kolla inkorgen och skräpposten.');
+        return;
+      }
       const account = extractAccount(payload, email);
       if (!account.token) throw new Error('Servern returnerade ingen session. Försök igen.');
       if (account.expiresAt && Date.parse(account.expiresAt) <= Date.now()) {
@@ -6509,7 +6550,7 @@
       }
       accountSession = {
         token: account.token, userId: account.userId || '', email: account.email || email,
-        revision: null, expiresAt: account.expiresAt,
+        revision: null, expiresAt: account.expiresAt, emailVerified:account.emailVerified,
       };
       saveAccountSession();
       guestMode = false;
@@ -6524,7 +6565,7 @@
       if (!loadDataOwner() || ownerMatchesSession(loadDataOwner(), accountSession)) bindDataOwnerToSession(accountSession);
       armSessionExpiryTimer();
       accountBusy = false;
-      renderAccount('Inloggad. Synkar…');
+      renderAccount(account.emailVerified===false?'Inloggad. Bekräfta e-postadressen för molnsynk.':'Inloggad. Synkar…');
       // Login/register: tillhör lokal data ett annat konto krävs ett
       // uttryckligt val här — aldrig automatisk uppladdning till nya kontot.
       await syncAccount('reconcile', true);
@@ -6711,9 +6752,11 @@
     if (!session) return;
     try {
       if (localDataOwnerMismatch(session)) throw new Error('Byt till rätt lokal profil innan du exporterar.');
-      const [me, cloud] = await Promise.all([accountFetch('/me',{session}),accountFetch('/sync',{session})]);
+      const me = await accountFetch('/me',{session});
       assertSessionCurrent(session);
       const user = me?.user;
+      const cloud = user?.emailVerified===false ? {data:null,revision:0} : await accountFetch('/sync',{session});
+      assertSessionCurrent(session);
       if (!user || String(user.id) !== String(session.userId)) throw new Error('Kontot kunde inte verifieras.');
       const local = sanitizeData(data);
       // Local and server snapshots are exported separately so conflicts cannot
@@ -6721,7 +6764,7 @@
       const exported = {
         ...local,
         trainingDays: Object.fromEntries(local.templates.map(t=>[t.id,trainingDays(t.id)])),
-        account: {id:String(user.id),email:String(user.email||''),createdAt:typeof user.createdAt==='string'?user.createdAt:null},
+        account: {id:String(user.id),email:String(user.email||''),createdAt:typeof user.createdAt==='string'?user.createdAt:null,emailVerified:user.emailVerified===true},
         cloud: {data:cloud?.data ? sanitizeData(cloud.data) : null, revision:Number.isInteger(cloud?.revision)?cloud.revision:null},
         exportedAt: new Date().toISOString(),
       };
@@ -6730,6 +6773,83 @@
     } catch (error) {
       setAccountStatus((error.message || 'Fullständig export misslyckades.')+' Lokal export finns under Data & uppdatering.');
     } finally { finishAccountMaintenance(); }
+  }
+
+  // --- Email verification ---
+  async function refreshVerification(session=accountSession) {
+    if (!session?.token) return false;
+    const me=await accountFetch('/me',{session});
+    assertSessionCurrent(session);
+    session.emailVerified=typeof me?.user?.emailVerified==='boolean'?me.user.emailVerified:null;
+    saveAccountSession();
+    renderAccount();
+    if (session.emailVerified!==true) {
+      setAccountStatus(session.emailVerified===false?'Bekräfta e-postadressen. Dina pass sparas lokalt.':'Kontostatus kunde inte verifieras. Lokal data finns kvar.');
+      return false;
+    }
+    return true;
+  }
+
+  async function resendVerification() {
+    if(!accountSession?.token||verificationBusy||Date.now()<verificationRetryUntil) return;
+    const session=accountSession;verificationBusy=true;renderAccount();
+    const status=accountEl('verificationStatus');
+    try {
+      await accountFetch('/auth/verify/resend',{method:'POST',body:{},session,separateRateLimit:true});
+      if(accountSession===session) status.textContent='Om e-postadressen inte är bekräftad skickas en ny länk. Kolla inkorgen och skräpposten.';
+    } catch(error) {
+      if(accountSession===session) status.textContent=error.message||'Kunde inte skicka länken.';
+      if(error.status===429) {verificationRetryUntil=Date.now()+error.retryAfterMs;window.setTimeout(()=>renderAccount(),error.retryAfterMs+100);}
+    } finally {verificationBusy=false;renderAccount();}
+  }
+
+  async function checkVerification() {
+    if(!accountSession?.token||verificationBusy) return;
+    const session=accountSession;verificationBusy=true;renderAccount();
+    try {
+      const confirmed=await refreshVerification(session);
+      if(confirmed) { setAccountStatus('E-postadressen är bekräftad.'); await syncAccount('reconcile',true); }
+      else accountEl('verificationStatus').textContent='E-postadressen är inte bekräftad ännu.';
+    } catch(error) {accountEl('verificationStatus').textContent=error.message||'Kunde inte kontrollera status.';}
+    finally {verificationBusy=false;renderAccount();}
+  }
+
+  function openVerificationView(query='') {
+    // Capture the fragment token and immediately remove it from browser history.
+    if(query) { try { verificationToken=new URLSearchParams(query).get('token')||''; } catch { verificationToken=''; } }
+    if(window.location.hash!=='#/verify') window.history.replaceState(null,'','#/verify');
+    authOverlay=true;
+    showLandingMode('verify');
+    renderAccount();
+    accountEl('verifySubmitBtn').hidden=false;
+    accountEl('verifySubmitBtn').disabled=!verificationToken;
+    accountEl('verifyContinueBtn').hidden=false;
+    accountEl('verifyLinkStatus').textContent=verificationToken?'':'Länken saknar en giltig kod. Logga in och begär en ny.';
+  }
+
+  async function confirmVerificationLink() {
+    if(!verificationToken||verificationBusy)return;
+    verificationBusy=true;accountEl('verifySubmitBtn').disabled=true;
+    try {
+      const result=await accountFetch('/auth/verify/confirm',{method:'POST',body:{token:verificationToken},auth:false,separateRateLimit:true});
+      if(result?.ok!==true) throw new Error('Verification failed');
+      verificationToken='';
+      accountEl('verifySubmitBtn').hidden=true;
+      accountEl('verifyLinkStatus').textContent='Din e-postadress är bekräftad!';
+    } catch {
+      accountEl('verifyLinkStatus').textContent='Länken är ogiltig eller har gått ut. Logga in och skicka en ny länk om det behövs.';
+    } finally {verificationBusy=false;accountEl('verifySubmitBtn').disabled=!verificationToken;}
+  }
+
+  function leaveVerificationFlow() {
+    if(verificationBusy)return;
+    verificationToken='';
+    authOverlay=false;
+    const loggedIn=Boolean(accountSession?.token);
+    window.history.replaceState(null,'',loggedIn||guestMode?'#/account':'#/');
+    showLandingMode(loggedIn||guestMode?'start':'login',{focus:false});
+    renderAccount();
+    if(loggedIn) checkVerification();
   }
 
   // --- Lösenordsåterställning ---
@@ -6877,6 +6997,10 @@
       if ((updated?.token || '') !== (accountSession?.token || '')) window.location.reload();
     });
     accountEl('accountLogoutBtn')?.addEventListener('click', accountLogout);
+    accountEl('verificationResendBtn')?.addEventListener('click',resendVerification);
+    accountEl('verificationCheckBtn')?.addEventListener('click',checkVerification);
+    accountEl('verifySubmitBtn')?.addEventListener('click',confirmVerificationLink);
+    accountEl('verifyContinueBtn')?.addEventListener('click',leaveVerificationFlow);
     accountEl('accountChangePasswordForm')?.addEventListener('submit', changeAccountPassword);
     accountEl('accountPasswordDetails')?.addEventListener('toggle', event=>{if(!event.target.open) for (const id of ['accountCurrentPassword','accountNewPassword','accountNewPasswordConfirm']) accountEl(id).value = '';});
     accountEl('accountDeleteBtn')?.addEventListener('click', openAccountDelete);
@@ -6894,7 +7018,7 @@
     if (accountSession?.token && (!loadDataOwner() || ownerMatchesSession(loadDataOwner(), accountSession))) bindDataOwnerToSession(accountSession);
     accountGateReady = true;
     armSessionExpiryTimer(); // rensar direkt om sessionen redan gått ut
-    if (/^#\/reset(?:\?|$)/.test(window.location.hash)) handleRoute();
+    if (/^#\/(reset|verify)(?:\?|$)/.test(window.location.hash)) handleRoute();
     renderAccount(accountSession?.token ? 'Inloggad.' : guestMode ? 'Gratis · data sparas lokalt. Exportera som backup.' : '');
     if (!accountSession?.token) return;
     if (accountCooldownMs() > 0) { syncAccount('reconcile'); return; }
@@ -6906,8 +7030,9 @@
         const email = me?.user?.email || me?.email || me?.account?.email;
         const userId = me?.user?.id ?? me?.userId ?? me?.account?.id;
         if (email) session.email = String(email);
+        session.emailVerified=typeof me?.user?.emailVerified==='boolean'?me.user.emailVerified:null;
         if (userId !== null && userId !== undefined) session.userId = String(userId);
-        if (email || (userId !== null && userId !== undefined)) saveAccountSession();
+        saveAccountSession();
         renderAccount();
         // Appstart synkar aldrig upp ett annat kontos data och visar ingen
         // dialog direkt; statusen förklarar och Synka-knappen ger valet.

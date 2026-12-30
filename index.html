@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=115">
-  <link rel="stylesheet" href="mobile.css?v=115">
-  <link rel="stylesheet" href="auth.css?v=115">
-  <script src="app.js?v=115" defer></script>
+  <link rel="stylesheet" href="styles.css?v=116">
+  <link rel="stylesheet" href="mobile.css?v=116">
+  <link rel="stylesheet" href="auth.css?v=116">
+  <script src="app.js?v=116" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -65,6 +65,13 @@
       <div class="switch"><span id="landingQuestion">Ny på Gymlogg?</span><button type="button" class="link" id="landingChange">Skapa konto</button></div>
       <div class="foot">Du kan använda Gymlogg gratis utan konto.<br>Med konto kan du även synka mellan enheter.</div>
     </section>
+    <section id="landingVerify" aria-labelledby="verifyHeading" hidden>
+      <h1 id="verifyHeading" tabindex="-1">Bekräfta e-post<em>.</em></h1>
+      <p>Bekräfta din e-postadress för att använda molnsynk.</p>
+      <button id="verifySubmitBtn" class="cta" type="button">Bekräfta e-postadress</button>
+      <p id="verifyLinkStatus" class="landing-message" role="status" aria-live="polite"></p>
+      <button id="verifyContinueBtn" class="link" type="button" hidden>Fortsätt till Gymlogg</button>
+    </section>
     <section id="landingReset" aria-labelledby="resetHeading" hidden>
       <h1 id="resetHeading" tabindex="-1">Nytt lösenord<em>.</em></h1>
       <p class="reset-desc">Välj ett nytt lösenord för ditt konto.</p>
@@ -97,6 +104,15 @@
   </header>
 
   <main class="app-shell" hidden inert>
+    <section id="verificationBanner" class="verification-banner" aria-labelledby="verificationBannerHeading" hidden>
+      <strong id="verificationBannerHeading">Bekräfta din e-postadress</strong>
+      <p>Du kan träna och spara lokalt. Molnsynk aktiveras när e-posten är bekräftad.</p>
+      <div class="verification-actions">
+        <button id="verificationResendBtn" class="ghost" type="button">Skicka igen</button>
+        <button id="verificationCheckBtn" class="primary" type="button">Kontrollera status</button>
+      </div>
+      <p id="verificationStatus" role="status" aria-live="polite"></p>
+    </section>
     <div id="overviewView" class="view overview-view home-view">
       <p id="homeDate" class="home-date"></p>
       <h2 class="home-title">Redo för nästa pass?</h2>
