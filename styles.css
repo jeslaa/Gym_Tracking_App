@@ -6458,3 +6458,26 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
 
 /* v101: hidden views must never stack */
 .view[hidden],main [hidden]{display:none!important}
+
+/* Lösenordsåterställning: v103 platta kort, hierarkisk rounding
+   (kort 18 > knappar 13 > inputs/status 12), lime accent. */
+.account-forgot-btn{
+  justify-self:start;min-height:44px;padding:8px 2px;
+  background:transparent !important;border:0 !important;
+  color:var(--lime) !important;font-size:13px;font-weight:650;text-align:left}
+.account-forgot-btn:disabled{opacity:.45}
+.account-forgot-btn:focus-visible,.reset-back-btn:focus-visible,
+.reset-submit-btn:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.reset-topbar{display:flex;align-items:center;gap:10px;min-width:0}
+/* Pil i cirkel: alltid centrerad */
+.reset-back-btn{
+  display:grid !important;place-items:center !important;
+  border-radius:50% !important;line-height:0}
+.reset-back-btn svg{display:block;width:17px;height:17px;margin:auto !important}
+.reset-form{display:grid;gap:10px;margin-top:14px;min-width:0}
+.reset-form input{background:var(--panel-2) !important;border-radius:12px !important}
+.reset-actions .reset-submit-btn{
+  background:var(--lime) !important;color:#18210b !important;
+  border:1px solid var(--lime) !important;font-weight:750}
+.reset-submit-btn:disabled{opacity:.5}
+.reset-status{margin-top:11px}

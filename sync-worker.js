@@ -1,9 +1,15 @@
 // Gymlogg account + sync API for Cloudflare Workers + D1.
 // Required D1 binding: DB (see sync-schema.sql). No secrets in code.
+// Password reset additionally needs env BREVO_API_KEY (Worker secret) and
+// env RESET_FROM_EMAIL (verified Brevo sender address).
 //
-// API (unchanged):
+// API:
 //   POST /auth/register {email, password} -> 201 {token, expiresAt, user}
 //   POST /auth/login    {email, password} -> 200 {token, expiresAt, user}
+//   POST /auth/password-reset/request {email} -> always 200 {ok:true}
+//        (generic: reveals neither account existence nor rate limiting)
+//   POST /auth/password-reset/confirm {token, password} -> 200 {ok:true}
+//        or generic 400 {error:"invalid_or_expired_token"}
 //   POST /auth/logout   (Bearer token)    -> 200 {ok:true}
 //   GET  /me            (Bearer token)    -> 200 {user}
 //   GET  /sync          (Bearer token)    -> 200 {data, revision, updatedAt}
@@ -17,7 +23,15 @@
 //
 // Hardening:
 // - Rate limits in D1 (fixed window, hashed bucket keys, no raw IP/email stored):
-//   login failures per email + per IP, register attempts per email + per IP.
+//   login failures per email + per IP, register attempts per email + per IP,
+//   password-reset requests per email + per IP (exceeding them is silent:
+//   the response stays the same generic 200, no token/mail is produced).
+// - Password reset: 32 random bytes, only the SHA-256 hash is stored, one
+//   active token per user (a new request atomically replaces the old one),
+//   60-minute expiry, single use (atomically claimed on confirm), and a
+//   successful reset deletes all of the user's sessions. The request work
+//   runs via ctx.waitUntil when available so response timing does not reveal
+//   whether an account exists or an email was sent.
 // - Security headers on every response, strict single-origin CORS.
 // - Sync data is validated against a strict whitelist and rebuilt field by
 //   field before storage, so token/Garmin/unknown fields can never be stored
@@ -35,15 +49,22 @@ const MAX_SESSIONS_PER_USER = 10;
 const PBKDF2_ITERATIONS = 100000; // Cloudflare Workers maximum for PBKDF2
 const SALT_BYTES = 32;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESET_TOKEN_BYTES = 32;
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 60 minutes
+const RESET_LINK_BASE = 'https://jeslaa.github.io/Gym_Tracking_App/#/reset?token=';
+const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
 
 // Rate limits: {limit, windowMs}. Login counts failures only (checked before
-// the attempt, recorded after a failure); register counts every attempt
-// (recorded atomically up front, so parallel bursts cannot slip past).
+// the attempt, recorded after a failure); register and password-reset count
+// every attempt (recorded atomically up front, so parallel bursts cannot
+// slip past).
 const RATE_LIMITS = {
   loginEmail: { limit: 10, windowMs: 15 * 60 * 1000 },
   loginIp: { limit: 30, windowMs: 15 * 60 * 1000 },
   registerEmail: { limit: 5, windowMs: 60 * 60 * 1000 },
   registerIp: { limit: 10, windowMs: 60 * 60 * 1000 },
+  resetEmail: { limit: 3, windowMs: 60 * 60 * 1000 },
+  resetIp: { limit: 10, windowMs: 60 * 60 * 1000 },
 };
 
 const SECURITY_HEADERS = {
@@ -588,6 +609,186 @@ async function handleLogin(request, db) {
   return json(request, 200, { token: session.token, expiresAt: session.expiresAt, user: publicUser(row) });
 }
 
+// --- Password reset ---
+
+// Sends the reset email via Brevo. Never throws and never logs the token,
+// the link, the recipient or the API key; failures are visible only in
+// server-side logs, the client response stays generic either way.
+async function sendPasswordResetEmail(env, email, token) {
+  if (!env.BREVO_API_KEY || !env.RESET_FROM_EMAIL) {
+    console.error('password reset email not sent: BREVO_API_KEY/RESET_FROM_EMAIL not configured');
+    return;
+  }
+  const link = RESET_LINK_BASE + encodeURIComponent(token);
+  const textContent = [
+    'Hej!',
+    '',
+    'Du har begärt att återställa lösenordet för ditt Gymlogg-konto.',
+    'Öppna länken nedan för att välja ett nytt lösenord:',
+    '',
+    link,
+    '',
+    'Länken gäller i 60 minuter och kan bara användas en gång.',
+    'Om du begär en ny länk slutar den här att fungera.',
+    '',
+    'Om du inte har begärt detta kan du ignorera det här mejlet.',
+    'Ditt lösenord ändras inte.',
+    '',
+    'Hälsningar',
+    'Gymlogg',
+  ].join('\n');
+  const htmlContent = [
+    '<p>Hej!</p>',
+    '<p>Du har begärt att återställa lösenordet för ditt Gymlogg-konto. ',
+    'Öppna länken nedan för att välja ett nytt lösenord:</p>',
+    `<p><a href="${link}">Återställ lösenordet</a></p>`,
+    `<p>${link}</p>`,
+    '<p>Länken gäller i 60 minuter och kan bara användas en gång. ',
+    'Om du begär en ny länk slutar den här att fungera.</p>',
+    '<p>Om du inte har begärt detta kan du ignorera det här mejlet. ',
+    'Ditt lösenord ändras inte.</p>',
+    '<p>Hälsningar<br>Gymlogg</p>',
+  ].join('');
+  try {
+    const response = await fetch(BREVO_SEND_URL, {
+      method: 'POST',
+      headers: {
+        'api-key': env.BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'Gymlogg', email: env.RESET_FROM_EMAIL },
+        to: [{ email }],
+        subject: 'Återställ ditt lösenord för Gymlogg',
+        textContent,
+        htmlContent,
+      }),
+    });
+    if (!response.ok) console.error('password reset email failed with status', response.status);
+  } catch (e) {
+    console.error('password reset email failed', e && e.message);
+  }
+}
+
+// All request-side work (rate limits, account lookup, token creation, mail).
+// Produces no client-visible result: the caller always answers the same
+// generic 200, whether the email is unknown/invalid, the request is rate
+// limited, or sending fails.
+async function processPasswordResetRequest(request, env, body) {
+  const db = env.DB;
+  const email = body && body.value ? normalizeEmail(body.value.email) : '';
+
+  const now = Date.now();
+  const buckets = [
+    { key: await rateBucketKey('reset:email', email.slice(0, 254)), ...RATE_LIMITS.resetEmail },
+    { key: await rateBucketKey('reset:ip', clientIp(request)), ...RATE_LIMITS.resetIp },
+  ];
+  let rateLimitedHit = false;
+  for (const bucket of buckets) {
+    const hit = await rateHit(db, bucket.key, bucket.windowMs, now);
+    if (hit.count > bucket.limit) rateLimitedHit = true;
+  }
+  await maybeCleanupRateLimits(db, now);
+  if (rateLimitedHit || !validEmail(email)) return;
+
+  const user = await db
+    .prepare('SELECT id, email FROM users WHERE email = ?')
+    .bind(email)
+    .first();
+  const token = bytesToBase64Url(randomBytes(RESET_TOKEN_BYTES));
+  const tokenHash = await sha256Hex(token);
+  if (!user) return; // Token generated and hashed anyway; nothing stored/sent.
+
+  const createdAt = new Date(now).toISOString();
+  const expiresAt = new Date(now + RESET_TOKEN_TTL_MS).toISOString();
+  // One active token per user (UNIQUE user_id): inserting replaces any
+  // previous token atomically, so old links stop working immediately.
+  // Only the SHA-256 hash is stored, never the token itself.
+  await db
+    .prepare(
+      `INSERT INTO password_reset_tokens (token_hash, user_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         token_hash = excluded.token_hash,
+         created_at = excluded.created_at,
+         expires_at = excluded.expires_at`,
+    )
+    .bind(tokenHash, user.id, createdAt, expiresAt)
+    .run();
+  await sendPasswordResetEmail(env, user.email, token);
+}
+
+async function handlePasswordResetRequest(request, env, ctx) {
+  let body = null;
+  try {
+    body = await readJsonBody(request);
+  } catch {
+    body = null;
+  }
+  if (body && (body.unsupportedMediaType || body.tooLarge || body.invalid)) body = null;
+  // Run the work in the background when possible so response timing reveals
+  // neither account existence nor whether an email was sent. Without a ctx
+  // (e.g. local tests) the same work is awaited; the response is identical.
+  const work = processPasswordResetRequest(request, env, body).catch((e) => {
+    console.error('password reset request failed', e && e.message);
+  });
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    try {
+      ctx.waitUntil(work);
+    } catch {
+      await work;
+    }
+  } else {
+    await work;
+  }
+  return json(request, 200, { ok: true });
+}
+
+async function handlePasswordResetConfirm(request, db) {
+  const body = await readJsonBody(request);
+  const invalid = bodyError(request, body);
+  if (invalid) return invalid;
+  const { token, password } = body.value;
+  // Unknown, malformed, expired and already-used tokens all get the exact
+  // same generic error.
+  const genericError = () => error(request, 400, 'invalid_or_expired_token');
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return genericError();
+
+  const tokenHash = await sha256Hex(token);
+  const row = await db
+    .prepare('SELECT user_id, expires_at FROM password_reset_tokens WHERE token_hash = ?')
+    .bind(tokenHash)
+    .first();
+  if (!row) return genericError();
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    await db.prepare('DELETE FROM password_reset_tokens WHERE token_hash = ?').bind(tokenHash).run();
+    return genericError();
+  }
+  // Validate the password before claiming the token, so a too-short password
+  // does not burn the (single-use) link.
+  if (!validPassword(password)) return error(request, 400, 'password_too_short');
+
+  const salt = randomBytes(SALT_BYTES);
+  const hash = await hashPassword(password, salt, PBKDF2_ITERATIONS);
+  // Atomically claim the token: exactly one confirm can win, even in parallel.
+  const claimed = await db
+    .prepare('DELETE FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ? RETURNING user_id')
+    .bind(tokenHash, new Date().toISOString())
+    .first();
+  if (!claimed) return genericError();
+
+  const userId = claimed.user_id;
+  await db
+    .prepare('UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ?, updated_at = ? WHERE id = ?')
+    .bind(bytesToBase64(hash), bytesToBase64(salt), PBKDF2_ITERATIONS, new Date().toISOString(), userId)
+    .run();
+  // Remove any other reset tokens and log out every existing session.
+  await db.prepare('DELETE FROM password_reset_tokens WHERE user_id = ?').bind(userId).run();
+  await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId).run();
+  return json(request, 200, { ok: true });
+}
+
 async function handleGetSync(request, db, userId) {
   const row = await db
     .prepare('SELECT data, revision, updated_at FROM sync_data WHERE user_id = ?')
@@ -650,13 +851,15 @@ async function handlePutSync(request, db, userId) {
 const ROUTES = {
   '/auth/register': ['POST'],
   '/auth/login': ['POST'],
+  '/auth/password-reset/request': ['POST'],
+  '/auth/password-reset/confirm': ['POST'],
   '/auth/logout': ['POST'],
   '/me': ['GET'],
   '/sync': ['GET', 'PUT'],
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -676,6 +879,8 @@ export default {
     try {
       if (path === '/auth/register') return await handleRegister(request, env.DB);
       if (path === '/auth/login') return await handleLogin(request, env.DB);
+      if (path === '/auth/password-reset/request') return await handlePasswordResetRequest(request, env, ctx);
+      if (path === '/auth/password-reset/confirm') return await handlePasswordResetConfirm(request, env.DB);
 
       const auth = await authenticate(request, env.DB);
       if (!auth) return error(request, 401, 'unauthorized');

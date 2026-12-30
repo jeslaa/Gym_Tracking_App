@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='110';
+  const APP_VERSION='104';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -171,6 +171,7 @@
     accountEmail: $('accountEmail'),
     accountPassword: $('accountPassword'),
     accountLoginBtn: $('accountLoginBtn'),
+    accountRegisterBtn: $('accountRegisterBtn'),
     accountLogoutBtn: $('accountLogoutBtn'),
     accountSyncBtn: $('accountSyncBtn'),
     accountForm: $('accountForm'),
@@ -239,7 +240,6 @@
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
-  let restStartedAt = null;
   const inlineStopwatches = []; // exakt en stoppurklocka per loggyta (snabblogg, mall)
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
@@ -393,7 +393,7 @@
     const value = exercise ? normalizeNote(exercise.note) : '';
     const fields = [];
     if (exercise && exercise.id === data.selectedExerciseId) fields.push(els.exerciseNote);
-    if (exercise && exercise.id === quickLogExerciseId && !quickLogOnSaved) fields.push(els.quickLogExerciseNote);
+    if (exercise && exercise.id === quickLogExerciseId) fields.push(els.quickLogExerciseNote);
     for (const field of fields) {
       if (field && document.activeElement !== field) field.value = value;
     }
@@ -677,28 +677,9 @@
       // så övningar kan läggas till/bytas ut i passet utan att mallen ändras.
       // Äldre sparade pass saknar listan och faller tillbaka på mallens.
       const sessionSeen = new Set();
-      // Utkast är lokal data och skickas aldrig som träningshistorik till molnet.
-      const rawDraft = raw.activeTemplateSession;
-      const draftExercises = sanitizeData({
-        exercises: Array.isArray(rawDraft.draftExercises) ? rawDraft.draftExercises : [],
-        workouts: [],
-      }).exercises.filter(exercise => !exerciseIds.has(exercise.id));
-      const draftIds = new Set([...exerciseIds, ...draftExercises.map(exercise => exercise.id)]);
-      const draftWorkouts = [];
-      const draftSeen = new Set();
-      for (const item of Array.isArray(rawDraft.draftWorkouts) ? rawDraft.draftWorkouts : []) {
-        if (!isPlainObject(item) || !draftIds.has(String(item.exerciseId)) || draftSeen.has(String(item.exerciseId))) continue;
-        const sets = (Array.isArray(item.sets) ? item.sets : []).filter(isPlainObject)
-          .map(set => ({ reps: Number(set.reps), weight: Number(set.weight) }))
-          .filter(set => Number.isInteger(set.reps) && set.reps > 0 && set.reps <= 1000 && Number.isFinite(set.weight) && set.weight >= 0 && set.weight <= 2000).slice(0,100);
-        if (!sets.length) continue;
-        draftSeen.add(String(item.exerciseId));
-        draftWorkouts.push({ exerciseId: String(item.exerciseId), sets, note: normalizeNote(item.note),
-          rir: normalizeRir(item.rir), exerciseNote: normalizeNote(item.exerciseNote) });
-      }
       const sessionExerciseIds = (Array.isArray(raw.activeTemplateSession.exerciseIds)
         ? raw.activeTemplateSession.exerciseIds : []).map(String)
-        .filter((id) => draftIds.has(id) && !sessionSeen.has(id) && sessionSeen.add(id));
+        .filter((id) => exerciseIds.has(id) && !sessionSeen.has(id) && sessionSeen.add(id));
       const exerciseIdsForSession = sessionExerciseIds.length
         ? sessionExerciseIds : [...template.exerciseIds];
       activeTemplateSession = {
@@ -710,7 +691,6 @@
           ? raw.activeTemplateSession.completedExerciseIds : []).map(String)
           .filter((id) => exerciseIdsForSession.includes(id) && !seen.has(id) && seen.add(id)),
         startedAt: String(raw.activeTemplateSession.startedAt || new Date().toISOString()),
-        draftWorkouts, draftExercises,
       };
     }
     const bodyWeights = [];
@@ -741,26 +721,6 @@
     return { exercises, workouts: mergedWorkouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
   }
 
-  let homeTemplateId = null;
-  let homeDate = '';
-  const weekdays = ['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
-  // Enhetens schema hålls utanför synkserverns fasta mallformat.
-  function trainingDays(id) {
-    if (!id) return [];
-    try {
-      const days = JSON.parse(localStorage.getItem('gymlogg-days-' + id));
-      return weekdays.map((_, i) => i).filter(i => Array.isArray(days) && days.includes(i));
-    } catch { return []; }
-  }
-
-  function homePasses() {
-    const day = (new Date().getDay() + 6) % 7;
-    const today = [], other = [];
-    for (const template of data.templates || []) {
-      (trainingDays(template.id).includes(day) ? today : other).push(template);
-    }
-    return { list: today.concat(other), today };
-  }
   let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
 
   function compactExercise(exercise) {
@@ -943,7 +903,7 @@
     els.storageInfo.textContent = text;
   }
 
-  async function saveData({ sync = true } = {}) {
+  async function saveData() {
     try {
       if (usingIndexedDb && db) {
         await writeDatabase();
@@ -952,7 +912,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeData(data)));
       }
       updateStorageInfo();
-      try { if (sync) scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
+      try { scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
       return true;
     } catch {
       showToast('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.');
@@ -1352,11 +1312,7 @@
         <span class="weekly-value">${total.sets} set · ${escapeHtml(formatKg(total.volume))}</span>
       </div>`;
     }).join('');
-    if (summary) {
-      const sets = [...totals.values()].reduce((sum, group) => sum + group.sets, 0);
-      summary.textContent = sets + ' set';
-      summary.hidden = false;
-    }
+    if (summary) summary.hidden = false;
     renderWeeklyHistory();
   }
 
@@ -1480,22 +1436,9 @@
 
   // Övningarna i det pågående passet. Faller tillbaka på mallens lista för
   // pass som startades innan sessionen fick en egen lista.
-  function newTemplateSession(template) {
-    return { templateId: template.id, exerciseIds: [...template.exerciseIds], date: localDateString(),
-      completedExerciseIds: [], startedAt: new Date().toISOString(), draftWorkouts: [], draftExercises: [] };
-  }
-
-  function sessionExercises(session = data.activeTemplateSession) {
-    return [...data.exercises, ...(session?.draftExercises || [])];
-  }
-
-  function draftWorkout(exerciseId, session = data.activeTemplateSession) {
-    return session?.draftWorkouts?.find(item => item.exerciseId === exerciseId) || null;
-  }
-
   function sessionExerciseIds(session = data.activeTemplateSession,
     template = session ? templateById(session.templateId) : null) {
-    const known = new Set(sessionExercises(session).map((exercise) => exercise.id));
+    const known = new Set(data.exercises.map((exercise) => exercise.id));
     const seen = new Set();
     const ids = (Array.isArray(session?.exerciseIds) ? session.exerciseIds : [])
       .map(String).filter((id) => known.has(id) && !seen.has(id) && seen.add(id));
@@ -1510,22 +1453,18 @@
     if (empty) empty.hidden = templates.length > 0;
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     list.innerHTML = templates.map((template) => {
-      const days = trainingDays(template.id);
       const names = template.exerciseIds.map((id) => byId.get(id)?.name).filter(Boolean);
       const isActive = data.activeTemplateSession?.templateId === template.id;
       return `<article class="template-card">
-        <span class="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></span><div class="template-card-main">
+        <div class="template-card-main">
           <strong class="template-name truncate" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</strong>
           <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
-          ${days.length ? `<span class="scheduled-days">${days.length === 7 ? 'Varje dag' : days.map(i => weekdays[i].slice(0,3)).join(' · ')}</span>` : ''}
+          <span class="template-exercises">${escapeHtml(names.join(' · '))}</span>
         </div>
         <div class="template-actions">
-          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}" aria-label="Redigera ${escapeHtml(template.name)}" title="Redigera">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
-          </button>
-          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}" aria-label="${isActive ? 'Fortsätt pass' : 'Starta pass'} – ${escapeHtml(template.name)}" title="${isActive ? 'Fortsätt pass' : 'Starta pass'}">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8a1 1 0 0 1 1.53-.85l11.3 7.2a1 1 0 0 1 0 1.7l-11.3 7.2A1 1 0 0 1 7 19.2Z"/></svg>
-          </button>
+          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>
+          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}">Redigera</button>
+          <button type="button" class="ghost" data-delete-template-id="${escapeHtml(template.id)}">Ta bort</button>
         </div>
       </article>`;
     }).join('');
@@ -1538,7 +1477,6 @@
     const template = session ? templateById(session.templateId) : null;
     const addSwapBtn = ensureTemplateAddSwapButton();
     if (addSwapBtn) addSwapBtn.hidden = !template;
-    if (els.templateFinishBtn) els.templateFinishBtn.disabled = !template;
     if (!template) {
       if (els.templateRunHeading) els.templateRunHeading.textContent = 'Mallar';
       if (els.templateRunMeta) els.templateRunMeta.textContent = 'Inget pågående pass.';
@@ -1553,26 +1491,25 @@
     if (els.templateRunHeading) { els.templateRunHeading.textContent = template.name; els.templateRunHeading.classList.remove('truncate'); }
     if (els.templateRunMeta) {
       els.templateRunMeta.textContent = `${formatDate(session.date)} · ${doneCount} av ${exerciseIds.length} klara`
-        + (exerciseIds.length && doneCount === exerciseIds.length ? ' · Redo att spara' : '') + ' · Utkast';
+        + (exerciseIds.length && doneCount === exerciseIds.length ? ' · Passet är klart' : '');
     }
     if (els.templateProgressFill) {
       els.templateProgressFill.style.width = `${exerciseIds.length ? (doneCount / exerciseIds.length) * 100 : 0}%`;
     }
-    const byId = new Map(sessionExercises(session).map((exercise) => [exercise.id, exercise]));
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     list.innerHTML = exerciseIds.map((id) => {
       const exercise = byId.get(id);
       if (!exercise) return '';
       const done = completed.has(id);
-      const draft = draftWorkout(id, session);
       return `<article class="template-run-item${done ? ' done' : ''}${id === nextId ? ' next' : ''}">
         <label class="template-done-label">
           <input type="checkbox" data-template-done-id="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="Markera ${escapeHtml(exercise.name)} som klar">
         </label>
         <span class="template-run-main">
           <strong>${escapeHtml(exercise.name)}</strong>
-          <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${draft ? ' · ' + draft.sets.length + ' set i utkast' : ''}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
+          <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
         </span>
-        <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">${draft ? 'Redigera' : 'Logga'}</button>
+        <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">Logga</button>
       </article>`;
     }).join('');
   }
@@ -1704,9 +1641,6 @@
     const categoriesEmpty = els.categoriesEmpty || $('categoriesEmpty');
     if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
-    const favorites = sorted.filter(item => item.favorite && !searching);
-    $('favoriteList').innerHTML = favorites.length ? '<h3 class="subhead">Favoriter</h3>' + favorites.map(item =>
-      `<button class="favorite-link" type="button" data-select-id="${escapeHtml(item.id)}"><span>★</span>${escapeHtml(item.name)}${circleChevron('category-chevron')}</button>`).join('') : '';
     const weeklyTotals = weeklyGroupTotals();
     const groups = MUSCLE_GROUPS.map((group) => {
       const all = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
@@ -2075,8 +2009,8 @@
     const advice = trend >= 2
       ? 'Progression uppåt – testa +2,5 kg eller +1 rep nästa pass.'
       : trend <= -2
-        ? 'Nedåt just nu – behåll vikten och sikta på fler reps med samma RIR.'
-        : 'Stabilt – en extra rep med samma RIR räcker för att kurvan ska stiga.';
+        ? 'Nedåt just nu – behåll vikten och sikta på fler reps eller lägre RIR.'
+        : 'Stabilt – en extra rep eller lägre RIR räcker för att kurvan ska stiga.';
     return `${base} Trend: ${trendText}. ${advice}`.trim();
   }
 
@@ -2142,10 +2076,6 @@
 
     if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
     const insightEl = els.progressionInsight || $('progressionInsight');
-    const goal = $('nextGoal');
-    goal.textContent = metric === 'volume'
-      ? (points.length > 1 ? 'Sedan förra passet · ' + formatSigned(latest - points[points.length - 2].value, 'kg') : 'Total vikt × reps för alla set')
-      : 'Nästa mål · ' + formatKg(latestPoint.weight) + ' × ' + (latestPoint.reps + 1) + ' reps';
     const insightText = progressionInsight(exercise, progressionPoints(exercise.id, 'strength'));
     if (insightEl) insightEl.textContent = insightText;
     if (els.progressionText) els.progressionText.textContent = metric === 'volume'
@@ -2295,6 +2225,13 @@
     if (analysisContent && weeklySection && !analysisContent.contains(weeklySection)) {
       analysisContent.appendChild(weeklySection);
     }
+    if (analysisContent && weeklySection && analysisContent.contains(weeklySection)) {
+      // På Analys-sidan är volymen själva innehållet: visa den utfälld.
+      const content = els.weeklyContent || $('weeklyContent');
+      const toggle = els.weeklyToggle || $('weeklyToggle');
+      if (content) content.hidden = false;
+      if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    }
     const accountContent = els.accountContent || $('accountContent');
     if (accountContent) {
       const dataCard = document.querySelector('.data-card')
@@ -2332,37 +2269,7 @@
     const homeNextPass = els.homeNextPass || $('homeNextPass');
     if (homeNextPass && !homeNextPass.dataset.bound) {
       homeNextPass.dataset.bound = '1';
-      function switchPass(step) {
-        const templates = homePasses().list;
-        if (templates.length < 2) return;
-        const selected = homeNextPass.querySelector('[data-home-start-template-id]')?.dataset.homeStartTemplateId;
-        const index = templates.findIndex(item => item.id === selected);
-        homeTemplateId = templates[(index + step + templates.length) % templates.length].id;
-        renderHomeNextPass();
-      }
-      let origin = null;
-      homeNextPass.addEventListener('touchstart', event => {
-        origin = event.touches.length === 1 ? event.touches[0] : null;
-      }, { passive: true });
-      homeNextPass.addEventListener('touchcancel', () => { origin = null; });
-      homeNextPass.addEventListener('touchend', event => {
-        if (!origin) return;
-        const dx = event.changedTouches[0].clientX - origin.clientX;
-        const dy = event.changedTouches[0].clientY - origin.clientY;
-        origin = null;
-        if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          if (event.cancelable) event.preventDefault();
-          switchPass(dx < 0 ? 1 : -1);
-        }
-      }, { passive: false });
       homeNextPass.addEventListener('click', async (event) => {
-        const arrow = event.target.closest('[data-pass-step]');
-        if (arrow) {
-          const step = Number(arrow.dataset.passStep);
-          switchPass(step);
-          if (!event.detail) homeNextPass.querySelector(`[data-pass-step="${step}"]`)?.focus({ preventScroll: true });
-          return;
-        }
         const start = event.target.closest('[data-home-start-template-id]');
         if (start) { await startTemplate(start.dataset.homeStartTemplateId); return; }
         const goTo = event.target.closest('[data-home-goto]');
@@ -2406,9 +2313,7 @@
   }
 
   function progressionRowHtml(prefix, dataAttribute, { exercise, latest, previous }) {
-    const change = previous ? (latest.weight === previous.weight
-      ? formatSigned(latest.reps - previous.reps, Math.abs(latest.reps - previous.reps) === 1 ? 'rep' : 'reps')
-      : formatWeightRepsChange(previous, latest)) : 'Första passet';
+    const change = previous ? formatWeightRepsChange(previous, latest) : 'Första passet';
     const direction = !previous ? 'is-first'
       : latest.value > previous.value ? 'is-up'
       : latest.value < previous.value ? 'is-down' : 'is-flat';
@@ -2416,7 +2321,7 @@
         ${progressIconPlate(`${prefix}-icon`)}
         <span class="${prefix}-main">
           <strong class="${prefix}-name">${escapeHtml(exercise.name)}</strong>
-          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))}</span>
+          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))} · ${escapeHtml(formatShortDate(latest.date))}</span>
         </span>
         <span class="${prefix}-change ${direction}">${escapeHtml(change)}</span>
         ${circleChevron(`${prefix}-chevron`)}
@@ -2447,43 +2352,6 @@
     return extra;
   }
 
-  let passHistoryExpanded = false;
-  let deletingTrainingDate = false;
-
-  async function deleteTrainingDate(date) {
-    if (deletingTrainingDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    const removed = data.workouts.filter(workout => workout.date === date);
-    if (!removed.length || !window.confirm(`Ta bort passet ${formatDate(date)}? Alla ${removed.length} loggade övningar det datumet tas bort från historik och progression. Passmallar påverkas inte.`)) return;
-    deletingTrainingDate = true;
-    const previous = data.workouts;
-    try {
-      data.workouts = data.workouts.filter(workout => workout.date !== date);
-      if (!await saveData()) { data.workouts = previous; render(); return; }
-      render(); prefillSetsForSelected();
-      showToast('Passet togs bort.', {
-        label: 'Ångra', onClick: async () => {
-          const beforeUndo = data.workouts;
-          const existingIds = new Set(data.workouts.map(item => item.id));
-          const validExercises = new Set(data.exercises.map(item => item.id));
-          const restored = removed.filter(item => validExercises.has(item.exerciseId)
-            && !existingIds.has(item.id) && !workoutForDate(item.exerciseId, item.date));
-          data.workouts = [...data.workouts, ...restored];
-          if (!await saveData()) { data.workouts = beforeUndo; render(); return; }
-          render(); prefillSetsForSelected(); showToast('Passet återställdes.');
-        },
-      });
-    } finally { deletingTrainingDate = false; }
-  }
-
-  document.addEventListener('click', event => {
-    const button = event.target.closest('#recentTraining [data-delete-training-date], #analysisExtra [data-delete-training-date], #analysisView [data-delete-training-date]');
-    if (button) { deleteTrainingDate(button.dataset.deleteTrainingDate); return; }
-    if (event.target.closest('[data-toggle-training-history]')) {
-      passHistoryExpanded = !passHistoryExpanded;
-      renderAnalysisExtra();
-    }
-  });
-
   function renderAnalysisExtra() {
     const extra = ensureAnalysisExtraSections();
     if (!extra) return;
@@ -2500,11 +2368,9 @@
       if (!byDate.has(workout.date)) byDate.set(workout.date, []);
       byDate.get(workout.date).push(workout);
     }
-    const allPasses = [...byDate.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-    const latestPasses = passHistoryExpanded ? allPasses : allPasses.slice(0, 5);
-    const historyToggle = allPasses.length > 5
-      ? `<button type="button" class="ghost training-history-toggle" data-toggle-training-history aria-expanded="${passHistoryExpanded}">${passHistoryExpanded ? 'Visa senaste 5' : 'Visa alla pass (' + allPasses.length + ')'}</button>`
-      : '';
+    const latestPasses = [...byDate.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 5);
     const passesHtml = latestPasses.length
       ? latestPasses.map(([date, workouts]) => {
         const names = [...new Set(workouts.map(
@@ -2512,17 +2378,18 @@
         const workingSets = workouts.reduce(
           (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
         const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
+        const shownNames = names.slice(0, 3).join(' · ')
+          + (names.length > 3 ? ` · +${names.length - 3}` : '');
         return `<article class="analysis-pass-item">
           <span class="analysis-pass-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
           <span class="analysis-pass-main">
             <strong class="analysis-pass-name">${escapeHtml(formatDate(date))}</strong>
             <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset · ${escapeHtml(formatKg(volume))}</span>
+            <span class="analysis-pass-exercises muted">${escapeHtml(shownNames)}</span>
           </span>
-          <button type="button" class="ghost training-delete-btn" data-delete-training-date="${escapeHtml(date)}" aria-label="Ta bort passet ${escapeHtml(formatDate(date))}" title="Ta bort pass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>
         </article>`;
       }).join('')
       : '<p class="empty analysis-pass-empty">Logga ett pass så visas dina senaste pass här.</p>';
-    $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">Senaste pass</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}` : '';
     extra.innerHTML = `<div class="analysis-section-heading section-heading">
         <h2 class="analysis-section-title">Övningsprogression</h2>
       </div>
@@ -2530,7 +2397,7 @@
       <div class="analysis-section-heading section-heading">
         <h2 class="analysis-section-title">Senaste pass</h2>
       </div>
-      <div class="analysis-pass-list">${passesHtml}</div>${historyToggle}`;
+      <div class="analysis-pass-list">${passesHtml}</div>`;
   }
 
   function renderHome() {
@@ -2550,13 +2417,10 @@
   function renderHomeNextPass() {
     const target = els.homeNextPass || $('homeNextPass');
     if (!target) return;
-    const byId = new Map(sessionExercises().map((exercise) => [exercise.id, exercise]));
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     const session = data.activeTemplateSession;
     const sessionTemplate = session ? templateById(session.templateId) : null;
-    const { list: templates, today } = homePasses();
-    const date = localDateString();
-    if (date !== homeDate) { homeDate = date; homeTemplateId = null; }
-    const template = templates.find(item => item.id === homeTemplateId) || sessionTemplate || templates[0];
+    const template = sessionTemplate || (data.templates || [])[0] || null;
     if (!template) {
       target.innerHTML = `<div class="home-next-pass-top">
           <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">Nästa pass</span>
@@ -2566,12 +2430,7 @@
         <button type="button" class="primary home-next-pass-btn" data-home-goto="#/templates">Skapa mall</button>`;
       return;
     }
-    const isActive = sessionTemplate?.id === template.id;
-    const pager = templates.length > 1 ? `<div class="pass-picker">
-      <button type="button" data-pass-step="-1" aria-label="Föregående pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <span>${templates.indexOf(template) + 1} / ${templates.length}</span>
-      <button type="button" data-pass-step="1" aria-label="Nästa pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-    </div>` : '';
+    const isActive = Boolean(sessionTemplate);
     const exerciseIds = isActive
       ? sessionExerciseIds(session, template) : [...(template.exerciseIds || [])];
     const exercises = exerciseIds.map((id) => byId.get(id)).filter(Boolean);
@@ -2580,17 +2439,22 @@
     // Arbetsset: senaste loggade antal set per övning (loggningens
     // standard är 3 set för en övning som aldrig loggats).
     const workingSets = exercises.reduce((sum, exercise) => {
-      const latest = (isActive ? draftWorkout(exercise.id, session) : null) || latestWorkout(exercise.id);
+      const latest = latestWorkout(exercise.id);
       return sum + (Array.isArray(latest?.sets) && latest.sets.length ? latest.sets.length : 3);
     }, 0);
     const meta = `${exercises.length} ${exercises.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset`
       + (isActive ? ` · ${doneCount} av ${exercises.length} klara` : '');
+    // Chips: max 3 övningar, resten som +N.
+    const chips = exercises.slice(0, 3).map((exercise) => `<span class="home-next-pass-chip chip${completed.has(exercise.id) ? ' is-done done' : ''}">${escapeHtml(exercise.name)}</span>`).join('')
+      + (exercises.length > 3
+        ? `<span class="home-next-pass-chip home-next-pass-chip-more chip">+${exercises.length - 3}</span>`
+        : '');
     target.innerHTML = `<div class="home-next-pass-top">
-        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : today.includes(template) ? 'Dagens pass' : 'Nästa pass'}</span>
-        ${pager}
+        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : 'Nästa pass'}</span>
       </div>
       <h3 class="home-next-pass-title">${escapeHtml(template.name)}</h3>
       <p class="home-next-pass-meta muted">${escapeHtml(meta)}</p>
+      <div class="home-next-pass-exercises home-next-pass-chips">${chips}</div>
       <button type="button" class="primary home-next-pass-btn" data-home-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>`;
   }
 
@@ -2664,8 +2528,7 @@
     if (!container) return;
     [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
-      row.querySelector('.set-number').textContent = number;
-      row.querySelector('.set-check')?.setAttribute('aria-label', 'Markera set ' + number + ' klart och starta vilan');
+      row.querySelector('.set-number').textContent = `Set ${number}`;
       row.querySelector('.remove-set-btn')
         .setAttribute('aria-label', `Ta bort set ${number}`);
       row.querySelector('.reps')
@@ -2706,27 +2569,6 @@
           <button type="button" class="stepper-btn" data-field="weight" data-step="2.5" aria-label="Öka vikt">+</button>
         </div>
       </div>`;
-    const fields = row.querySelector('.set-fields');
-    fields.prepend(fields.lastElementChild);
-    if (container === els.quickLogSets) {
-      const check = document.createElement('button');
-      check.type = 'button';
-      check.className = 'set-check';
-      check.textContent = '✓';
-      check.setAttribute('aria-pressed','false');
-      check.addEventListener('click', () => {
-        const done = check.getAttribute('aria-pressed') !== 'true';
-        check.setAttribute('aria-pressed', String(done));
-        // Starta om bara vilotid som vi själva har startat.
-        const resting = stopwatch.running && stopwatch.startedAt === restStartedAt;
-        if (done && !stopwatch.laps.length && (resting || (!stopwatch.running && !stopwatchElapsed()))) {
-          resetStopwatch();
-          toggleStopwatch();
-          restStartedAt = stopwatch.startedAt;
-        }
-      });
-      row.append(check);
-    }
     container.appendChild(row);
     renumberSets(container);
     return row;
@@ -2801,7 +2643,6 @@
   }
 
   function showView(view) {
-    if (view === 'overview' && currentView !== view) homeTemplateId = null;
     currentView = view;
     if (els.overviewView) { els.overviewView.hidden = view !== 'overview'; els.overviewView.style.setProperty('display', view !== 'overview' ? 'none' : 'grid', 'important'); }
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
@@ -2817,16 +2658,18 @@
     if (templateRunView) templateRunView.hidden = view !== 'templateRun';
     const analysisView = els.analysisView || $('analysisView');
     const accountView = els.accountView || $('accountView');
+    const resetView = $('resetView');
     if (analysisView) analysisView.hidden = view !== 'analysis';
     if (accountView) accountView.hidden = view !== 'account';
+    if (resetView) resetView.hidden = view !== 'reset';
     document.querySelectorAll('main .view').forEach((el) => { el.style.setProperty('display', el.hidden ? 'none' : 'grid', 'important'); });
     // v100: Analys bor på navStopwatch (ID oförändrat); Konto har ingen
     // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
-    const activeTab = view === 'exercise' ? (returnView === 'analysis' ? 'stopwatch' : returnView === 'templateRun' ? 'templates' : returnView)
+    const activeTab = view === 'exercise' ? returnView
       : view === 'templateRun' ? 'templates'
       : view === 'weight' ? 'garmin'
       : view === 'analysis' || view === 'stopwatch' ? 'stopwatch'
-      : view === 'account' ? null
+      : view === 'account' || view === 'reset' ? null
       : view;
     for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navGarmin || $('navGarmin'), 'garmin'], [els.navStopwatch, 'stopwatch']]) {
       if (!el) continue;
@@ -2853,8 +2696,14 @@
   }
 
   function handleRoute() {
-    // Deep links cannot open training views until a session is available.
-    if (document.body.classList.contains('account-required')) return;
+    // Lösenordsåterställning: #/reset?token=… Token fångas in i minnet och
+    // rensas ur URL:en direkt (openResetView); lämnas vyn rensas den helt.
+    const resetMatch = window.location.hash.match(/^#\/reset(?:\?(.+))?$/);
+    if (resetMatch) {
+      openResetView(resetMatch[1] || '');
+      return;
+    }
+    if (passwordResetToken || currentView === 'reset') clearPasswordReset();
     const match = window.location.hash.match(/^#\/exercise\/(.+)$/);
     if (match) {
       let id = match[1];
@@ -2887,13 +2736,13 @@
         window.history.replaceState(null, '', '#/templates');
         showView('templates'); render(); return;
       }
-      if (data.activeTemplateSession && data.activeTemplateSession.templateId !== template.id) {
-        window.history.replaceState(null, '', '#/templates/' + encodeURIComponent(data.activeTemplateSession.templateId) + '/run');
-        handleRoute(); return;
-      }
-      if (!data.activeTemplateSession) {
-        data.activeTemplateSession = newTemplateSession(template);
-        saveData({ sync: false });
+      if (data.activeTemplateSession?.templateId !== template.id) {
+        data.activeTemplateSession = {
+          templateId: template.id, exerciseIds: [...template.exerciseIds],
+          date: localDateString(), completedExerciseIds: [],
+          startedAt: new Date().toISOString(),
+        };
+        saveData();
       }
       showView('templateRun'); render();
       window.requestAnimationFrame(() => {
@@ -2972,7 +2821,7 @@
 
   async function openExercise(id, { focus = 'heading' } = {}) {
     if (!data.exercises.some((exercise) => exercise.id === id)) return false;
-    if (['overview', 'categories', 'templates', 'templateRun', 'analysis'].includes(currentView)) {
+    if (['overview', 'categories', 'templates', 'templateRun'].includes(currentView)) {
       returnView = currentView;
       if (currentView === 'overview') overviewScrollY = window.scrollY;
       else if (currentView === 'categories') categoriesScrollY = window.scrollY;
@@ -2990,7 +2839,7 @@
 
   function closeExercise() {
     if (window.location.hash.startsWith('#/exercise/')) {
-      window.location.hash = returnView === 'analysis' ? '#/analysis' : returnView === 'categories' ? '#/categories'
+      window.location.hash = returnView === 'categories' ? '#/categories'
         : returnView === 'templates' ? '#/templates'
         : returnView === 'templateRun' && data.activeTemplateSession
           ? `#/templates/${encodeURIComponent(data.activeTemplateSession.templateId)}/run` : '#/';
@@ -3055,14 +2904,6 @@
     showToast(message);
   }
 
-  $('favoriteList').addEventListener('click', handleExerciseListClick);
-  $('addExerciseToggle').addEventListener('click', () => {
-    const form = $('exercisesSection');
-    form.hidden = !form.hidden;
-    $('addExerciseToggle').setAttribute('aria-expanded', String(!form.hidden));
-    $('addExerciseToggle').textContent = form.hidden ? '＋ Lägg till' : 'Stäng';
-    if (!form.hidden) els.exerciseName.focus();
-  });
   els.exerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
@@ -3094,7 +2935,6 @@
       }
       data.activeTemplateSession.completedExerciseIds =
         (data.activeTemplateSession.completedExerciseIds || []).filter((id) => id !== exercise.id);
-      data.activeTemplateSession.draftWorkouts = (data.activeTemplateSession.draftWorkouts || []).filter(item => item.exerciseId !== exercise.id);
       if (!templateById(data.activeTemplateSession.templateId)) data.activeTemplateSession = null;
     }
     if (wasSelected) {
@@ -3466,7 +3306,6 @@
     persistExerciseNote(selectedExercise(), els.exerciseNote.value);
   });
   els.quickLogExerciseNote?.addEventListener('change', () => {
-    if (quickLogOnSaved) return;
     const exercise = data.exercises.find((item) => item.id === quickLogExerciseId);
     persistExerciseNote(exercise, els.quickLogExerciseNote.value);
   });
@@ -3513,7 +3352,7 @@
   }
 
   function openQuickLog(exerciseId, trigger = null, { onSaved = null, date = null } = {}) {
-    const exercise = (onSaved ? sessionExercises() : data.exercises).find((item) => item.id === exerciseId);
+    const exercise = data.exercises.find((item) => item.id === exerciseId);
     if (!exercise) return;
     if (!els.quickLogBackdrop || !els.quickLogSets) {
       openExercise(exerciseId, { focus: 'reps' });
@@ -3523,22 +3362,18 @@
     quickLogReturnFocus = trigger;
     quickLogOnSaved = onSaved;
     const logDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDateString();
-    const hint = els.quickLogExerciseNote?.closest('.field')?.querySelector('.exercise-note-optional');
-    if (hint) hint.textContent = onSaved ? '(sparas med passet)' : '(sparas alltid)';
-    const sessionDraft = onSaved ? draftWorkout(exercise.id) : null;
-    const sameDateWorkout = onSaved ? sessionDraft : workoutForDate(exercise.id, logDate);
+    const sameDateWorkout = workoutForDate(exercise.id, logDate);
     const latest = latestWorkout(exercise.id);
-    if (els.quickLogTitle) { els.quickLogTitle.textContent = exercise.name; els.quickLogTitle.classList.remove('truncate'); }
+    if (els.quickLogTitle) { els.quickLogTitle.textContent = 'Logga pass'; els.quickLogTitle.classList.remove('truncate'); }
     if (els.quickLogMeta) {
       els.quickLogMeta.textContent = sameDateWorkout
-        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · ${onSaved ? "Redigerar utkast" : "Redigerar passet"} ${formatDate(logDate)}`
+        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(logDate)}`
         : latest
           ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
           : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
     }
     if (els.quickLogDate) {
       els.quickLogDate.value = logDate;
-      els.quickLogDate.readOnly = Boolean(onSaved);
       els.quickLogDate.removeAttribute('aria-invalid');
     }
     if (els.quickLogNote) els.quickLogNote.value = sameDateWorkout?.note || '';
@@ -3546,20 +3381,10 @@
       els.quickLogRir.value = normalizeRir(sameDateWorkout?.rir) === null
         ? '' : String(normalizeRir(sameDateWorkout.rir));
     }
-    if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = sessionDraft ? sessionDraft.exerciseNote : normalizeNote(exercise.note);
+    if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = normalizeNote(exercise.note);
     if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets);
     else prefillSetsFromLatest(exercise, els.quickLogSets);
-    const session = onSaved && data.activeTemplateSession;
-    const context = $('sessionContext');
-    context.textContent = '';
-    if (session) {
-      const ids = sessionExerciseIds(session);
-      context.textContent = templateById(session.templateId).name + ' · Övning ' + (ids.indexOf(exercise.id)+1) + ' av ' + ids.length;
-    }
-    const hasNext = session && sessionExerciseIds(session).some(id => id !== exercise.id && !session.completedExerciseIds.includes(id));
-    els.quickLogSave.textContent = hasNext ? 'Spara och nästa' : onSaved ? 'Spara övning' : 'Spara pass';
     openModal(els.quickLogBackdrop, els.quickLogDialog);
-    els.quickLogDialog.scrollTop = 0;
   }
 
   function closeQuickLog() {
@@ -3568,7 +3393,6 @@
     quickLogExerciseId = null;
     quickLogReturnFocus = null;
     quickLogOnSaved = null;
-    if (els.quickLogDate) els.quickLogDate.readOnly = false;
     closeModal(els.quickLogBackdrop, els.quickLogDialog);
     focusReturn(trigger, exerciseId ? `[data-log-id="${CSS.escape(exerciseId)}"]` : null);
   }
@@ -3736,30 +3560,12 @@
   els.quickLogBackdrop?.addEventListener('click', (event) => {
     if (event.target === els.quickLogBackdrop) closeQuickLog();
   });
-  async function stageTemplateWorkout(exercise, sets, note, rir, exerciseNote) {
-    const session = data.activeTemplateSession;
-    if (!session || templateSessionSaving || !sessionExerciseIds(session).includes(exercise.id)) return false;
-    if (sets.length > 100 || sets.some(set => set.reps > 1000 || set.weight > 2000)) {
-      showToast('Kontrollera antal set, reps och vikt.');
-      return false;
-    }
-    const previous = snapshotData();
-    session.draftWorkouts = (session.draftWorkouts || []).filter(item => item.exerciseId !== exercise.id);
-    session.draftWorkouts.push({ exerciseId: exercise.id, sets: sets.map(set => ({...set})),
-      note: normalizeNote(note), rir: normalizeRir(rir), exerciseNote: normalizeNote(exerciseNote) });
-    if (!session.completedExerciseIds.includes(exercise.id)) session.completedExerciseIds.push(exercise.id);
-    if (!await saveData({ sync: false })) { data = previous; render(); return false; }
-    render();
-    hideToast(); // klarmarkeringen räcker; täck inte knappen Spara pass
-    return true;
-  }
-
   els.quickLogForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (quickLogSaving) return;
-    const exercise = (quickLogOnSaved ? sessionExercises() : data.exercises).find((item) => item.id === quickLogExerciseId);
+    const exercise = data.exercises.find((item) => item.id === quickLogExerciseId);
     if (!exercise) { closeQuickLog(); return; }
-    const date = quickLogOnSaved ? data.activeTemplateSession?.date : (els.quickLogDate?.value || '');
+    const date = els.quickLogDate?.value || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       if (els.quickLogDate) markInvalid(els.quickLogDate, 'Välj ett giltigt datum.');
       return;
@@ -3770,13 +3576,9 @@
     quickLogSaving = true;
     if (els.quickLogSave) els.quickLogSave.disabled = true;
     try {
-      const onSaved = quickLogOnSaved;
-      const exerciseNote = els.quickLogExerciseNote?.value ?? exercise.note;
-      const saved = onSaved
-        ? await stageTemplateWorkout(exercise, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null, exerciseNote)
-        : await persistExerciseNote(exercise, exerciseNote)
-          && await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null);
-      if (saved) {
+      if (!await persistExerciseNote(exercise, els.quickLogExerciseNote?.value ?? exercise.note)) return;
+      if (await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null)) {
+        const onSaved = quickLogOnSaved;
         closeQuickLog();
         if (onSaved) await onSaved(exercise.id);
       }
@@ -3933,7 +3735,7 @@
     const ids = sessionExerciseIds(session, template);
     const inSession = new Set(ids);
     const completed = new Set(session.completedExerciseIds || []);
-    const byId = new Map(sessionExercises(session).map((exercise) => [exercise.id, exercise]));
+    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
 
     document.querySelectorAll('[data-template-session-mode]').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.templateSessionMode === templateSessionEditorMode));
@@ -3991,7 +3793,7 @@
     const hint = $('templateSessionHint');
     if (hint) {
       hint.textContent = templateSessionEditorMode === 'swap'
-        ? 'Den nya övningen tar samma plats i passet. Den gamla övningens loggade set ligger kvar i utkastet.'
+        ? 'Den nya övningen tar samma plats i passet. Redan loggade set för den gamla övningen ligger kvar.'
         : 'Övningen läggs till sist i det här passet.';
     }
     const saveBtn = $('templateSessionSave');
@@ -4052,7 +3854,7 @@
         return;
       }
       nameInput?.removeAttribute('aria-invalid');
-      exercise = sessionExercises(session).find(item => item.name.trim().toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE')) || null;
+      exercise = findExerciseByName(name);
       if (exercise && ids.includes(exercise.id)) {
         markInvalid(nameInput, `${exercise.name} finns redan i passet.`);
         return;
@@ -4066,7 +3868,8 @@
           id: uid(), name, muscle, favorite: false,
           order: nextExerciseOrder(muscle), createdAt: new Date().toISOString(),
         };
-        session.draftExercises = [...(session.draftExercises || []), exercise];
+        data.exercises.push(exercise);
+        openCategoryGroup = muscle;
         created = true;
       }
     } else {
@@ -4084,7 +3887,7 @@
       const targetId = $('templateSessionSwapTarget')?.value || '';
       const index = ids.indexOf(targetId);
       if (index < 0) { data = snapshot; showToast('Välj vilken övning som ska bytas ut.'); return; }
-      const replaced = sessionExercises(session).find((item) => item.id === targetId);
+      const replaced = data.exercises.find((item) => item.id === targetId);
       ids[index] = exercise.id;
       // Den utbytta övningens loggade set rörs inte; bara klarmarkeringen
       // följer inte med till ersättaren.
@@ -4101,7 +3904,7 @@
     session.completedExerciseIds = (session.completedExerciseIds || [])
       .filter((id) => ids.includes(id));
 
-    if (!await saveData({ sync: false })) {
+    if (!await saveData()) {
       data = snapshot;
       render();
       refreshTemplateSessionEditor();
@@ -4111,13 +3914,7 @@
     closeTemplateSessionEditor();
     showToast(message, {
       label: 'Ångra',
-      onClick: async () => {
-        if (data.activeTemplateSession?.startedAt !== session.startedAt) return;
-        const current = data.activeTemplateSession;
-        data.activeTemplateSession = snapshot.activeTemplateSession;
-        if (!await saveData({ sync: false })) data.activeTemplateSession = current;
-        render(); showToast('Ändringen ångrades.');
-      },
+      onClick: () => restoreSnapshot(snapshot, 'Ändringen ångrades. Passet är som förut.'),
     });
     document.querySelector(`[data-template-log-id="${CSS.escape(exercise.id)}"]`)
       ?.focus({ preventScroll: true });
@@ -4126,10 +3923,6 @@
   function openTemplateEditor(templateId = null, trigger = null, presetName = '') {
     const template = templateId ? templateById(templateId) : null;
     editingTemplateId = template?.id || null;
-    $('templateEditorDelete').hidden = !template;
-    const days = trainingDays(template?.id);
-    $('templateDays').innerHTML = weekdays.map((name, i) =>
-      `<button type="button" aria-label="${name}" aria-pressed="${days.includes(i)}" data-day="${i}">${name.slice(0, 3)}</button>`).join('');
     templateDraftExerciseIds = template ? [...template.exerciseIds] : [];
     templateEditorReturnFocus = trigger;
     const title = els.templateEditorTitle || $('templateEditorTitle');
@@ -4152,69 +3945,34 @@
     focusReturn(trigger, '#newTemplateBtn');
   }
 
-  let templateSessionSaving = false;
   async function startTemplate(templateId) {
     const template = templateById(templateId);
-    if (!template || templateSessionSaving) return;
+    if (!template) return;
     if (data.activeTemplateSession && data.activeTemplateSession.templateId !== template.id
-        && !window.confirm('Ett annat pass pågår. Vill du kasta det osparade utkastet och starta det här passet? Tidigare sparad historik påverkas inte.')) return;
+        && !window.confirm('Ett annat pass pågår. Starta den här mallen i stället? Sparade pass ligger kvar.')) return;
     if (data.activeTemplateSession?.templateId !== template.id) {
       const previousSession = data.activeTemplateSession;
-      data.activeTemplateSession = newTemplateSession(template);
-      if (!await saveData({ sync: false })) { data.activeTemplateSession = previousSession; return; }
+      data.activeTemplateSession = {
+        templateId: template.id, exerciseIds: [...template.exerciseIds],
+        date: localDateString(), completedExerciseIds: [],
+        startedAt: new Date().toISOString(),
+      };
+      if (!await saveData()) { data.activeTemplateSession = previousSession; return; }
     }
-    homeTemplateId = template.id;
     templatesScrollY = window.scrollY;
     const target = `#/templates/${encodeURIComponent(template.id)}/run`;
     if (window.location.hash === target) handleRoute();
     else window.location.hash = target;
   }
 
-  async function endTemplateSession({ commit = false } = {}) {
-    const session = data.activeTemplateSession;
-    if (!session || templateSessionSaving) return;
-    const drafts = session.draftWorkouts || [];
-    if (commit && !drafts.length && !window.confirm('Inga nya set är loggade. Avsluta passet utan att spara något?')) return;
-    const overlaps = commit && drafts.filter(item => workoutForDate(item.exerciseId, session.date));
-    if (commit && overlaps.length && !window.confirm(`Det finns redan ${overlaps.length} övningsloggar detta datum. Spara de nya värdena i stället? Övriga övningar påverkas inte.`)) return;
-    templateSessionSaving = true;
-    if (els.templateFinishBtn) els.templateFinishBtn.disabled = true;
-    if (els.templateCancelBtn) els.templateCancelBtn.disabled = true;
-    const snapshot = snapshotData();
-    try {
-      if (commit) {
-        // Nya övningar får inte hamna i biblioteket förrän passet sparas.
-        for (const exercise of session.draftExercises || []) {
-          if (drafts.some(item => item.exerciseId === exercise.id)
-              && !data.exercises.some(item => item.id === exercise.id)) {
-            data.exercises.push({ ...exercise, order: nextExerciseOrder(exercise.muscle) });
-          }
-        }
-        for (const draft of drafts) {
-          const exercise = data.exercises.find(item => item.id === draft.exerciseId);
-          if (!exercise) continue;
-          let workout = workoutForDate(exercise.id, session.date);
-          if (!workout) {
-            workout = { id: uid(), exerciseId: exercise.id, date: session.date };
-            data.workouts.push(workout);
-          }
-          workout.sets = draft.sets.map(set => ({...set}));
-          if (draft.note) workout.note = draft.note; else delete workout.note;
-          if (draft.rir !== null) workout.rir = draft.rir; else delete workout.rir;
-          if (draft.exerciseNote) exercise.note = draft.exerciseNote; else delete exercise.note;
-        }
-      }
-      data.activeTemplateSession = null;
-      if (!await saveData({ sync: commit && drafts.length > 0 })) { data = snapshot; render(); return; }
-      render(); prefillSetsForSelected();
-      if (window.location.hash === '#/templates') handleRoute();
-      else window.location.hash = '#/templates';
-      showToast(commit && drafts.length ? `Passet sparades · ${drafts.length} övningar.` : commit ? 'Passet avslutades utan nya loggar.' : 'Passet avbröts. Utkastet togs bort.');
-    } finally {
-      templateSessionSaving = false;
-      if (els.templateFinishBtn) els.templateFinishBtn.disabled = false;
-      if (els.templateCancelBtn) els.templateCancelBtn.disabled = false;
-    }
+  async function endTemplateSession(message) {
+    const previousSession = data.activeTemplateSession;
+    data.activeTemplateSession = null;
+    if (!await saveData()) { data.activeTemplateSession = previousSession; render(); return; }
+    render();
+    if (window.location.hash === '#/templates') handleRoute();
+    else window.location.hash = '#/templates';
+    showToast(message);
   }
 
   els.newTemplateBtn?.addEventListener('click', () => openTemplateEditor(null, els.newTemplateBtn));
@@ -4225,23 +3983,19 @@
     if (start) { await startTemplate(start.dataset.startTemplateId); return; }
     const edit = event.target.closest('[data-edit-template-id]');
     if (edit) { openTemplateEditor(edit.dataset.editTemplateId, edit); return; }
-  });
-
-  $('templateEditorDelete').addEventListener('click', async () => {
-    const template = editingTemplateId && templateById(editingTemplateId);
-    if (!template) return;
-    const active = data.activeTemplateSession?.templateId === template.id;
-    const warning = active ? ' Det pågående passet avslutas också.' : '';
-    if (!window.confirm(`Ta bort passmallen ”${template.name}”?${warning} Sparad träningshistorik finns kvar.`)) return;
-    const snapshot = snapshotData();
-    data.templates = data.templates.filter(item => item.id !== template.id);
-    if (active) data.activeTemplateSession = null;
-    if (!await saveData()) { data = snapshot; render(); return; }
-    render();
-    closeTemplateEditor();
-    showToast(`${template.name} togs bort.`, {
-      label: 'Ångra', onClick: () => restoreSnapshot(snapshot, `${template.name} återställdes.`),
-    });
+    const remove = event.target.closest('[data-delete-template-id]');
+    if (remove) {
+      const template = templateById(remove.dataset.deleteTemplateId);
+      if (!template || !window.confirm(`Ta bort mallen ${template.name}?`)) return;
+      const snapshot = snapshotData();
+      data.templates = data.templates.filter((item) => item.id !== template.id);
+      if (data.activeTemplateSession?.templateId === template.id) data.activeTemplateSession = null;
+      if (!await saveData()) { data = snapshot; render(); return; }
+      render();
+      showToast(`${template.name} togs bort.`, {
+        label: 'Ångra', onClick: () => restoreSnapshot(snapshot, `${template.name} återställdes.`),
+      });
+    }
   });
 
   (els.templateRunView || $('templateRunView'))?.addEventListener('click', async (event) => {
@@ -4250,9 +4004,14 @@
       openQuickLog(log.dataset.templateLogId, log, {
         date: data.activeTemplateSession?.date || null,
         onSaved: async (exerciseId) => {
+          const session = data.activeTemplateSession;
+          if (session && !session.completedExerciseIds.includes(exerciseId)) {
+            session.completedExerciseIds.push(exerciseId);
+            await saveData();
+          }
           render();
           const next = document.querySelector('.template-run-item.next [data-template-log-id]');
-          if (currentView === 'templateRun') next?.click();
+          next?.focus({ preventScroll: true });
         },
       });
     }
@@ -4263,16 +4022,15 @@
     const id = checkbox.dataset.templateDoneId;
     const completed = new Set(data.activeTemplateSession.completedExerciseIds || []);
     if (checkbox.checked) completed.add(id); else completed.delete(id);
-    const previous = data.activeTemplateSession.completedExerciseIds;
     data.activeTemplateSession.completedExerciseIds = [...completed];
-    if (!await saveData({ sync: false })) { data.activeTemplateSession.completedExerciseIds = previous; renderTemplateRun(); return; }
+    if (!await saveData()) { renderTemplateRun(); return; }
     renderTemplateRun();
     document.querySelector(`[data-template-done-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   });
-  els.templateFinishBtn?.addEventListener('click', () => endTemplateSession({ commit: true }));
+  els.templateFinishBtn?.addEventListener('click', () => endTemplateSession('Passet avslutades.'));
   els.templateCancelBtn?.addEventListener('click', () => {
-    if (window.confirm('Avbryta passet? Alla osparade set i utkastet tas bort. Tidigare sparad historik påverkas inte.')) {
-      endTemplateSession();
+    if (window.confirm('Avbryta passet? Redan sparade övningar ligger kvar.')) {
+      endTemplateSession('Passet avbröts.');
     }
   });
 
@@ -4303,10 +4061,6 @@
       renderTemplateSelected();
     }
   });
-  $('templateDays').addEventListener('click', event => {
-    const button = event.target.closest('[data-day]');
-    if (button) button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
-  });
   els.templateEditorCancel?.addEventListener('click', (event) => {
     event.preventDefault(); closeTemplateEditor();
   });
@@ -4325,8 +4079,6 @@
     const duplicate = (data.templates || []).some((item) => item.id !== editingTemplateId
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
     if (duplicate) { if (nameInput) markInvalid(nameInput, 'En annan mall har redan det namnet.'); return; }
-    const templateId = editingTemplateId || uid();
-    const days = Array.from($('templateDays').querySelectorAll('[aria-pressed="true"]'), el => Number(el.dataset.day));
     const snapshot = snapshotData();
     const now = new Date().toISOString();
     if (editingTemplateId) {
@@ -4339,19 +4091,12 @@
     } else {
       data.templates = data.templates || [];
       data.templates.push({
-        id: templateId, name, exerciseIds: [...templateDraftExerciseIds], createdAt: now, updatedAt: now,
+        id: uid(), name, exerciseIds: [...templateDraftExerciseIds], createdAt: now, updatedAt: now,
       });
     }
     if (!await saveData()) { data = snapshot; render(); return; }
-    let savedDays = true;
-    try {
-      if (days.length) localStorage.setItem('gymlogg-days-' + templateId, JSON.stringify(days));
-      else localStorage.removeItem('gymlogg-days-' + templateId);
-    } catch { savedDays = false; }
-    homeTemplateId = null;
     render();
     closeTemplateEditor();
-    if (!savedDays) { showToast('Mallen sparades men schemat kunde inte sparas på enheten.'); return; }
     showToast(`${name} sparades.`);
   });
 
@@ -4499,7 +4244,7 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || document.body.classList.contains('account-required')) return;
+    if (event.key !== 'Escape') return;
     const sessionBackdrop = $('templateSessionExerciseBackdrop');
     if (sessionBackdrop && !sessionBackdrop.hidden) closeTemplateSessionEditor();
     else if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) closeTemplateEditor();
@@ -4833,10 +4578,7 @@
   els.stopwatchResetBtn?.addEventListener('click', resetStopwatch);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      renderStopwatch();
-      if (currentView === 'overview' && homeDate !== localDateString()) render();
-    }
+    if (document.visibilityState === 'visible') renderStopwatch();
   });
   ensureInlineStopwatches();
   syncStopwatchTimer();
@@ -4932,7 +4674,7 @@
   function bodyWeightChart(entries) {
     if (!entries.length) return '';
     const width = 360; const height = 200;
-    const margin = { left: 48, right: 16, top: 34, bottom: 30 };
+    const margin = { left: 42, right: 16, top: 22, bottom: 30 };
     const plotW = width - margin.left - margin.right;
     const plotH = height - margin.top - margin.bottom;
     const baseline = margin.top + plotH;
@@ -4957,8 +4699,8 @@
       body = `<path d="${line} L${coords.at(-1)[0].toFixed(1)},${baseline} L${coords[0][0].toFixed(1)},${baseline} Z" fill="url(#bodyWeightGradient)"/><path d="${line}" fill="none" stroke="url(#bodyWeightLine)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     const dots = coords.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === coords.length - 1 ? 5 : 3}" fill="#111113" stroke="${i === coords.length - 1 ? '#A3E635' : '#22D3EE'}" stroke-width="2.5"/>`).join('');
-    const [lx] = coords.at(-1);
-    const labelY = 16;
+    const [lx, ly] = coords.at(-1);
+    const labelY = ly < margin.top + 22 ? ly + 24 : ly - 14;
     const first = entries[0]; const latest = entries.at(-1);
     const periodChange = entries.length > 1 ? latest.weight - first.weight : 0;
     const changeText = entries.length > 1
@@ -5476,7 +5218,7 @@
   }
   initGarminOverview();
 
-  // Träningsvolym på Analys är stängd vid appstart.
+  // Weekly volume lives on Ny övning, collapsed by default on every app start.
   const weeklyToggle = els.weeklyToggle || $('weeklyToggle');
   const weeklyContent = els.weeklyContent || $('weeklyContent');
   if (weeklyContent) weeklyContent.hidden = true;
@@ -5508,90 +5250,10 @@
   let accountRateLimitStreak = 0; // för backoff när Retry-After saknas
   let accountCooldownTimer = null;
   let accountExpiryTimer = null;
-  let landingMode = 'start';
-  let accountGateReady = false;
-
-  function setLandingPasswordVisible(visible) {
-    const input = accountEl('accountPassword');
-    if (input) input.type = visible ? 'text' : 'password';
-    const eye = accountEl('landingEye');
-    eye?.setAttribute('aria-label', visible ? 'Dölj lösenord' : 'Visa lösenord');
-    eye?.setAttribute('aria-pressed', String(visible));
-    const slash = accountEl('landingEyeSlash');
-    if (slash) slash.style.display = visible ? '' : 'none';
-  }
-
-  function showLandingMode(mode, { focus = true, clearStatus = true } = {}) {
-    landingMode = mode;
-    const start = mode === 'start';
-    const signup = mode === 'register';
-    accountEl('landingIntro').hidden = !start;
-    accountEl('landingAuth').hidden = start;
-    accountEl('landingBack').hidden = start;
-    clearPasswordField();
-    if (clearStatus) {
-      accountEl('landingAuthStatus').textContent = '';
-      accountEl('landingIntroStatus').textContent = '';
-    }
-    if (start) {
-      accountEl('accountEmail').value = '';
-    } else {
-      const heading = accountEl('landingAuthHeading');
-      heading.textContent = signup ? 'Skapa konto' : 'Välkommen tillbaka';
-      const dot = document.createElement('em');
-      dot.textContent = '.';
-      heading.appendChild(dot);
-      accountEl('landingAuthDesc').textContent = signup
-        ? 'Spara dina pass och följ din utveckling från första setet.'
-        : 'Logga in för att fortsätta där du slutade.';
-      accountEl('accountPasswordHint').hidden = !signup;
-      const password = accountEl('accountPassword');
-      password.autocomplete = signup ? 'new-password' : 'current-password';
-      if (signup) {
-        password.minLength = 8;
-        password.setAttribute('aria-describedby', 'accountPasswordHint');
-      } else {
-        password.removeAttribute('minlength');
-        password.removeAttribute('aria-describedby');
-      }
-      accountEl('accountLoginBtn').textContent = signup ? 'Skapa konto' : 'Logga in';
-      accountEl('landingQuestion').textContent = signup ? 'Har du redan ett konto?' : 'Ny på Gymlogg?';
-      accountEl('landingChange').textContent = signup ? 'Logga in' : 'Skapa konto';
-    }
-    if (focus) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      accountEl(start ? 'landingIntroHeading' : 'landingAuthHeading')?.focus({ preventScroll: true });
-    }
-  }
-
-  function renderAccountGate(loggedIn) {
-    if (!accountGateReady) return;
-    const locked = !loggedIn;
-    const wasLocked = document.body.classList.contains('account-required');
-    const landing = accountEl('accountLanding');
-    const changed = landing.hidden === locked;
-    document.body.classList.toggle('account-required', locked);
-    landing.hidden = !locked;
-    for (const el of document.querySelectorAll('body > .app-header, body > main.app-shell, body > #bottomNav')) {
-      el.inert = locked;
-      el.hidden = locked;
-    }
-    if (locked && !wasLocked) {
-      // Never restore a modal/undo action belonging to the previous session.
-      document.querySelectorAll('.modal-backdrop').forEach(el => { el.hidden = true; });
-      document.body.classList.remove('modal-open');
-      hideToast();
-      window.history.replaceState(null, '', '#/');
-      showLandingMode('start');
-    }
-    if (loggedIn && (wasLocked || changed)) {
-      clearPasswordField();
-      accountEl('accountEmail').value = '';
-      accountEl('landingAuthStatus').textContent = '';
-      accountEl('landingIntroStatus').textContent = '';
-      handleRoute();
-    }
-  }
+  // Återställningstoken lever bara i minnet, aldrig i URL efter infångning,
+  // aldrig i lagring/export/synk.
+  let passwordResetToken = '';
+  let passwordResetBusy = false;
 
   function sessionExpiresAtMs(session = accountSession) {
     const ms = session?.expiresAt ? Date.parse(session.expiresAt) : NaN;
@@ -5708,7 +5370,6 @@
   function clearPasswordField() {
     const input = accountEl('accountPassword');
     if (input) input.value = '';
-    setLandingPasswordVisible(false);
   }
 
   // Utgången/nekad session: rensa token + lösenordsfält + väntande synk.
@@ -5757,19 +5418,16 @@
     if (!status) return;
     // Visa aldrig token/lösenord i status, även om ett fel skulle innehålla dem.
     let text = String(message || '');
-    for (const secret of [accountSession?.token, accountEl('accountPassword')?.value]) {
+    for (const secret of [accountSession?.token, passwordResetToken,
+      accountEl('accountPassword')?.value, accountEl('resetPassword')?.value,
+      accountEl('resetPasswordConfirm')?.value]) {
       if (secret && secret.length >= 4) text = text.split(secret).join('•••');
     }
     status.textContent = text;
-    if (!accountSession?.token) {
-      const target = accountEl(landingMode === 'start' ? 'landingIntroStatus' : 'landingAuthStatus');
-      if (target) target.textContent = text;
-    }
   }
 
   function renderAccount(message) {
     const loggedIn = Boolean(accountSession?.token);
-    renderAccountGate(loggedIn);
     const form = accountEl('accountForm');
     const panel = accountEl('accountLoggedIn');
     const userEmail = accountEl('accountUserEmail');
@@ -5777,13 +5435,9 @@
     if (panel) panel.hidden = !loggedIn;
     if (userEmail) userEmail.textContent = loggedIn ? (accountSession.email || '') : '';
     const coolingDown = accountCooldownMs() > 0;
-    for (const id of ['accountLoginBtn', 'accountSyncBtn']) {
+    for (const id of ['accountLoginBtn', 'accountRegisterBtn', 'accountSyncBtn', 'accountForgotBtn']) {
       const btn = accountEl(id);
       if (btn) btn.disabled = accountBusy || accountSyncing || coolingDown;
-    }
-    for (const id of ['landingCreate', 'landingLogin', 'landingBack', 'landingChange']) {
-      const btn = accountEl(id);
-      if (btn) btn.disabled = accountBusy;
     }
     const logoutBtn = accountEl('accountLogoutBtn');
     if (logoutBtn) logoutBtn.disabled = accountBusy; // utloggning lokalt alltid möjlig
@@ -5905,7 +5559,7 @@
       exercises: data.exercises || [],
       workouts: data.workouts || [],
       templates: data.templates || [],
-      activeTemplateSession: null, // utkast är enhetslokala tills passet sparas
+      activeTemplateSession: data.activeTemplateSession || null,
       selectedExerciseId: data.selectedExerciseId || null,
       bodyWeights: data.bodyWeights || [],
     });
@@ -5920,7 +5574,6 @@
   function canonicalSync(value) {
     const clone = { ...value };
     delete clone.selectedExerciseId; // val per enhet ska inte skapa konflikt
-    delete clone.activeTemplateSession; // utkast är lokala, även gamla synkade sessioner
     const sort = (v) => {
       if (Array.isArray(v)) return v.map(sort);
       if (isPlainObject(v)) {
@@ -5970,15 +5623,6 @@
     }
     const sanitized = sanitizeData(serverData); // kastar vid ogiltig data -> lokal data orörd
     const previousData = snapshotData();
-    sanitized.activeTemplateSession = null;
-    if (previousData.activeTemplateSession && !ownerApproved) {
-      const before = previousData.activeTemplateSession;
-      const localIds = new Set([...sanitized.exercises, ...(before.draftExercises || [])].map(item => item.id));
-      const compatible = sanitized.templates.some(item => item.id === before.templateId)
-        && [...(before.exerciseIds || []), ...(before.draftWorkouts || []).map(item => item.exerciseId)].every(id => localIds.has(id));
-      if (!compatible) throw new Error('Spara eller avbryt ditt pågående pass innan molndatan hämtas.');
-      sanitized.activeTemplateSession = before;
-    }
     const previousHistoryExpanded = historyExpanded;
     const previousHistoryVisibleCount = historyVisibleCount;
     let saved = false;
@@ -6337,40 +5981,157 @@
     }
   }
 
+  // --- Lösenordsåterställning ---
+  // Generiskt svar oavsett utfall: avslöjar aldrig om kontot finns.
+  const RESET_REQUEST_MESSAGE = 'Om det finns ett konto med den e-postadressen '
+    + 'skickas en återställningslänk dit. Kolla inkorgen (och skräpposten).';
+  const RESET_ERROR_MESSAGE = 'Länken är ogiltig eller har gått ut, eller så '
+    + 'gick det inte att spara. Begär en ny återställningslänk och försök igen.';
+
+  async function accountForgotPassword() {
+    if (accountBusy) return;
+    const email = String(accountEl('accountEmail')?.value || '').trim();
+    clearPasswordField();
+    if (!email || !email.includes('@')) {
+      setAccountStatus('Ange din e-postadress ovan först, tryck sedan på Glömt lösenord?.');
+      return;
+    }
+    accountBusy = true;
+    renderAccount('Skickar…');
+    try {
+      await accountFetch('/auth/password-reset/request', {
+        method: 'POST', body: { email }, auth: false,
+      });
+    } catch { /* generiskt svar nedan oavsett fel/429/nätverk */ }
+    accountBusy = false;
+    renderAccount(RESET_REQUEST_MESSAGE);
+  }
+
+  function setResetStatus(message) {
+    const status = accountEl('resetStatus');
+    if (!status) return;
+    let text = String(message || '');
+    for (const secret of [passwordResetToken, accountEl('resetPassword')?.value,
+      accountEl('resetPasswordConfirm')?.value]) {
+      if (secret && secret.length >= 4) text = text.split(secret).join('•••');
+    }
+    status.textContent = text;
+  }
+
+  function clearResetFields() {
+    for (const id of ['resetPassword', 'resetPasswordConfirm']) {
+      const input = accountEl(id);
+      if (input) input.value = '';
+    }
+  }
+
+  // Rensar token (minne + URL) och fält. Lokal data/synk rörs aldrig.
+  function clearPasswordReset() {
+    passwordResetToken = '';
+    clearResetFields();
+    if (window.location.hash.startsWith('#/reset')
+        && window.location.hash !== '#/reset') {
+      window.history.replaceState(null, '', '#/reset');
+    }
+  }
+
+  function openResetView(query = '') {
+    let token = '';
+    try { token = new URLSearchParams(query).get('token') || ''; } catch { token = ''; }
+    if (token) passwordResetToken = token;
+    // Token ur URL:en direkt efter infångning; kvar bara i minnet.
+    if (window.location.hash !== '#/reset') {
+      window.history.replaceState(null, '', '#/reset');
+    }
+    clearResetFields();
+    setResetStatus(passwordResetToken ? ''
+      : 'Länken saknar en giltig kod. Begär en ny återställningslänk från Konto.');
+    showView('reset');
+    render();
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+      // Fokus på rubriken, aldrig i fält: tangentbordet öppnas inte av sig självt.
+      accountEl('resetHeading')?.focus?.({ preventScroll: true });
+    });
+  }
+
+  async function accountResetConfirm() {
+    if (passwordResetBusy) return;
+    let password = String(accountEl('resetPassword')?.value || '');
+    let confirm = String(accountEl('resetPasswordConfirm')?.value || '');
+    // Fälten rensas vid varje utfall: lyckat, validering och serverfel.
+    const fail = (message) => {
+      clearResetFields(); password = ''; confirm = ''; setResetStatus(message);
+    };
+    if (!passwordResetToken) { fail(RESET_ERROR_MESSAGE); return; }
+    if (password.length < 8) {
+      fail('Lösenordet måste vara minst 8 tecken.'); return;
+    }
+    if (password !== confirm) {
+      fail('Lösenorden matchar inte. Försök igen.'); return;
+    }
+    passwordResetBusy = true;
+    const submitBtn = accountEl('resetSubmitBtn');
+    if (submitBtn) submitBtn.disabled = true;
+    setResetStatus('Sparar nytt lösenord…');
+    try {
+      await accountFetch('/auth/password-reset/confirm', {
+        method: 'POST', body: { token: passwordResetToken, password }, auth: false,
+      });
+      password = ''; confirm = '';
+      clearPasswordReset();
+      // Till konto/login. Ev. gammal session rensas lokalt (servern kan ha
+      // återkallat den); lokal data + ägarbindning behålls alltid.
+      clearAccountSession('Lösenordet är ändrat. Logga in med ditt nya lösenord.');
+      if (window.location.hash === '#/account') handleRoute();
+      else window.location.hash = '#/account';
+    } catch {
+      // Generiskt fel: serverns felkod/text visas aldrig. Token finns kvar
+      // bara i minnet (URL:en är redan rensad) så ett nytt försök går.
+      fail(RESET_ERROR_MESSAGE);
+    } finally {
+      password = ''; confirm = '';
+      passwordResetBusy = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
   function initAccount() {
     // Inget autofokus: tangentbordet ska aldrig öppnas av sig självt.
     accountEl('accountEmail')?.removeAttribute('autofocus');
     accountEl('accountPassword')?.removeAttribute('autofocus');
-    accountEl('landingCreate')?.addEventListener('click', () => showLandingMode('register'));
-    accountEl('landingLogin')?.addEventListener('click', () => showLandingMode('login'));
-    accountEl('landingBack')?.addEventListener('click', () => showLandingMode('start'));
-    accountEl('landingChange')?.addEventListener('click', () => showLandingMode(landingMode === 'register' ? 'login' : 'register'));
-    accountEl('landingEye')?.addEventListener('click', () => setLandingPasswordVisible(accountEl('accountPassword').type === 'password'));
     accountEl('accountForm')?.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (landingMode !== 'start') accountAuth(landingMode === 'register' ? '/auth/register' : '/auth/login');
+      accountAuth('/auth/login');
     });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !accountSession?.token && !accountBusy && landingMode !== 'start') {
-        showLandingMode('start');
-      }
+    accountEl('accountLoginBtn')?.addEventListener('click', (event) => {
+      // Om knappen är submit sköter formuläret inloggningen (undvik dubbelanrop).
+      if (event.currentTarget.type !== 'submit') accountAuth('/auth/login');
     });
-    window.addEventListener('storage', (event) => {
-      if (event.key !== ACCOUNT_KEY && event.key !== null) return;
-      const updated = loadAccountSession();
-      if ((updated?.token || '') !== (accountSession?.token || '')) window.location.reload();
+    accountEl('accountRegisterBtn')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      accountAuth('/auth/register');
     });
     accountEl('accountLogoutBtn')?.addEventListener('click', accountLogout);
     accountEl('accountSyncBtn')?.addEventListener('click', () => syncAccount('reconcile', true));
+    accountEl('accountForgotBtn')?.addEventListener('click', accountForgotPassword);
+    accountEl('resetForm')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      accountResetConfirm();
+    });
+    accountEl('resetBackBtn')?.addEventListener('click', () => {
+      clearPasswordReset();
+      if (window.location.hash === '#/account') handleRoute();
+      else window.location.hash = '#/account';
+    });
     window.addEventListener('online', () => { if (accountSession?.token) syncAccount('reconcile'); });
     // Session kan ha gått ut medan appen var i bakgrunden.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') armSessionExpiryTimer();
     });
     clearPasswordField();
-    accountGateReady = true;
     armSessionExpiryTimer(); // rensar direkt om sessionen redan gått ut
-    renderAccount(accountSession?.token ? 'Inloggad.' : '');
+    renderAccount(accountSession?.token ? 'Inloggad.' : 'Logga in för att synka mellan enheter. Lokal data fungerar utan konto.');
     if (!accountSession?.token) return;
     if (accountCooldownMs() > 0) { syncAccount('reconcile'); return; }
     const session = accountSession;
@@ -6597,9 +6358,10 @@
   (async () => {
     await initData();
     relocateRedesignSections();
-    if (mainEl) mainEl.removeAttribute('aria-busy');
+    if (mainEl) { mainEl.inert = false; mainEl.removeAttribute('aria-busy'); }
     render();
     prefillSetsForSelected();
+    handleRoute();
     initAccount();
   })();
 })();

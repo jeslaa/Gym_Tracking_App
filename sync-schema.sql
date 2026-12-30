@@ -4,7 +4,9 @@
 --
 -- Safe to re-run on an existing database (all statements are IF NOT EXISTS).
 -- Deploy order: apply this schema BEFORE deploying a sync-worker.js that
--- expects auth_rate_limits, otherwise login/register fail closed with 500.
+-- expects auth_rate_limits / password_reset_tokens, otherwise the affected
+-- auth endpoints fail closed. Password reset also needs the Worker env
+-- BREVO_API_KEY (secret) and RESET_FROM_EMAIL (verified Brevo sender).
 
 PRAGMA foreign_keys = ON;
 
@@ -35,7 +37,21 @@ CREATE TABLE IF NOT EXISTS sync_data (
   updated_at TEXT NOT NULL
 );
 
--- Fixed-window rate limiting for /auth/login and /auth/register.
+-- Password reset tokens: only the SHA-256 hash of the 32-byte token is
+-- stored, never the token itself. UNIQUE user_id means one active token per
+-- user: a new request atomically replaces (invalidates) the previous one.
+-- Tokens expire after 60 minutes and are deleted on use (single use).
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens(expires_at);
+
+-- Fixed-window rate limiting for /auth/login, /auth/register and
+-- /auth/password-reset/request.
 -- bucket_key is a SHA-256 hash of e.g. "login:ip:<ip>" / "login:email:<email>",
 -- so raw IP addresses and emails are never stored here.
 -- window_start / updated_at are Unix epoch milliseconds.
