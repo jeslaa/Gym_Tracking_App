@@ -13,7 +13,7 @@ En PWA för Android/Chrome där du trackar dina gymövningar med set, reps och v
 - Logga övning, set, reps och vikt
 - Se historik per övning
 - Progression över tid (graf/bar)
-- Konto krävs för att använda appen; en giltig sparad session fungerar även offline
+- Gratis gästläge utan konto; träningsdata sparas lokalt. Konto är valfritt för molnsynk och fungerar även offline med en giltig sparad session.
 - Uppdatering direkt i appen när en ny version finns
 - Export/import som backup
 
@@ -39,7 +39,7 @@ Appen söker automatiskt efter nya versioner. När en uppdatering finns visas ba
 Första övergången till den här versionshanteringen kan kräva en manuell omladdning eller att du stänger och öppnar appen en gång. Därefter sköts uppdateringar direkt i appen.
 
 ## Data och backup
-Träningsdata lagras lokalt på mobilen och synkas med ditt konto. Registrering, inloggning och synk kräver uppkoppling. En giltig sparad session fungerar offline. Utloggning eller utgången session tar inte bort lokal träningsdata. Export/import finns även som extra backup när du är inloggad.
+Träningsdata lagras lokalt på mobilen. Du kan använda appen gratis utan konto; registrering och inloggning är valfritt för att synka mellan enheter. Registrering, inloggning och synk kräver uppkoppling. En giltig sparad session fungerar offline. Utloggning eller utgången session tar inte bort lokal träningsdata. På en enhet med ett befintligt konto får gäster en separat lokal profil så att kontots data inte visas. Export/import finns som backup även i gästläget.
 
 ## Testa lokalt
 ```bash

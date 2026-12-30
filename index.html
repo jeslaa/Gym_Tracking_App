@@ -14,14 +14,77 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=104">
-  <script src="app.js?v=104" defer></script>
+  <link rel="stylesheet" href="styles.css?v=111">
+  <link rel="stylesheet" href="mobile.css?v=111">
+  <link rel="stylesheet" href="auth.css?v=111">
+  <script src="app.js?v=111" defer></script>
 </head>
-<body style="background:#090a09">
-  <header class="app-header">
+<body class="account-required" style="background:#090a09">
+  <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
+    <div class="landing-header"><div class="logo"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></i>gymlogg<b>.</b></div>
+      <button hidden id="landingBack" type="button" class="back" aria-label="Tillbaka till startsidan"><svg viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    </div>
+    <section id="landingIntro" aria-labelledby="landingIntroHeading">
+<div><h1 id="landingIntroHeading" tabindex="-1">Se din styrka<br><em>växa.</em></h1><p>Logga varje set på några sekunder. Se hur vikt och reps utvecklas, övning för övning.</p></div>
+<div class="landing-chart-card"><div class="row"><strong>Bänkpress</strong><span class="caption">Exempel · 8 veckor</span></div>
+<div class="row"><div class="number">80 <small>kg</small> × 6 <small>reps</small></div><span class="gain">↗ &nbsp;+7,5 kg</span></div>
+<svg class="graph" viewBox="0 0 300 116" role="img" aria-label="Exempel på vikt vid sex reps i bänkpress, från 72,5 till 80 kilo på åtta veckor">
+<defs><linearGradient id="landingChartArea" x2="0" y2="1"><stop stop-color="#b7ef45" stop-opacity=".29"/><stop offset="1" stop-color="#b7ef45" stop-opacity="0"/></linearGradient></defs>
+<path d="M3 16H297M3 42H297M3 68H297M3 94H297" fill="none" stroke="#373d32" stroke-dasharray="3 5"/>
+<path d="M3 94L45 68 87 68 129 42 171 68 213 42 255 42 297 16V113H3Z" fill="url(#landingChartArea)"/>
+<path d="M3 94L45 68 87 68 129 42 171 68 213 42 255 42 297 16" stroke="#b7ef45" fill="none" stroke-width="2.6" stroke-linejoin="round"/>
+<g fill="#191f13" stroke="#b7ef45" stroke-width="2"><circle cx="3" cy="94" r="3"/><circle cx="45" cy="68" r="3"/><circle cx="87" cy="68" r="3"/><circle cx="129" cy="42" r="3"/><circle cx="171" cy="68" r="3"/><circle cx="213" cy="42" r="3"/><circle cx="255" cy="42" r="3"/></g>
+<circle cx="297" cy="16" r="12" fill="#b7ef4520"/><circle cx="297" cy="16" r="5" fill="#b7ef45" stroke="#e4ffa6" stroke-width="2"/>
+</svg><div class="row axis"><span>Vecka 1</span><span>Vecka 8</span></div></div>
+<div class="landing-actions">
+        <button class="cta" id="landingGuest" type="button">Kom igång gratis<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <p id="landingGuestHint" class="guest-hint">Inget konto behövs. Dina pass sparas på den här enheten.</p>
+        <div class="switch landing-account-links"><button id="landingCreate" type="button" class="link">Skapa konto</button><span aria-hidden="true">·</span><button id="landingLogin" type="button" class="link">Logga in</button></div>
+      </div>
+
+      <p class="landing-message" id="landingIntroStatus" role="status" aria-live="polite"></p>
+    </section>
+    <section id="landingAuth" aria-labelledby="landingAuthHeading" hidden>
+      <h1 id="landingAuthHeading" tabindex="-1">Välkommen tillbaka<em>.</em></h1>
+      <p id="landingAuthDesc">Logga in för att fortsätta där du slutade.</p>
+      <form id="accountForm" novalidate>
+        <label for="accountEmail">E-post</label>
+        <div class="landing-field"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 6 9 7 9-7"/></svg>
+          <input id="accountEmail" name="email" type="email" placeholder="namn@exempel.se" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
+        </div>
+        <label for="accountPassword">Lösenord</label>
+        <div class="landing-field"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
+          <input id="accountPassword" name="password" type="password" placeholder="Ditt lösenord" autocomplete="current-password" autocapitalize="none" spellcheck="false" enterkeyhint="done" required>
+          <button type="button" aria-label="Visa lösenord" aria-pressed="false" id="landingEye"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="landingEyeSlash" d="M3 3l18 18" style="display:none"/></svg></button>
+        </div>
+        <span class="hint" id="accountPasswordHint" hidden>Minst 8 tecken. Använd ett unikt lösenord.</span>
+        <button class="cta" id="accountLoginBtn" type="submit">Logga in</button>
+        <button id="accountForgotBtn" type="button" class="link account-forgot-btn">Glömt lösenord?</button>
+        <p id="landingAuthStatus" class="landing-message" role="status" aria-live="polite"></p>
+      </form>
+      <div class="switch"><span id="landingQuestion">Ny på Gymlogg?</span><button type="button" class="link" id="landingChange">Skapa konto</button></div>
+      <div class="foot">Du kan använda Gymlogg gratis utan konto.<br>Med konto kan du även synka mellan enheter.</div>
+    </section>
+    <section id="landingReset" aria-labelledby="resetHeading" hidden>
+      <h1 id="resetHeading" tabindex="-1">Nytt lösenord<em>.</em></h1>
+      <p class="reset-desc">Välj ett nytt lösenord för ditt konto.</p>
+      <form id="resetForm" novalidate>
+        <label for="resetPassword">Nytt lösenord</label>
+        <div class="landing-field"><input id="resetPassword" name="newPassword" type="password" placeholder="Nytt lösenord" autocomplete="new-password" minlength="8" autocapitalize="none" spellcheck="false" aria-describedby="resetPasswordHint"></div>
+        <span id="resetPasswordHint" class="hint">Minst 8 tecken. Använd ett unikt lösenord.</span>
+        <label for="resetPasswordConfirm">Bekräfta lösenord</label>
+        <div class="landing-field"><input id="resetPasswordConfirm" name="confirmPassword" type="password" placeholder="Upprepa lösenordet" autocomplete="new-password" minlength="8" autocapitalize="none" spellcheck="false"></div>
+        <button id="resetSubmitBtn" class="cta" type="submit">Spara nytt lösenord</button>
+        <p id="resetStatus" class="landing-message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </section>
+  <noscript><p class="landing-noscript">Aktivera JavaScript för att använda Gymlogg.</p></noscript>
+
+  <header class="app-header" hidden inert>
     <div class="brand">
       <span class="brand-mark brand-logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l1.767-1.768a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1 2.828-2.829l2.14-2.14a2 2 0 1 1 2.829 2.828l1.646 1.646a2 2 0 1 1-2.829 2.829z"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg>
       </span>
       <h1 class="brand-name">gymlogg<span class="brand-dot" aria-hidden="true">.</span></h1>
     </div>
@@ -33,51 +96,27 @@
     </div>
   </header>
 
-  <main class="app-shell">
+  <main class="app-shell" hidden inert>
     <div id="overviewView" class="view overview-view home-view">
       <p id="homeDate" class="home-date"></p>
       <h2 class="home-title">Redo för nästa pass?</h2>
-      <section id="homeNextPass" class="home-next-pass" aria-label="Nästa pass"></section>
+      <section id="homeNextPass" aria-live="polite" class="home-next-pass" aria-label="Nästa pass"></section>
       <section id="homeWeekStats" class="home-week-stats" aria-label="Din träning denna vecka"></section>
       <section id="homeLatestProgress" class="home-latest-progress" aria-label="Senaste framsteg"></section>
 
-      <section id="exercisesSection" class="card compact-card exercises-card" aria-label="Ny övning">
-        <form id="exerciseForm" class="exercise-form">
-          <div class="field grow">
-            <label for="exerciseName">Ny övning</label>
-            <input id="exerciseName" name="exerciseName" type="text" placeholder="T.ex. Bänkpress" autocomplete="off" required>
-          </div>
-          <div class="field">
-            <label for="exerciseMuscle">Muskelgrupp</label>
-            <select id="exerciseMuscle" name="exerciseMuscle">
-              <option value="">Automatiskt</option>
-              <option value="Bröst">Bröst</option>
-              <option value="Rygg">Rygg</option>
-              <option value="Ben">Ben</option>
-              <option value="Axlar">Axlar</option>
-              <option value="Biceps">Biceps</option>
-              <option value="Triceps">Triceps</option>
-              <option value="Mage">Mage</option>
-              <option value="Övrigt">Övrigt</option>
-            </select>
-          </div>
-          <button class="primary" type="submit">Lägg till</button>
-        </form>
-      </section>
-
       <section id="weeklySection" class="card compact-card weekly-section" aria-labelledby="weeklyHeading">
         <button id="weeklyToggle" class="weekly-toggle" type="button" aria-expanded="false" aria-controls="weeklyContent">
-          <span id="weeklyHeading" class="weekly-heading">Volym</span>
+          <span id="weeklyHeading" class="weekly-heading">Träningsvolym</span>
           <span class="weekly-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <div id="weeklyContent" class="weekly-content" hidden>
-          <p class="muted weekly-note">Denna vecka · pass och volym per muskelgrupp · 1 pass oavsett antal set</p>
+          <p class="muted weekly-note">Denna vecka</p>
           <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
           <div id="weeklyList" class="weekly-list"></div>
           <section id="weeklyHistorySection" class="weekly-history-section" aria-labelledby="weeklyHistoryHeading">
             <div class="weekly-history-head">
               <h3 id="weeklyHistoryHeading" class="weekly-history-heading">Pass-historik</h3>
-              <p class="muted weekly-history-note">Pass per vecka och muskelgrupp · 1 pass oavsett antal set</p>
+              <p class="muted weekly-history-note">Set per vecka och muskelgrupp</p>
             </div>
             <div id="weeklyHistoryRangeTabs" class="segmented weekly-history-range-tabs" role="tablist" aria-label="Välj tidsperiod för pass-historiken">
               <button id="weeklyHistoryRange1" class="segmented-btn weekly-history-range-btn active" type="button" role="tab" data-range-months="1" aria-selected="true">1 månad</button>
@@ -109,26 +148,16 @@
         <div class="account-section" aria-labelledby="accountHeading">
           <div class="account-heading-row">
             <h3 id="accountHeading" class="account-heading">Konto &amp; molnsynk</h3>
-            <span class="account-badge">Synk</span>
+            <span id="accountBadge" class="account-badge">Synk</span>
           </div>
-          <p class="muted account-note">Logga in för att synka din träningsdata mellan enheter.</p>
-
-          <form id="accountForm" class="account-form" novalidate>
-            <div class="field">
-              <label for="accountEmail">E-post</label>
-              <input id="accountEmail" name="email" type="email" placeholder="namn@exempel.se" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next">
-            </div>
-            <div class="field">
-              <label for="accountPassword">Lösenord</label>
-              <input id="accountPassword" name="password" type="password" placeholder="Lösenord" autocomplete="current-password" minlength="8" autocapitalize="none" spellcheck="false" aria-describedby="accountPasswordHint" enterkeyhint="done">
-              <p id="accountPasswordHint" class="account-password-hint">Viktigt vid nytt konto: välj ett starkt, unikt lösenord på minst 8 tecken — återanvänd inte ett lösenord från en annan tjänst.</p>
-            </div>
+          <p id="accountNote" class="muted account-note">Din träningsdata synkas mellan dina enheter när du är online.</p>
+          <div id="accountGuestPanel" class="account-logged-in" hidden>
+            <p class="muted account-note">Skapa konto om du vill synka mellan enheter. Exportera din lokala data som backup.</p>
             <div class="account-actions">
-              <button id="accountLoginBtn" class="primary account-btn" type="submit">Logga in</button>
-              <button id="accountRegisterBtn" class="ghost account-btn" type="button">Skapa konto</button>
+              <button id="accountGuestCreate" class="primary account-btn" type="button">Skapa konto</button>
+              <button id="accountGuestLogin" class="ghost account-btn" type="button">Logga in</button>
             </div>
-            <button id="accountForgotBtn" class="account-forgot-btn" type="button">Glömt lösenord?</button>
-          </form>
+          </div>
 
           <div id="accountLoggedIn" class="account-logged-in" hidden>
             <p class="account-user">
@@ -144,7 +173,7 @@
             </div>
           </div>
 
-          <p id="accountStatus" class="account-status" aria-live="polite">Inte inloggad — data sparas lokalt på mobilen.</p>
+          <p id="accountStatus" class="account-status" aria-live="polite"></p>
         </div>
       </section>
     </div>
@@ -152,9 +181,34 @@
     <div id="categoriesView" class="view categories-view" hidden>
       <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
         <div class="section-heading">
-          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
+          <h2 id="categoriesHeading" tabindex="-1">Övningar</h2>
+          <button type="button" class="link-action" id="addExerciseToggle" aria-expanded="false" aria-controls="exercisesSection">＋ Lägg till</button>
         </div>
-        <p class="categories-subtitle">Välj en muskelgrupp för att se dina övningar.</p>
+      <section hidden id="exercisesSection" class="card compact-card exercises-card" aria-label="Ny övning">
+        <form id="exerciseForm" class="exercise-form">
+          <div class="field grow">
+            <label for="exerciseName">Ny övning</label>
+            <input id="exerciseName" name="exerciseName" type="text" placeholder="T.ex. Bänkpress" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="exerciseMuscle">Muskelgrupp</label>
+            <select id="exerciseMuscle" name="exerciseMuscle">
+              <option value="">Automatiskt</option>
+              <option value="Bröst">Bröst</option>
+              <option value="Rygg">Rygg</option>
+              <option value="Ben">Ben</option>
+              <option value="Axlar">Axlar</option>
+              <option value="Biceps">Biceps</option>
+              <option value="Triceps">Triceps</option>
+              <option value="Mage">Mage</option>
+              <option value="Övrigt">Övrigt</option>
+            </select>
+          </div>
+          <button class="primary" type="submit">Lägg till</button>
+        </form>
+      </section>
+
+
         <div class="category-search">
           <label class="visually-hidden" for="categorySearch">Sök övning eller muskelgrupp</label>
           <input id="categorySearch" name="categorySearch" type="search" placeholder="Sök övning eller muskelgrupp" autocomplete="off" enterkeyhint="search">
@@ -162,7 +216,9 @@
         </div>
         <p id="categorySearchStatus" class="category-search-status" aria-live="polite"></p>
         <p id="categoryNoResults" class="empty" hidden>Inga övningar matchar sökningen.</p>
-        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning under Ny övning.</p>
+        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning med knappen Lägg till.</p>
+        <div id="favoriteList"></div>
+        <h3 class="subhead">Muskelgrupper</h3>
         <div id="categoryList" class="category-list category-dropdown-list"></div>
       </section>
 
@@ -171,12 +227,14 @@
     <div id="templatesView" class="view templates-view" hidden>
       <section class="card compact-card templates-card" aria-labelledby="templatesHeading">
         <div class="section-heading templates-heading-row">
-          <h2 id="templatesHeading" tabindex="-1">Mallar</h2>
+          <h2 id="templatesHeading" tabindex="-1">Dina pass</h2>
           <button id="newTemplateBtn" class="primary small-btn" type="button">+ Ny mall</button>
         </div>
-        <p class="categories-subtitle">Skapa träningsdagar och starta pass med dina övningar.</p>
+        <p class="categories-subtitle">Dina mallar och träningsdagar</p>
         <p id="templatesEmpty" class="empty" hidden>Inga mallar ännu — skapa en mall för till exempel Push, Pull eller Legs.</p>
         <div id="templateList" class="template-list"></div>
+        <a href="#/stopwatch" class="clock-link">Stoppur och varvtider <span>›</span></a>
+        <div id="recentTraining"></div>
       </section>
     </div>
 
@@ -202,9 +260,10 @@
           <span class="template-add-swap-icon" aria-hidden="true">+</span>
           <span>Ny / byt övning</span>
         </button>
+        <p class="muted template-draft-hint">Dina set sparas som utkast tills du trycker på Spara pass.</p>
         <div class="button-row template-run-actions">
           <button id="templateCancelBtn" class="ghost" type="button">Avbryt pass</button>
-          <button id="templateFinishBtn" class="primary grow-button" type="button">Avsluta</button>
+          <button id="templateFinishBtn" class="primary grow-button" type="button">Spara pass</button>
         </div>
       </section>
     </div>
@@ -252,41 +311,12 @@
       </section>
     </div>
 
-    <div id="resetView" class="view reset-view" hidden>
-      <section class="card compact-card reset-card" aria-labelledby="resetHeading">
-        <div class="reset-topbar">
-          <button id="resetBackBtn" class="back-btn back-btn-icon reset-back-btn" type="button" aria-label="Tillbaka till konto" title="Tillbaka">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div>
-            <h2 id="resetHeading" tabindex="-1">Nytt lösenord</h2>
-            <p class="categories-subtitle reset-subtitle">Välj ett nytt lösenord för ditt konto.</p>
-          </div>
-        </div>
-        <form id="resetForm" class="reset-form" novalidate>
-          <div class="field">
-            <label for="resetPassword">Nytt lösenord</label>
-            <input id="resetPassword" name="newPassword" type="password" placeholder="Nytt lösenord" autocomplete="new-password" minlength="8" autocapitalize="none" spellcheck="false" aria-describedby="resetPasswordHint" enterkeyhint="next">
-            <p id="resetPasswordHint" class="account-password-hint">Välj ett starkt, unikt lösenord på minst 8 tecken — återanvänd inte ett lösenord från en annan tjänst.</p>
-          </div>
-          <div class="field">
-            <label for="resetPasswordConfirm">Bekräfta lösenord</label>
-            <input id="resetPasswordConfirm" name="confirmPassword" type="password" placeholder="Upprepa lösenordet" autocomplete="new-password" minlength="8" autocapitalize="none" spellcheck="false" enterkeyhint="done">
-          </div>
-          <div class="account-actions reset-actions">
-            <button id="resetSubmitBtn" class="primary account-btn reset-submit-btn" type="submit">Spara nytt lösenord</button>
-          </div>
-        </form>
-        <p id="resetStatus" class="account-status reset-status" aria-live="polite"></p>
-      </section>
-    </div>
-
     <div id="viewGarmin" class="view garmin-view" hidden>
       <section id="garminSection" class="garmin-section" aria-labelledby="garminHeading">
         <div class="garmin-overview-head">
           <div>
             <p class="garmin-eyebrow">Garmin</p>
-            <h2 id="garminHeading" tabindex="-1">Snabböversikt</h2>
+            <h2 id="garminHeading" tabindex="-1">Återhämtning</h2>
           </div>
           <p id="garminStatus" class="muted garmin-status" aria-live="polite">Inte ansluten ännu.</p>
         </div>
@@ -492,6 +522,7 @@
             <div class="pr-item"><span>Volym-PR</span><strong id="prVolume">–</strong><small id="prVolumeDate" class="pr-date"></small></div>
           </div>
 
+          <div id="nextGoal"></div>
           <div class="progression-track" aria-hidden="true">
             <div id="progressionFill" class="progression-fill"></div>
           </div>
@@ -607,15 +638,15 @@
     </div>
   </main>
 
-  <footer class="app-footer"><p>Offline efter första besöket.</p></footer>
 
-  <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering">
+
+  <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering" hidden inert>
     <a id="navOverview" class="bottom-nav-item active" href="#/" data-view="overview" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.696l9-6a2 2 0 0 1 2.582 0l9 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span>Hem</span>
     </a>
     <a id="navTemplates" class="bottom-nav-item" href="#/templates" data-view="templates">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l1.767-1.768a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1 2.828-2.829l2.14-2.14a2 2 0 1 1 2.829 2.828l1.646 1.646a2 2 0 1 1-2.829 2.829z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg>
       <span>Pass</span>
     </a>
     <a id="navCategories" class="bottom-nav-item" href="#/categories" data-view="categories">
@@ -634,6 +665,7 @@
 
   <div id="quickLogBackdrop" class="modal-backdrop quick-log-backdrop" hidden>
     <div id="quickLogDialog" class="modal-dialog quick-log-dialog" role="dialog" aria-modal="true" aria-labelledby="quickLogTitle">
+      <div id="sessionContext"></div>
       <h2 id="quickLogTitle">Logga pass</h2>
       <p id="quickLogMeta" class="quick-log-meta muted"></p>
       <form id="quickLogForm" class="quick-log-form">
@@ -650,6 +682,7 @@
         <div class="field date-field">
           <input id="quickLogDate" name="quickLogDate" type="date" aria-label="Datum" required>
         </div>
+        <div class="set-heading">Arbetsset</div>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
         <div class="field rir-field">
             <label for="quickLogRir">RIR <span class="rir-optional">(valfritt)</span></label>
@@ -755,6 +788,11 @@
           <label for="templateName">Mallnamn</label>
           <input id="templateName" name="templateName" type="text" placeholder="T.ex. Push" autocomplete="off" required>
         </div>
+        <fieldset id="templateWeek">
+          <legend>Träningsdagar <span>(valfritt)</span></legend>
+          <div id="templateDays"></div>
+          <small>Visas först på Hem de här dagarna. Sparas på den här enheten.</small>
+        </fieldset>
         <div class="template-selected-wrap">
           <h3>Valda övningar</h3>
           <div id="templateSelectedList" class="template-selected-list"></div>
@@ -763,6 +801,7 @@
           <h3>Välj övningar</h3>
           <div id="templateExercisePicker" class="template-exercise-picker"></div>
         </div>
+        <button id="templateEditorDelete" type="button" class="ghost" hidden>Ta bort passmall</button>
         <div class="button-row modal-actions">
           <button id="templateEditorCancel" class="ghost" type="button">Avbryt</button>
           <button id="templateEditorSave" class="primary grow-button" type="submit">Spara mall</button>

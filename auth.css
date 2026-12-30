@@ -69,3 +69,13 @@ body.account-required > #templateSessionExerciseBackdrop { display:none!importan
   #accountLanding .number small{font-size:12px}
   #accountLanding .gain{font-size:11px;padding:5px}
 }
+
+/* Gratis lokal användning och lösenordsåterställning. */
+#accountLanding .landing-actions .guest-hint{margin:8px 0 0;text-align:center;font-size:12px;line-height:1.4}
+#accountLanding .landing-account-links{margin-top:5px;gap:14px}
+#accountLanding button.account-forgot-btn{display:block;margin:8px auto 0;color:var(--landing-lime)!important;min-height:44px!important;font-size:14px!important}
+#accountLanding #landingReset{padding-top:clamp(42px,9svh,85px)}
+#accountLanding #landingReset h1{font-size:clamp(33px,9.7vw,44px)!important}
+#accountLanding #landingReset .reset-desc{margin:12px 0 30px}
+#accountLanding #resetForm{display:block;margin:0}
+#accountGuestPanel .account-actions #accountGuestCreate{background:var(--lime)!important;color:#18210b!important;border:1px solid var(--lime)!important;font-weight:750}
