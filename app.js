@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='101';
+  const APP_VERSION='102';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -2644,7 +2644,7 @@
 
   function showView(view) {
     currentView = view;
-    if (els.overviewView) els.overviewView.hidden = view !== 'overview';
+    if (els.overviewView) { els.overviewView.hidden = view !== 'overview'; els.overviewView.style.display = view !== 'overview' ? 'none' : ''; }
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
     if (els.exerciseView) els.exerciseView.hidden = view !== 'exercise';
     if (els.stopwatchView) els.stopwatchView.hidden = view !== 'stopwatch';
@@ -2660,6 +2660,7 @@
     const accountView = els.accountView || $('accountView');
     if (analysisView) analysisView.hidden = view !== 'analysis';
     if (accountView) accountView.hidden = view !== 'account';
+    document.querySelectorAll('main .view').forEach((el) => { el.style.display = el.hidden ? 'none' : ''; });
     // v100: Analys bor på navStopwatch (ID oförändrat); Konto har ingen
     // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
     const activeTab = view === 'exercise' ? returnView
