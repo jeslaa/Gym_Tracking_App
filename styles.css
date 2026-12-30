@@ -6490,3 +6490,12 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
 .template-set-stepper{display:flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:11px;overflow:hidden}
 #templateSelectedList .template-set-stepper button{width:38px;min-width:38px;height:36px;min-height:36px;border-radius:8px}
 .template-set-stepper output{min-width:44px;text-align:center;font-size:.86rem;color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* A destructive action belongs in its own header, not beside the +/- inputs. */
+.set-row .set-row-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 7px;padding:0 0 4px;border-bottom:1px solid var(--border)}
+.set-row .set-number{font-size:11px;letter-spacing:.5px}
+.set-row .remove-set-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;margin:0;min-width:60px;min-height:40px;padding:0 8px;color:var(--muted);background:transparent;border:0;border-radius:9px;font-size:12px;line-height:1;white-space:nowrap}
+.set-row .remove-set-btn svg{width:15px;height:15px;flex-shrink:0}
+.set-row .remove-set-btn:hover,.set-row .remove-set-btn:focus-visible{color:var(--danger);background:rgb(239 68 68/.08)}
+#editWorkoutSets .field-control{grid-template-columns:1fr minmax(0,1.8fr) 1fr;gap:2px;min-width:0}
+#editWorkoutSets .field-control :is(.stepper-btn,input){min-width:0;width:100%}

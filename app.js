@@ -8,7 +8,7 @@
   const ACCOUNT_KEY = 'gymlogg-account-v1';
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
-  const APP_VERSION='112';
+  const APP_VERSION='113';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2733,7 +2733,7 @@
     if (!container) return;
     [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
-      row.querySelector('.set-number').textContent = number;
+      row.querySelector('.set-number').textContent = `Set ${number}`;
       row.querySelector('.set-check')?.setAttribute('aria-label', 'Markera set ' + number + ' klart och starta vilan');
       row.querySelector('.remove-set-btn')
         .setAttribute('aria-label', `Ta bort set ${number}`);
@@ -2759,7 +2759,7 @@
     row.innerHTML = `
       <div class="set-row-head">
         <span class="set-number"></span>
-        <button type="button" class="remove-set-btn" aria-label="Ta bort set">×</button>
+        <button type="button" class="remove-set-btn" aria-label="Ta bort set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span>Ta bort</span></button>
       </div>
       <div class="set-fields">
         <div class="field-control">

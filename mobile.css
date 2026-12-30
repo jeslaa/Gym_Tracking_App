@@ -102,7 +102,7 @@ body #exerciseView #progressSection #nextGoal{order:3;color:#b7ef45;background:#
 body #exerciseView #logSection #logToggle{background:#b7ef45!important;color:#18210b!important;border-radius:13px!important;padding:12px!important}
 body #exerciseView #logSection #logToggle :is(span,svg){color:inherit!important}
 
-/* Logga ett set på en rad även på små skärmar. */
+/* Vikt och reps ligger på en rad; borttagning ligger separat i setrubriken. */
 body #quickLogBackdrop #quickLogDialog{background:#10120f!important;padding:14px!important;border-radius:20px!important}
 body #quickLogDialog #sessionContext:not(:empty){font-size:11px;font-weight:700;color:#b7ef45;margin-bottom:5px}
 body #quickLogDialog #quickLogTitle{font-size:24px!important;letter-spacing:-.7px}
@@ -111,9 +111,9 @@ body #quickLogDialog #quickLogForm{gap:12px!important}
 body #quickLogDialog #quickLogForm .date-field{margin:0!important}
 body #quickLogDialog #quickLogForm .set-heading{font-weight:700;font-size:16px}
 body #quickLogDialog #quickLogSets{gap:8px!important}
-body #quickLogDialog #quickLogSets .set-row{display:grid!important;grid-template-columns:24px minmax(0,1fr) 36px!important;align-items:center!important;padding:7px!important;gap:4px!important;border-radius:14px!important}
-body #quickLogDialog #quickLogSets .set-row-head{display:grid!important;justify-items:center;justify-content:center!important;gap:0!important;margin:0!important}
-body #quickLogDialog #quickLogSets .remove-set-btn{width:28px!important;min-width:0!important;min-height:28px!important;height:28px!important;padding:0!important}
+body #quickLogDialog #quickLogSets .set-row{display:grid!important;grid-template-columns:minmax(0,1fr) 40px!important;align-items:center!important;padding:8px!important;gap:6px!important;border-radius:14px!important}
+body #quickLogDialog #quickLogSets .set-row-head{grid-column:1/-1;display:flex!important;justify-content:space-between!important;gap:8px!important;margin:0!important}
+body #quickLogDialog #quickLogSets .remove-set-btn{width:auto!important;min-width:60px!important;min-height:40px!important; height:40px!important;padding:0 8px!important}
 body #quickLogDialog #quickLogSets .set-fields{display:grid!important;grid-template-columns:1.13fr 1fr!important;gap:5px!important;min-width:0!important}
 body #quickLogDialog #quickLogSets .field-control{display:grid!important;grid-template-columns:1fr minmax(0,1.8fr) 1fr!important;gap:2px!important;min-width:0!important}
 body #quickLogDialog #quickLogSets .field-control label{grid-column:1/-1!important;margin:0!important}
@@ -124,7 +124,7 @@ body #quickLogDialog #quickLogSets .set-row:has([aria-pressed=true]){border-colo
 body #quickLogDialog #quickLogForm .modal-actions{background:#10120f!important}
 @media(max-width:360px){
  body #quickLogBackdrop #quickLogDialog{padding:9px!important}
- body #quickLogDialog #quickLogSets .set-row{grid-template-columns:21px minmax(0,1fr) 30px!important;padding:5px!important}
+ body #quickLogDialog #quickLogSets .set-row{grid-template-columns:minmax(0,1fr) 36px!important;padding:7px!important}
  body #quickLogDialog #quickLogSets .set-row input{font-size:14px!important}
 }
 body main #categoriesView #categoryList,body main #categoriesView #categoryList .muscle-group-list{padding:0!important;background:transparent!important;box-shadow:none!important}
