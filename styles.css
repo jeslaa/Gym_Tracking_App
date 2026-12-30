@@ -6455,3 +6455,6 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
   body #analysisView .analysis-progress-item,
   body #analysisView .analysis-pass-item{padding:9px !important;gap:8px}
 }
+
+/* v101: hidden views must never stack */
+.view[hidden],main [hidden]{display:none!important}
