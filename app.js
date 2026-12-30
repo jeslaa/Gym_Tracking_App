@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='106';
+  const APP_VERSION='107';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -1488,8 +1488,12 @@
           ${days.length ? `<span class="scheduled-days">${days.length === 7 ? 'Varje dag' : days.map(i => weekdays[i].slice(0,3)).join(' · ')}</span>` : ''}
         </div>
         <div class="template-actions">
-          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>
-          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}">Redigera</button>
+          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}" aria-label="Redigera ${escapeHtml(template.name)}" title="Redigera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+          </button>
+          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}" aria-label="${isActive ? 'Fortsätt pass' : 'Starta pass'} – ${escapeHtml(template.name)}" title="${isActive ? 'Fortsätt pass' : 'Starta pass'}">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8a1 1 0 0 1 1.53-.85l11.3 7.2a1 1 0 0 1 0 1.7l-11.3 7.2A1 1 0 0 1 7 19.2Z"/></svg>
+          </button>
         </div>
       </article>`;
     }).join('');
