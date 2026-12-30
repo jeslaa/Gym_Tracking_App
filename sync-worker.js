@@ -10,6 +10,8 @@
 //        (generic: reveals neither account existence nor rate limiting)
 //   POST /auth/password-reset/confirm {token, password} -> 200 {ok:true}
 //        or generic 400 {error:"invalid_or_expired_token"}
+//   POST /auth/change-password {currentPassword,newPassword} (Bearer) -> 200 {ok:true}
+//   POST /auth/delete-account {currentPassword,confirm:true} (Bearer) -> 200 {ok:true}
 //   POST /auth/logout   (Bearer token)    -> 200 {ok:true}
 //   GET  /me            (Bearer token)    -> 200 {user}
 //   GET  /sync          (Bearer token)    -> 200 {data, revision, updatedAt}
@@ -65,6 +67,8 @@ const RATE_LIMITS = {
   registerIp: { limit: 10, windowMs: 60 * 60 * 1000 },
   resetEmail: { limit: 3, windowMs: 60 * 60 * 1000 },
   resetIp: { limit: 10, windowMs: 60 * 60 * 1000 },
+  accountUser: { limit: 5, windowMs: 15 * 60 * 1000 },
+  accountIp: { limit: 30, windowMs: 15 * 60 * 1000 },
 };
 
 const SECURITY_HEADERS = {
@@ -254,15 +258,16 @@ async function maybeCleanupRateLimits(db, now) {
 
 // --- Sessions ---
 
-async function createSession(db, userId) {
+async function createSession(db, userId, expectedHash) {
   const token = bytesToBase64Url(randomBytes(32));
   const tokenHash = await sha256Hex(token);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
-  await db
-    .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(tokenHash, userId, now.toISOString(), expiresAt)
+  const inserted = await db
+    .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ?')
+    .bind(tokenHash, now.toISOString(), expiresAt, userId, expectedHash)
     .run();
+  if (!inserted.meta.changes) return null;
   // Bound stored sessions: drop expired ones and keep only the newest few.
   await db
     .prepare(
@@ -556,7 +561,8 @@ async function handleRegister(request, db) {
     if (String(e && e.message).includes('UNIQUE')) return error(request, 409, 'email_taken');
     throw e;
   }
-  const session = await createSession(db, user.id);
+  const session = await createSession(db, user.id, bytesToBase64(hash));
+  if (!session) return error(request, 401, 'invalid_credentials');
   return json(request, 201, { token: session.token, expiresAt: session.expiresAt, user: publicUser(user) });
 }
 
@@ -597,16 +603,90 @@ async function handleLogin(request, db) {
 
   // Transparently upgrade stored hash parameters (e.g. longer salt, or more
   // iterations if the platform cap ever rises).
+  let expectedHash = row.password_hash;
   if (row.password_iterations < PBKDF2_ITERATIONS || salt.length < SALT_BYTES) {
     const newSalt = randomBytes(SALT_BYTES);
     const newHash = await hashPassword(password, newSalt, PBKDF2_ITERATIONS);
-    await db
-      .prepare('UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ?, updated_at = ? WHERE id = ?')
-      .bind(bytesToBase64(newHash), bytesToBase64(newSalt), PBKDF2_ITERATIONS, new Date().toISOString(), row.id)
+    const upgraded = await db
+      .prepare('UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ?, updated_at = ? WHERE id = ? AND password_hash = ?')
+      .bind(bytesToBase64(newHash), bytesToBase64(newSalt), PBKDF2_ITERATIONS, new Date().toISOString(), row.id, expectedHash)
       .run();
+    if (!upgraded.meta.changes) return error(request, 401, 'invalid_credentials');
+    expectedHash = bytesToBase64(newHash);
   }
-  const session = await createSession(db, row.id);
+  const session = await createSession(db, row.id, expectedHash);
+  if (!session) return error(request, 401, 'invalid_credentials');
   return json(request, 200, { token: session.token, expiresAt: session.expiresAt, user: publicUser(row) });
+}
+
+// --- Authenticated account maintenance ---
+// Count every reauthentication attempt atomically, including concurrent requests.
+async function reauthenticate(request, db, auth, password) {
+  const now = Date.now();
+  const buckets = [
+    { key: await rateBucketKey('account:user', auth.user.id), ...RATE_LIMITS.accountUser },
+    { key: await rateBucketKey('account:ip', clientIp(request)), ...RATE_LIMITS.accountIp },
+  ];
+  let retryAfter = 0;
+  for (const bucket of buckets) {
+    const hit = await rateHit(db, bucket.key, bucket.windowMs, now);
+    if (hit.count > bucket.limit) retryAfter = Math.max(retryAfter,
+      Math.ceil((hit.windowStart + bucket.windowMs - now) / 1000));
+  }
+  await maybeCleanupRateLimits(db, now);
+  if (retryAfter) return { response: rateLimited(request, retryAfter) };
+  const failed = () => ({ response: error(request, 403, 'invalid_current_password') });
+  if (typeof password !== 'string' || !password || password.length > 256) return failed();
+  const row = await db.prepare('SELECT password_hash, password_salt, password_iterations FROM users WHERE id = ?')
+    .bind(auth.user.id).first();
+  if (!row) return failed();
+  const hash = await hashPassword(password, base64ToBytes(row.password_salt), row.password_iterations);
+  if (!timingSafeEqual(hash, base64ToBytes(row.password_hash))) return failed();
+  return { row };
+}
+
+async function handleChangePassword(request, db, auth) {
+  const body = await readJsonBody(request);
+  const invalid = bodyError(request, body);
+  if (invalid) return invalid;
+  const { currentPassword, newPassword } = body.value;
+  if (!validPassword(newPassword)) return error(request, 400, 'password_too_short');
+  const verified = await reauthenticate(request, db, auth, currentPassword);
+  if (verified.response) return verified.response;
+  const salt = randomBytes(SALT_BYTES);
+  const hash = bytesToBase64(await hashPassword(newPassword, salt, PBKDF2_ITERATIONS));
+  const now = new Date().toISOString();
+  // D1 batch is transactional. The new random hash is also a guard for
+  // both revocations, so a failed concurrent update cannot revoke sessions.
+  const results = await db.batch([
+    db.prepare(`UPDATE users SET password_hash = ?, password_salt = ?, password_iterations = ?, updated_at = ?
+      WHERE id = ? AND password_hash = ? AND EXISTS (
+        SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id AND expires_at > ?)`)
+      .bind(hash, bytesToBase64(salt), PBKDF2_ITERATIONS, now, auth.user.id, verified.row.password_hash, auth.tokenHash, now),
+    db.prepare(`DELETE FROM sessions WHERE user_id = ? AND token_hash != ?
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`)
+      .bind(auth.user.id, auth.tokenHash, auth.user.id, hash),
+    db.prepare(`DELETE FROM password_reset_tokens WHERE user_id = ?
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`)
+      .bind(auth.user.id, auth.user.id, hash),
+  ]);
+  if (!results[0].meta.changes) return error(request, 409, 'credentials_changed');
+  return json(request, 200, { ok: true });
+}
+
+async function handleDeleteAccount(request, db, auth) {
+  const body = await readJsonBody(request);
+  const invalid = bodyError(request, body);
+  if (invalid) return invalid;
+  if (body.value.confirm !== true) return error(request, 400, 'confirmation_required');
+  const verified = await reauthenticate(request, db, auth, body.value.currentPassword);
+  if (verified.response) return verified.response;
+  // All dependent D1 rows cascade atomically via the existing foreign keys.
+  const result = await db.prepare(`DELETE FROM users WHERE id = ? AND password_hash = ?
+    AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id AND expires_at > ?)`)
+    .bind(auth.user.id, verified.row.password_hash, auth.tokenHash, new Date().toISOString()).run();
+  if (!result.meta.changes) return error(request, 409, 'credentials_changed');
+  return json(request, 200, { ok: true });
 }
 
 // --- Password reset ---
@@ -854,6 +934,8 @@ const ROUTES = {
   '/auth/password-reset/request': ['POST'],
   '/auth/password-reset/confirm': ['POST'],
   '/auth/logout': ['POST'],
+  '/auth/change-password': ['POST'],
+  '/auth/delete-account': ['POST'],
   '/me': ['GET'],
   '/sync': ['GET', 'PUT'],
 };
@@ -885,6 +967,8 @@ export default {
       const auth = await authenticate(request, env.DB);
       if (!auth) return error(request, 401, 'unauthorized');
 
+      if (path === '/auth/change-password') return await handleChangePassword(request, env.DB, auth);
+      if (path === '/auth/delete-account') return await handleDeleteAccount(request, env.DB, auth);
       if (path === '/auth/logout') {
         await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(auth.tokenHash).run();
         return json(request, 200, { ok: true });

@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=114">
-  <link rel="stylesheet" href="mobile.css?v=114">
-  <link rel="stylesheet" href="auth.css?v=114">
-  <script src="app.js?v=114" defer></script>
+  <link rel="stylesheet" href="styles.css?v=115">
+  <link rel="stylesheet" href="mobile.css?v=115">
+  <link rel="stylesheet" href="auth.css?v=115">
+  <script src="app.js?v=115" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -170,6 +170,21 @@
                 Synka nu
               </button>
               <button id="accountLogoutBtn" class="ghost account-btn" type="button">Logga ut</button>
+            </div>
+            <div class="account-security">
+              <h4>Kontohantering</h4>
+              <details id="accountPasswordDetails">
+                <summary>Byt lösenord</summary>
+                <form id="accountChangePasswordForm" class="account-security-form">
+                  <div class="field"><label for="accountCurrentPassword">Nuvarande lösenord</label><input id="accountCurrentPassword" type="password" autocomplete="current-password" maxlength="256" required></div>
+                  <div class="field"><label for="accountNewPassword">Nytt lösenord</label><input id="accountNewPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
+                  <div class="field"><label for="accountNewPasswordConfirm">Upprepa nytt lösenord</label><input id="accountNewPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
+                  <p class="muted">Minst 8 tecken. Andra enheter loggas ut.</p>
+                  <button id="accountChangePasswordBtn" class="primary account-btn" type="submit">Spara lösenord</button>
+                </form>
+              </details>
+              <button id="accountExportAllBtn" class="ghost account-btn" type="button">Exportera allt</button>
+              <button id="accountDeleteBtn" class="ghost account-btn account-danger" type="button">Radera konto</button>
             </div>
           </div>
 
@@ -810,6 +825,18 @@
       </form>
     </div>
   </div>
+
+  <dialog id="accountDeleteDialog" class="account-delete-dialog" aria-labelledby="accountDeleteHeading">
+    <h2 id="accountDeleteHeading" tabindex="-1">Radera konto?</h2>
+    <p>Kontot och all molndata raderas permanent. Detta går inte att ångra. Exportera gärna din data först.</p>
+    <form id="accountDeleteForm" class="account-security-form">
+      <div class="field"><label for="accountDeletePassword">Bekräfta med lösenord</label><input id="accountDeletePassword" type="password" autocomplete="current-password" maxlength="256" required></div>
+      <label class="account-keep-data"><input id="accountKeepLocalData" type="checkbox" checked> Behåll träningsdata på den här enheten och fortsätt som gäst</label>
+      <p class="muted">Om du avmarkerar raderas också den här lokala profilens data. Andra profiler påverkas inte.</p>
+      <div id="accountDeleteStatus" role="status" aria-live="polite"></div>
+      <div class="account-actions"><button id="accountDeleteCancel" type="button" class="ghost account-btn">Avbryt</button><button id="accountDeleteConfirm" type="submit" class="account-danger-confirm account-btn">Radera konto</button></div>
+    </form>
+  </dialog>
 
   <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
     <div class="update-banner-copy">

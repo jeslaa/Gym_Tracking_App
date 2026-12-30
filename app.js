@@ -8,7 +8,8 @@
   const ACCOUNT_KEY = 'gymlogg-account-v1';
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
-  const APP_VERSION='114';
+  const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
+  const APP_VERSION='115';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -35,7 +36,20 @@
       // Email is stable across older sessions that may not yet have a user id.
       return 'account-' + encodeURIComponent(normalizeAccountEmail(session.email) || String(session.userId));
     }
-    if (!session?.token && guest && owner) return 'guest';
+    if (!session?.token && guest) {
+      // Only a profile explicitly released by confirmed account deletion is
+      // visible as a guest. Rebinding it to another owner invalidates the pointer.
+      try {
+        const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
+        const profile = retained?.profile;
+        if (typeof profile === 'string' && (profile === 'primary' || profile.startsWith('account-'))) {
+          const key = profile === 'primary' ? PRIMARY_OWNER_KEY : PRIMARY_OWNER_KEY + '@' + profile;
+          const marker = JSON.parse(localStorage.getItem(key) || 'null');
+          if (marker?.id === retained.id && String(marker.id).startsWith('local-retained-')) return profile;
+        }
+      } catch { /* ordinary guest isolation still applies */ }
+      if (owner) return 'guest';
+    }
     return 'primary';
   }
   const DATA_PROFILE = profileFor(accountSession, guestMode);
@@ -5611,6 +5625,8 @@
   const ACCOUNT_API = 'https://gymlogg-sync.jesperlaaksonen.workers.dev';
   // Ägarbindning och aktiv session definieras vid start (se lokala profiler).
   let accountBusy = false;
+  let accountMaintenance = false;
+  let resumeAccountSync = false;
   let accountSyncing = false;
   let accountQueuedMode = null;
   let accountQueuedPrompt = false;
@@ -5883,6 +5899,7 @@
   function clearAccountSession(message) {
     // Ägarbindningen (DATA_OWNER_KEY) rensas medvetet INTE: lokal data
     // behålls vid utloggning och ska fortfarande tillhöra samma konto.
+    closeAccountSecurityForms();
     accountSession = null;
     guestMode = false;
     persistGuestMode(false);
@@ -5964,6 +5981,12 @@
     }
     const logoutBtn = accountEl('accountLogoutBtn');
     if (logoutBtn) logoutBtn.disabled = accountBusy; // utloggning lokalt alltid möjlig
+    for (const id of ['accountChangePasswordBtn','accountDeleteBtn','accountExportAllBtn','accountDeleteConfirm']) {
+      const btn = accountEl(id);
+      if (btn) btn.disabled = accountBusy || accountSyncing || coolingDown;
+    }
+    const cancelDelete = accountEl('accountDeleteCancel');
+    if (cancelDelete) cancelDelete.disabled = accountMaintenance;
     if (message !== undefined) setAccountStatus(message);
   }
 
@@ -5982,6 +6005,8 @@
       rate_limited: 'För många försök. Vänta en stund och försök igen.',
       too_many_requests: 'För många försök. Vänta en stund och försök igen.',
       invalid_password: 'Fel e-post eller lösenord.',
+      invalid_current_password: 'Fel nuvarande lösenord.',
+      credentials_changed: 'Kontot ändrades under tiden. Försök igen.',
       weak_password: 'Lösenordet måste vara minst 8 tecken.',
     };
     // Serverns feltext visas aldrig ordagrant (kan eka lösenord/token).
@@ -6372,7 +6397,7 @@
   // tyst med statusmeddelande i stället för att ladda upp eller tjata.
   async function syncAccount(mode = 'reconcile', allowOwnerPrompt = false) {
     const session = accountSession;
-    if (!session?.token) return false;
+    if (!session?.token || accountMaintenance) return false;
     const cooldownMs = accountCooldownMs();
     if (cooldownMs > 0) {
       // 429: ingen förfrågan under cooldown; ett (1) nytt försök efteråt.
@@ -6439,7 +6464,7 @@
   }
 
   scheduleAccountSync = () => {
-    if (!accountSession?.token || accountSuppressSync) return;
+    if (!accountSession?.token || accountSuppressSync || accountMaintenance) return;
     const session = accountSession;
     claimLocalDataForSession(session);
     // Annat kontos data: schemalägg aldrig automatisk uppladdning.
@@ -6450,6 +6475,7 @@
     window.clearTimeout(accountSyncTimer);
     const delay = Math.max(1500, accountCooldownMs() + 100);
     accountSyncTimer = window.setTimeout(() => {
+      accountSyncTimer = null;
       if (accountSession === session) syncAccount('push');
     }, delay);
   };
@@ -6534,6 +6560,176 @@
     if (accountSession === session) {
       clearAccountSession('Utloggad. Lokal data finns kvar på den här enheten.');
     }
+  }
+
+  // --- Account management ---
+  function clearAccountSecurityFields() {
+    for (const id of ['accountCurrentPassword','accountNewPassword','accountNewPasswordConfirm','accountDeletePassword']) {
+      const input = accountEl(id); if (input) input.value = '';
+    }
+  }
+
+  function closeAccountSecurityForms() {
+    clearAccountSecurityFields();
+    const details = accountEl('accountPasswordDetails');
+    if (details) details.open = false;
+    const dialog = accountEl('accountDeleteDialog');
+    if (dialog?.open) dialog.close();
+  }
+
+  function beginAccountMaintenance() {
+    if (!accountSession?.token || accountBusy || accountSyncing || accountCooldownMs() > 0) return null;
+    accountMaintenance = accountBusy = true;
+    resumeAccountSync = Boolean(accountSyncTimer);
+    window.clearTimeout(accountSyncTimer);
+    accountSyncTimer = null;
+    renderAccount();
+    return accountSession;
+  }
+
+  function finishAccountMaintenance() {
+    accountMaintenance = accountBusy = false;
+    clearAccountSecurityFields();
+    renderAccount();
+    if (accountSession?.token && resumeAccountSync) scheduleAccountSync();
+    resumeAccountSync = false;
+  }
+
+  async function changeAccountPassword(event) {
+    event.preventDefault();
+    let currentPassword = accountEl('accountCurrentPassword').value;
+    let newPassword = accountEl('accountNewPassword').value;
+    if (newPassword.length < 8 || newPassword !== accountEl('accountNewPasswordConfirm').value) {
+      clearAccountSecurityFields();
+      setAccountStatus('Ange minst 8 tecken och upprepa samma nya lösenord.');
+      return;
+    }
+    const session = beginAccountMaintenance();
+    if (!session) { clearAccountSecurityFields(); return; }
+    clearAccountSecurityFields();
+    try {
+      const result = await accountFetch('/auth/change-password', { method:'POST', body:{currentPassword,newPassword}, session });
+      if (result?.ok !== true) throw new Error('Lösenordsbytet kunde inte bekräftas.');
+      assertSessionCurrent(session);
+      accountEl('accountPasswordDetails').open = false;
+      setAccountStatus('Lösenordet är ändrat. Övriga enheter är utloggade.');
+    } catch (error) { setAccountStatus(error.message || 'Lösenordet kunde inte ändras.'); }
+    finally { currentPassword = newPassword = ''; finishAccountMaintenance(); }
+  }
+
+  function openAccountDelete() {
+    if (!accountSession?.token || accountBusy || accountSyncing) return;
+    if (loadDataOwner() && !ownerMatchesSession(loadDataOwner(), accountSession)) {
+      setAccountStatus('Den lokala profilen tillhör ett annat konto. Synka eller byt till rätt profil innan kontot raderas.');
+      return;
+    }
+    clearAccountSecurityFields();
+    accountEl('accountKeepLocalData').checked = true;
+    accountEl('accountDeleteStatus').textContent = '';
+    accountEl('accountDeleteDialog').showModal();
+    accountEl('accountDeleteHeading').focus({preventScroll:true});
+  }
+
+  function releaseLocalProfile() {
+    // Keep an anonymous local-only ownership marker so a different account
+    // can never silently claim these retained training records.
+    const id = 'local-retained-' + uid();
+    localStorage.setItem(DATA_OWNER_KEY, JSON.stringify({id, email:''}));
+    localStorage.setItem(RETAINED_PROFILE_KEY, JSON.stringify({id, profile:DATA_PROFILE}));
+  }
+
+  async function wipeCurrentLocalProfile() {
+    const snapshot = snapshotData();
+    data = {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[]};
+    if (!await saveData({sync:false})) { data = snapshot; return false; }
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      const scheduleKeys = [...Array(localStorage.length)].map((_,i)=>localStorage.key(i))
+        .filter(key => key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
+      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, profileKey('gymlogg-stopwatch-v1')]) localStorage.removeItem(key);
+      const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
+      if (retained?.profile === DATA_PROFILE) localStorage.removeItem(RETAINED_PROFILE_KEY);
+      // Anonymize owner marker; leave other profiles isolated.
+      localStorage.setItem(DATA_OWNER_KEY, JSON.stringify({id:'local-empty-'+uid(),email:''}));
+      return true;
+    } catch { return false; }
+  }
+
+  async function deleteAccountConfirmed(event) {
+    event.preventDefault();
+    let currentPassword = accountEl('accountDeletePassword').value;
+    const keep = accountEl('accountKeepLocalData').checked;
+    const status = accountEl('accountDeleteStatus');
+    if (loadDataOwner() && !ownerMatchesSession(loadDataOwner(), accountSession)) {
+      clearAccountSecurityFields(); status.textContent = 'Den lokala profilen tillhör ett annat konto. Avbryt och byt profil.'; return;
+    }
+    const session = beginAccountMaintenance();
+    if (!session) { clearAccountSecurityFields(); return; }
+    clearAccountSecurityFields();
+    const checkbox = accountEl('accountKeepLocalData');
+    checkbox.disabled = true;
+    status.textContent = 'Raderar kontot…';
+    try {
+      const result = await accountFetch('/auth/delete-account', {method:'POST',body:{currentPassword,confirm:true},session});
+      if (result?.ok !== true) throw new Error('Kontoraderingen kunde inte bekräftas.');
+      assertSessionCurrent(session);
+      // No client data is removed until the server confirms the permanent deletion.
+      let localSuccess = true;
+      if (keep) {
+        try { releaseLocalProfile(); } catch { localSuccess = false; }
+      } else {
+        localSuccess = await wipeCurrentLocalProfile();
+      }
+      clearAccountSession('');
+      if (keep && localSuccess) {
+        guestMode = persistGuestMode(true);
+        if (guestMode) {
+          window.history.replaceState(null,'','#/account');
+          renderAccount('Kontot är raderat. Lokal träningsdata finns kvar som gäst.');
+        }
+      } else if (!keep && localSuccess) {
+        renderAccount('Kontot och denna enhets träningsdata har raderats.');
+      }
+      if (!localSuccess || (keep && !guestMode)) {
+        renderAccount('Kontot raderades, men den lokala ändringen kunde inte bekräftas. Lokal data kan finnas kvar.');
+      }
+      render();
+    } catch (error) { status.textContent = error.message || 'Kontot kunde inte raderas. Försök igen.'; }
+    finally { currentPassword = ''; checkbox.disabled = false; finishAccountMaintenance(); }
+  }
+
+  function downloadTrainingExport(value, filename) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
+    const link = document.createElement('a');
+    link.href = url; link.download = filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),0);
+  }
+
+  async function exportAllAccountData() {
+    const session = beginAccountMaintenance();
+    if (!session) return;
+    try {
+      if (localDataOwnerMismatch(session)) throw new Error('Byt till rätt lokal profil innan du exporterar.');
+      const [me, cloud] = await Promise.all([accountFetch('/me',{session}),accountFetch('/sync',{session})]);
+      assertSessionCurrent(session);
+      const user = me?.user;
+      if (!user || String(user.id) !== String(session.userId)) throw new Error('Kontot kunde inte verifieras.');
+      const local = sanitizeData(data);
+      // Local and server snapshots are exported separately so conflicts cannot
+      // silently lose either copy. Never spread a raw server/account response.
+      const exported = {
+        ...local,
+        trainingDays: Object.fromEntries(local.templates.map(t=>[t.id,trainingDays(t.id)])),
+        account: {id:String(user.id),email:String(user.email||''),createdAt:typeof user.createdAt==='string'?user.createdAt:null},
+        cloud: {data:cloud?.data ? sanitizeData(cloud.data) : null, revision:Number.isInteger(cloud?.revision)?cloud.revision:null},
+        exportedAt: new Date().toISOString(),
+      };
+      downloadTrainingExport(exported, `gymlogg-konto-${localDateString()}.json`);
+      setAccountStatus('Konto, lokal träningsdata och molndata exporterades.');
+    } catch (error) {
+      setAccountStatus((error.message || 'Fullständig export misslyckades.')+' Lokal export finns under Data & uppdatering.');
+    } finally { finishAccountMaintenance(); }
   }
 
   // --- Lösenordsåterställning ---
@@ -6681,6 +6877,13 @@
       if ((updated?.token || '') !== (accountSession?.token || '')) window.location.reload();
     });
     accountEl('accountLogoutBtn')?.addEventListener('click', accountLogout);
+    accountEl('accountChangePasswordForm')?.addEventListener('submit', changeAccountPassword);
+    accountEl('accountPasswordDetails')?.addEventListener('toggle', event=>{if(!event.target.open) for (const id of ['accountCurrentPassword','accountNewPassword','accountNewPasswordConfirm']) accountEl(id).value = '';});
+    accountEl('accountDeleteBtn')?.addEventListener('click', openAccountDelete);
+    accountEl('accountDeleteCancel')?.addEventListener('click', closeAccountSecurityForms);
+    accountEl('accountDeleteDialog')?.addEventListener('cancel', event=>{if(accountMaintenance)event.preventDefault();else clearAccountSecurityFields();});
+    accountEl('accountDeleteForm')?.addEventListener('submit', deleteAccountConfirmed);
+    accountEl('accountExportAllBtn')?.addEventListener('click', exportAllAccountData);
     accountEl('accountSyncBtn')?.addEventListener('click', () => syncAccount('reconcile', true));
     window.addEventListener('online', () => { if (accountSession?.token) syncAccount('reconcile'); });
     // Session kan ha gått ut medan appen var i bakgrunden.

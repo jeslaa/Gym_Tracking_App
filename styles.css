@@ -6499,3 +6499,23 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
 .set-row .remove-set-btn:hover,.set-row .remove-set-btn:focus-visible{color:var(--danger);background:rgb(239 68 68/.08)}
 #editWorkoutSets .field-control{grid-template-columns:1fr minmax(0,1.8fr) 1fr;gap:2px;min-width:0}
 #editWorkoutSets .field-control :is(.stepper-btn,input){min-width:0;width:100%}
+
+/* Account security controls, compact and only visible when signed in. */
+.account-security{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.account-security h4{font-size:13px;margin:0 0 2px;color:var(--text)}
+.account-security details{border:1px solid var(--border);border-radius:12px;padding:8px 12px}
+.account-security summary{cursor:pointer;min-height:32px;line-height:32px;font-size:14px;font-weight:650}
+.account-security-form{display:grid;gap:12px;min-width:0;margin-top:8px}
+.account-security-form .muted{margin:0;font-size:12px}
+.account-security-form input{width:100%;min-width:0}
+.account-security .account-btn{width:100%}
+.account-danger{color:#fca5a5!important;border-color:#884646!important}
+.account-delete-dialog{background:#151812;color:var(--text);border:1px solid var(--border);border-radius:18px;padding:20px;width:min(92vw,460px);max-height:88dvh;overflow:auto}
+.account-delete-dialog::backdrop{background:rgb(0 0 0/.7)}
+.account-delete-dialog h2{margin:0;font-size:21px}
+.account-delete-dialog p{font-size:13px;line-height:1.45}
+.account-delete-dialog .account-keep-data{display:flex;align-items:flex-start;gap:9px;line-height:1.4;font-size:14px}
+.account-delete-dialog .account-keep-data input{width:23px;min-width:23px;height:23px;min-height:23px;accent-color:#b7ef45;margin:0}
+.account-delete-dialog .account-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.account-danger-confirm{background:#9f3030!important;color:white!important;border:1px solid #c75050!important}
+#accountDeleteStatus:not(:empty){font-size:13px;color:#fca5a5}
