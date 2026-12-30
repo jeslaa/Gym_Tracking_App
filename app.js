@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='108';
+  const APP_VERSION='109';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -171,7 +171,6 @@
     accountEmail: $('accountEmail'),
     accountPassword: $('accountPassword'),
     accountLoginBtn: $('accountLoginBtn'),
-    accountRegisterBtn: $('accountRegisterBtn'),
     accountLogoutBtn: $('accountLogoutBtn'),
     accountSyncBtn: $('accountSyncBtn'),
     accountForm: $('accountForm'),
@@ -2779,6 +2778,8 @@
   }
 
   function handleRoute() {
+    // Deep links cannot open training views until a session is available.
+    if (document.body.classList.contains('account-required')) return;
     const match = window.location.hash.match(/^#\/exercise\/(.+)$/);
     if (match) {
       let id = match[1];
@@ -4359,7 +4360,7 @@
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || document.body.classList.contains('account-required')) return;
     const sessionBackdrop = $('templateSessionExerciseBackdrop');
     if (sessionBackdrop && !sessionBackdrop.hidden) closeTemplateSessionEditor();
     else if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) closeTemplateEditor();
@@ -5368,6 +5369,90 @@
   let accountRateLimitStreak = 0; // för backoff när Retry-After saknas
   let accountCooldownTimer = null;
   let accountExpiryTimer = null;
+  let landingMode = 'start';
+  let accountGateReady = false;
+
+  function setLandingPasswordVisible(visible) {
+    const input = accountEl('accountPassword');
+    if (input) input.type = visible ? 'text' : 'password';
+    const eye = accountEl('landingEye');
+    eye?.setAttribute('aria-label', visible ? 'Dölj lösenord' : 'Visa lösenord');
+    eye?.setAttribute('aria-pressed', String(visible));
+    const slash = accountEl('landingEyeSlash');
+    if (slash) slash.style.display = visible ? '' : 'none';
+  }
+
+  function showLandingMode(mode, { focus = true, clearStatus = true } = {}) {
+    landingMode = mode;
+    const start = mode === 'start';
+    const signup = mode === 'register';
+    accountEl('landingIntro').hidden = !start;
+    accountEl('landingAuth').hidden = start;
+    accountEl('landingBack').hidden = start;
+    clearPasswordField();
+    if (clearStatus) {
+      accountEl('landingAuthStatus').textContent = '';
+      accountEl('landingIntroStatus').textContent = '';
+    }
+    if (start) {
+      accountEl('accountEmail').value = '';
+    } else {
+      const heading = accountEl('landingAuthHeading');
+      heading.textContent = signup ? 'Skapa konto' : 'Välkommen tillbaka';
+      const dot = document.createElement('em');
+      dot.textContent = '.';
+      heading.appendChild(dot);
+      accountEl('landingAuthDesc').textContent = signup
+        ? 'Spara dina pass och följ din utveckling från första setet.'
+        : 'Logga in för att fortsätta där du slutade.';
+      accountEl('accountPasswordHint').hidden = !signup;
+      const password = accountEl('accountPassword');
+      password.autocomplete = signup ? 'new-password' : 'current-password';
+      if (signup) {
+        password.minLength = 8;
+        password.setAttribute('aria-describedby', 'accountPasswordHint');
+      } else {
+        password.removeAttribute('minlength');
+        password.removeAttribute('aria-describedby');
+      }
+      accountEl('accountLoginBtn').textContent = signup ? 'Skapa konto' : 'Logga in';
+      accountEl('landingQuestion').textContent = signup ? 'Har du redan ett konto?' : 'Ny på Gymlogg?';
+      accountEl('landingChange').textContent = signup ? 'Logga in' : 'Skapa konto';
+    }
+    if (focus) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      accountEl(start ? 'landingIntroHeading' : 'landingAuthHeading')?.focus({ preventScroll: true });
+    }
+  }
+
+  function renderAccountGate(loggedIn) {
+    if (!accountGateReady) return;
+    const locked = !loggedIn;
+    const wasLocked = document.body.classList.contains('account-required');
+    const landing = accountEl('accountLanding');
+    const changed = landing.hidden === locked;
+    document.body.classList.toggle('account-required', locked);
+    landing.hidden = !locked;
+    for (const el of document.querySelectorAll('body > .app-header, body > main.app-shell, body > #bottomNav')) {
+      el.inert = locked;
+      el.hidden = locked;
+    }
+    if (locked && !wasLocked) {
+      // Never restore a modal/undo action belonging to the previous session.
+      document.querySelectorAll('.modal-backdrop').forEach(el => { el.hidden = true; });
+      document.body.classList.remove('modal-open');
+      hideToast();
+      window.history.replaceState(null, '', '#/');
+      showLandingMode('start');
+    }
+    if (loggedIn && (wasLocked || changed)) {
+      clearPasswordField();
+      accountEl('accountEmail').value = '';
+      accountEl('landingAuthStatus').textContent = '';
+      accountEl('landingIntroStatus').textContent = '';
+      handleRoute();
+    }
+  }
 
   function sessionExpiresAtMs(session = accountSession) {
     const ms = session?.expiresAt ? Date.parse(session.expiresAt) : NaN;
@@ -5484,6 +5569,7 @@
   function clearPasswordField() {
     const input = accountEl('accountPassword');
     if (input) input.value = '';
+    setLandingPasswordVisible(false);
   }
 
   // Utgången/nekad session: rensa token + lösenordsfält + väntande synk.
@@ -5536,10 +5622,15 @@
       if (secret && secret.length >= 4) text = text.split(secret).join('•••');
     }
     status.textContent = text;
+    if (!accountSession?.token) {
+      const target = accountEl(landingMode === 'start' ? 'landingIntroStatus' : 'landingAuthStatus');
+      if (target) target.textContent = text;
+    }
   }
 
   function renderAccount(message) {
     const loggedIn = Boolean(accountSession?.token);
+    renderAccountGate(loggedIn);
     const form = accountEl('accountForm');
     const panel = accountEl('accountLoggedIn');
     const userEmail = accountEl('accountUserEmail');
@@ -5547,9 +5638,13 @@
     if (panel) panel.hidden = !loggedIn;
     if (userEmail) userEmail.textContent = loggedIn ? (accountSession.email || '') : '';
     const coolingDown = accountCooldownMs() > 0;
-    for (const id of ['accountLoginBtn', 'accountRegisterBtn', 'accountSyncBtn']) {
+    for (const id of ['accountLoginBtn', 'accountSyncBtn']) {
       const btn = accountEl(id);
       if (btn) btn.disabled = accountBusy || accountSyncing || coolingDown;
+    }
+    for (const id of ['landingCreate', 'landingLogin', 'landingBack', 'landingChange']) {
+      const btn = accountEl(id);
+      if (btn) btn.disabled = accountBusy;
     }
     const logoutBtn = accountEl('accountLogoutBtn');
     if (logoutBtn) logoutBtn.disabled = accountBusy; // utloggning lokalt alltid möjlig
@@ -6097,17 +6192,24 @@
     // Inget autofokus: tangentbordet ska aldrig öppnas av sig självt.
     accountEl('accountEmail')?.removeAttribute('autofocus');
     accountEl('accountPassword')?.removeAttribute('autofocus');
+    accountEl('landingCreate')?.addEventListener('click', () => showLandingMode('register'));
+    accountEl('landingLogin')?.addEventListener('click', () => showLandingMode('login'));
+    accountEl('landingBack')?.addEventListener('click', () => showLandingMode('start'));
+    accountEl('landingChange')?.addEventListener('click', () => showLandingMode(landingMode === 'register' ? 'login' : 'register'));
+    accountEl('landingEye')?.addEventListener('click', () => setLandingPasswordVisible(accountEl('accountPassword').type === 'password'));
     accountEl('accountForm')?.addEventListener('submit', (event) => {
       event.preventDefault();
-      accountAuth('/auth/login');
+      if (landingMode !== 'start') accountAuth(landingMode === 'register' ? '/auth/register' : '/auth/login');
     });
-    accountEl('accountLoginBtn')?.addEventListener('click', (event) => {
-      // Om knappen är submit sköter formuläret inloggningen (undvik dubbelanrop).
-      if (event.currentTarget.type !== 'submit') accountAuth('/auth/login');
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !accountSession?.token && !accountBusy && landingMode !== 'start') {
+        showLandingMode('start');
+      }
     });
-    accountEl('accountRegisterBtn')?.addEventListener('click', (event) => {
-      event.preventDefault();
-      accountAuth('/auth/register');
+    window.addEventListener('storage', (event) => {
+      if (event.key !== ACCOUNT_KEY && event.key !== null) return;
+      const updated = loadAccountSession();
+      if ((updated?.token || '') !== (accountSession?.token || '')) window.location.reload();
     });
     accountEl('accountLogoutBtn')?.addEventListener('click', accountLogout);
     accountEl('accountSyncBtn')?.addEventListener('click', () => syncAccount('reconcile', true));
@@ -6117,8 +6219,9 @@
       if (document.visibilityState === 'visible') armSessionExpiryTimer();
     });
     clearPasswordField();
+    accountGateReady = true;
     armSessionExpiryTimer(); // rensar direkt om sessionen redan gått ut
-    renderAccount(accountSession?.token ? 'Inloggad.' : 'Logga in för att synka mellan enheter. Lokal data fungerar utan konto.');
+    renderAccount(accountSession?.token ? 'Inloggad.' : '');
     if (!accountSession?.token) return;
     if (accountCooldownMs() > 0) { syncAccount('reconcile'); return; }
     const session = accountSession;
@@ -6345,10 +6448,9 @@
   (async () => {
     await initData();
     relocateRedesignSections();
-    if (mainEl) { mainEl.inert = false; mainEl.removeAttribute('aria-busy'); }
+    if (mainEl) mainEl.removeAttribute('aria-busy');
     render();
     prefillSetsForSelected();
-    handleRoute();
     initAccount();
   })();
 })();

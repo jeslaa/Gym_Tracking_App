@@ -14,12 +14,56 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=108">
-  <link rel="stylesheet" href="mobile.css?v=108">
-  <script src="app.js?v=108" defer></script>
+  <link rel="stylesheet" href="styles.css?v=109">
+  <link rel="stylesheet" href="mobile.css?v=109">
+  <link rel="stylesheet" href="auth.css?v=109">
+  <script src="app.js?v=109" defer></script>
 </head>
-<body style="background:#090a09">
-  <header class="app-header">
+<body class="account-required" style="background:#090a09">
+  <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
+    <div class="landing-header"><div class="logo"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></i>gymlogg<b>.</b></div>
+      <button hidden id="landingBack" type="button" class="back" aria-label="Tillbaka till startsidan"><svg viewBox="0 0 24 24" class="line" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    </div>
+    <section id="landingIntro" aria-labelledby="landingIntroHeading">
+<div><h1 id="landingIntroHeading" tabindex="-1">Se din styrka<br><em>växa.</em></h1><p>Logga varje set på några sekunder. Se hur vikt och reps utvecklas, övning för övning.</p></div>
+<div class="landing-chart-card"><div class="row"><strong>Bänkpress</strong><span class="caption">Exempel · 8 veckor</span></div>
+<div class="row"><div class="number">80 <small>kg</small> × 6 <small>reps</small></div><span class="gain">↗ &nbsp;+7,5 kg</span></div>
+<svg class="graph" viewBox="0 0 300 116" role="img" aria-label="Exempel på vikt vid sex reps i bänkpress, från 72,5 till 80 kilo på åtta veckor">
+<defs><linearGradient id="landingChartArea" x2="0" y2="1"><stop stop-color="#b7ef45" stop-opacity=".29"/><stop offset="1" stop-color="#b7ef45" stop-opacity="0"/></linearGradient></defs>
+<path d="M3 16H297M3 42H297M3 68H297M3 94H297" fill="none" stroke="#373d32" stroke-dasharray="3 5"/>
+<path d="M3 94L45 68 87 68 129 42 171 68 213 42 255 42 297 16V113H3Z" fill="url(#landingChartArea)"/>
+<path d="M3 94L45 68 87 68 129 42 171 68 213 42 255 42 297 16" stroke="#b7ef45" fill="none" stroke-width="2.6" stroke-linejoin="round"/>
+<g fill="#191f13" stroke="#b7ef45" stroke-width="2"><circle cx="3" cy="94" r="3"/><circle cx="45" cy="68" r="3"/><circle cx="87" cy="68" r="3"/><circle cx="129" cy="42" r="3"/><circle cx="171" cy="68" r="3"/><circle cx="213" cy="42" r="3"/><circle cx="255" cy="42" r="3"/></g>
+<circle cx="297" cy="16" r="12" fill="#b7ef4520"/><circle cx="297" cy="16" r="5" fill="#b7ef45" stroke="#e4ffa6" stroke-width="2"/>
+</svg><div class="row axis"><span>Vecka 1</span><span>Vecka 8</span></div></div>
+<div><button class="cta" id="landingCreate" type="button">Skapa konto<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button><div class="switch">Har du redan ett konto? <button id="landingLogin" type="button" class="link">Logga in</button></div></div>
+
+      <p class="landing-message" id="landingIntroStatus" role="status" aria-live="polite"></p>
+    </section>
+    <section id="landingAuth" aria-labelledby="landingAuthHeading" hidden>
+      <h1 id="landingAuthHeading" tabindex="-1">Välkommen tillbaka<em>.</em></h1>
+      <p id="landingAuthDesc">Logga in för att fortsätta där du slutade.</p>
+      <form id="accountForm" novalidate>
+        <label for="accountEmail">E-post</label>
+        <div class="landing-field"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 6 9 7 9-7"/></svg>
+          <input id="accountEmail" name="email" type="email" placeholder="namn@exempel.se" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next" required>
+        </div>
+        <label for="accountPassword">Lösenord</label>
+        <div class="landing-field"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
+          <input id="accountPassword" name="password" type="password" placeholder="Ditt lösenord" autocomplete="current-password" autocapitalize="none" spellcheck="false" enterkeyhint="done" required>
+          <button type="button" aria-label="Visa lösenord" aria-pressed="false" id="landingEye"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="landingEyeSlash" d="M3 3l18 18" style="display:none"/></svg></button>
+        </div>
+        <span class="hint" id="accountPasswordHint" hidden>Minst 8 tecken. Använd ett unikt lösenord.</span>
+        <button class="cta" id="accountLoginBtn" type="submit">Logga in</button>
+        <p id="landingAuthStatus" class="landing-message" role="status" aria-live="polite"></p>
+      </form>
+      <div class="switch"><span id="landingQuestion">Ny på Gymlogg?</span><button type="button" class="link" id="landingChange">Skapa konto</button></div>
+      <div class="foot">Dina pass finns kvar på den här enheten.<br>Med konto kan du även synka mellan enheter.</div>
+    </section>
+  </section>
+  <noscript><p class="landing-noscript">Aktivera JavaScript för att använda Gymlogg.</p></noscript>
+
+  <header class="app-header" hidden inert>
     <div class="brand">
       <span class="brand-mark brand-logo" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg>
@@ -34,7 +78,7 @@
     </div>
   </header>
 
-  <main class="app-shell">
+  <main class="app-shell" hidden inert>
     <div id="overviewView" class="view overview-view home-view">
       <p id="homeDate" class="home-date"></p>
       <h2 class="home-title">Redo för nästa pass?</h2>
@@ -88,23 +132,7 @@
             <h3 id="accountHeading" class="account-heading">Konto &amp; molnsynk</h3>
             <span class="account-badge">Synk</span>
           </div>
-          <p class="muted account-note">Logga in för att synka din träningsdata mellan enheter.</p>
-
-          <form id="accountForm" class="account-form" novalidate>
-            <div class="field">
-              <label for="accountEmail">E-post</label>
-              <input id="accountEmail" name="email" type="email" placeholder="namn@exempel.se" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next">
-            </div>
-            <div class="field">
-              <label for="accountPassword">Lösenord</label>
-              <input id="accountPassword" name="password" type="password" placeholder="Lösenord" autocomplete="current-password" minlength="8" autocapitalize="none" spellcheck="false" aria-describedby="accountPasswordHint" enterkeyhint="done">
-              <p id="accountPasswordHint" class="account-password-hint">Viktigt vid nytt konto: välj ett starkt, unikt lösenord på minst 8 tecken — återanvänd inte ett lösenord från en annan tjänst.</p>
-            </div>
-            <div class="account-actions">
-              <button id="accountLoginBtn" class="primary account-btn" type="submit">Logga in</button>
-              <button id="accountRegisterBtn" class="ghost account-btn" type="button">Skapa konto</button>
-            </div>
-          </form>
+          <p class="muted account-note">Din träningsdata synkas mellan dina enheter när du är online.</p>
 
           <div id="accountLoggedIn" class="account-logged-in" hidden>
             <p class="account-user">
@@ -120,7 +148,7 @@
             </div>
           </div>
 
-          <p id="accountStatus" class="account-status" aria-live="polite">Inte inloggad — data sparas lokalt på mobilen.</p>
+          <p id="accountStatus" class="account-status" aria-live="polite"></p>
         </div>
       </section>
     </div>
@@ -586,7 +614,7 @@
 
 
 
-  <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering">
+  <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering" hidden inert>
     <a id="navOverview" class="bottom-nav-item active" href="#/" data-view="overview" aria-current="page">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.696l9-6a2 2 0 0 1 2.582 0l9 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span>Hem</span>
