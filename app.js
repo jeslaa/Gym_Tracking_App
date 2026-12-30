@@ -9,7 +9,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='116';
+  const APP_VERSION='118';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -1406,26 +1406,68 @@
     return totals;
   }
 
+  function weeklyPlannedTotals() {
+    // Recurring weekday assignments constitute the plan for the current
+    // Monday–Sunday week. An unscheduled template is not counted twice.
+    const totals = new Map(MUSCLE_GROUPS.map(group => [group, 0]));
+    const exercises = new Map(data.exercises.map(exercise => [exercise.id, exercise]));
+    const latest = new Map();
+    for (const workout of data.workouts) {
+      if (!latest.has(workout.exerciseId) || workout.date >= latest.get(workout.exerciseId).date) latest.set(workout.exerciseId, workout);
+    }
+    let scheduledPasses = 0, autoExercises = 0;
+    for (const template of data.templates || []) {
+      const days = trainingDays(template.id).length;
+      if (!days) continue;
+      scheduledPasses += days;
+      for (const id of template.exerciseIds) {
+        const exercise = exercises.get(id);
+        if (!exercise) continue;
+        const explicit = plannedSets(template, id);
+        if (!explicit) autoExercises += 1;
+        const count = explicit || latest.get(id)?.sets.length || 3;
+        const group = normalizeMuscle(exercise.muscle, exercise.name);
+        totals.set(group, totals.get(group) + count * days);
+      }
+    }
+    return { totals, scheduledPasses, autoExercises };
+  }
+
   function renderWeeklySummary() {
     const list = els.weeklyList || $('weeklyList');
     const summary = els.weeklySummary || $('weeklySummary');
     const target = list;
     if (!target) return;
     const totals = weeklyGroupTotals();
-    const maxSets = Math.max(0, ...[...totals.values()].map((item) => item.sets));
-    target.innerHTML = MUSCLE_GROUPS.map((group) => {
-      const total = totals.get(group);
-      const width = maxSets ? Math.round((total.sets / maxSets) * 100) : 0;
-      return `<div class="weekly-item">
-        <span class="weekly-group">${escapeHtml(group)}</span>
-        <span class="weekly-bar" aria-hidden="true"><span class="weekly-bar-fill" style="width:${width}%"></span></span>
-        <span class="weekly-value">${total.sets} set · ${escapeHtml(formatKg(total.volume))}</span>
-      </div>`;
-    }).join('');
+    const plan = weeklyPlannedTotals();
+    const actualSets = [...totals.values()].reduce((sum, group) => sum + group.sets, 0);
+    const plannedTotal = [...plan.totals.values()].reduce((sum, sets) => sum + sets, 0);
+    const hasPlan = plan.scheduledPasses > 0;
+    const maxSets = Math.max(1, ...MUSCLE_GROUPS.map(group => Math.max(totals.get(group).sets, plan.totals.get(group))));
+    target.innerHTML = `<div class="weekly-compare-head"><span>Muskelgrupp</span><span>Loggat</span><span>Planerat</span></div>` +
+      MUSCLE_GROUPS.map(group => {
+        const actual = totals.get(group), planned = plan.totals.get(group);
+        const actualWidth = Math.round(actual.sets / maxSets * 100);
+        const plannedWidth = Math.round(planned / maxSets * 100);
+        return `<div class="weekly-compare-row" data-weekly-group="${escapeHtml(group)}">
+          <span class="weekly-compare-name">${escapeHtml(group)}<small>${escapeHtml(formatKg(actual.volume))}</small></span>
+          <strong class="weekly-compare-actual">${actual.sets}<small> set</small></strong>
+          <span class="weekly-compare-plan">${hasPlan ? planned + '<small> set</small>' : '–'}</span>
+          <span class="weekly-compare-track" aria-hidden="true">
+            <span class="weekly-compare-planned-bar" style="width:${plannedWidth}%"></span>
+            <span class="weekly-compare-actual-bar" style="width:${actualWidth}%"></span>
+          </span>
+        </div>`;
+      }).join('');
     if (summary) {
-      const sets = [...totals.values()].reduce((sum, group) => sum + group.sets, 0);
-      summary.textContent = sets + ' set';
+      summary.textContent = hasPlan ? `${actualSets} av ${plannedTotal} set loggade` : `${actualSets} set loggade`;
       summary.hidden = false;
+    }
+    const note = $('weeklyPlanNote');
+    if (note) {
+      note.innerHTML = hasPlan
+        ? `${plan.scheduledPasses} schemalagda pass denna vecka.${plan.autoExercises ? ' Auto uppskattas från senaste loggade passet, annars 3 set.' : ''}`
+        : 'Koppla träningsdagar i dina <a href="#/templates">passmallar</a> för att se planerad veckovolym.';
     }
     renderWeeklyHistory();
   }
@@ -2530,6 +2572,8 @@
 
   let passHistoryExpanded = false;
   let deletingTrainingDate = false;
+  let trainingDetailDate = null;
+  let trainingDetailTrigger = null;
 
   async function deleteTrainingDate(date) {
     if (deletingTrainingDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
@@ -2556,9 +2600,60 @@
     } finally { deletingTrainingDate = false; }
   }
 
+  function closeTrainingDetail() {
+    const dialog = $('trainingDetailDialog');
+    if (dialog?.open) dialog.close();
+  }
+
+  function renderTrainingDetail(date) {
+    const byId = new Map(data.exercises.map(exercise => [exercise.id, exercise]));
+    const workouts = data.workouts.filter(workout => workout.date === date && byId.has(workout.exerciseId));
+    if (!workouts.length) return false;
+    const setTotal = workouts.reduce((sum, workout) => sum + workout.sets.length, 0);
+    const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
+    $('trainingDetailTitle').textContent = formatDate(date);
+    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${setTotal} arbetsset · ${formatKg(volume)}`;
+    $('trainingDetailList').innerHTML = workouts.map(workout => {
+      const exercise = byId.get(workout.exerciseId);
+      const note = normalizeNote(workout.note), rir = formatRir(workout.rir);
+      return `<article class="training-detail-exercise">
+        <h3>${escapeHtml(exercise.name)}</h3>
+        <p class="training-detail-muscle">${escapeHtml(normalizeMuscle(exercise.muscle,exercise.name))}${rir ? ' · ' + escapeHtml(rir) : ''}</p>
+        <div class="training-detail-sets">
+          <div class="training-detail-set heading"><span>Set</span><span>Vikt</span><span>Reps</span></div>
+          ${workout.sets.map((set,index)=>`<div class="training-detail-set"><span>${index+1}</span><strong>${escapeHtml(formatKg(set.weight))}</strong><strong>${set.reps}</strong></div>`).join('')}
+        </div>
+        ${note ? `<p class="training-detail-note">${escapeHtml(note)}</p>` : ''}
+      </article>`;
+    }).join('');
+    return true;
+  }
+
+  function openTrainingDetail(date, trigger) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !renderTrainingDetail(date)) return;
+    trainingDetailDate = date;
+    trainingDetailTrigger = trigger;
+    const dialog = $('trainingDetailDialog');
+    if (!dialog.open) dialog.showModal();
+    $('trainingDetailTitle').focus({preventScroll:true});
+  }
+
+  $('trainingDetailClose')?.addEventListener('click', closeTrainingDetail);
+  $('trainingDetailDialog')?.addEventListener('close', () => {
+    const trigger = trainingDetailTrigger, date = trainingDetailDate;
+    trainingDetailDate = null;
+    trainingDetailTrigger = null;
+    $('trainingDetailTitle').textContent = '';
+    $('trainingDetailMeta').textContent = '';
+    $('trainingDetailList').innerHTML = '';
+    if (!document.body.classList.contains('account-required')) focusReturn(trigger, date ? `[data-open-training-date="${CSS.escape(date)}"]` : null);
+  });
+
   document.addEventListener('click', event => {
     const button = event.target.closest('#recentTraining [data-delete-training-date], #analysisExtra [data-delete-training-date], #analysisView [data-delete-training-date]');
     if (button) { deleteTrainingDate(button.dataset.deleteTrainingDate); return; }
+    const open = event.target.closest('[data-open-training-date]');
+    if (open) { openTrainingDetail(open.dataset.openTrainingDate,open); return; }
     if (event.target.closest('[data-toggle-training-history]')) {
       passHistoryExpanded = !passHistoryExpanded;
       renderAnalysisExtra();
@@ -2594,11 +2689,14 @@
           (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
         const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
         return `<article class="analysis-pass-item">
+          <button type="button" class="training-open-btn" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="Visa passet ${escapeHtml(formatDate(date))}">
           <span class="analysis-pass-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
           <span class="analysis-pass-main">
             <strong class="analysis-pass-name">${escapeHtml(formatDate(date))}</strong>
             <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset · ${escapeHtml(formatKg(volume))}</span>
           </span>
+          ${circleChevron('training-detail-chevron')}
+          </button>
           <button type="button" class="ghost training-delete-btn" data-delete-training-date="${escapeHtml(date)}" aria-label="Ta bort passet ${escapeHtml(formatDate(date))}" title="Ta bort pass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>
         </article>`;
       }).join('')
@@ -2738,6 +2836,7 @@
   }
 
   function render() {
+    if (trainingDetailDate && $('trainingDetailDialog')?.open && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
     for (const renderPart of [renderHome, renderCategories, renderWeeklySummary, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
       try { renderPart(); } catch { /* keep other views rendering */ }
     }
@@ -5727,6 +5826,7 @@
       el.hidden = locked;
     }
     if (locked && !wasLocked) {
+      closeTrainingDetail();
       document.querySelectorAll('.modal-backdrop').forEach(el => { el.hidden = true; });
       document.body.classList.remove('modal-open');
       hideToast();

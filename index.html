@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=116">
-  <link rel="stylesheet" href="mobile.css?v=116">
-  <link rel="stylesheet" href="auth.css?v=116">
-  <script src="app.js?v=116" defer></script>
+  <link rel="stylesheet" href="styles.css?v=118">
+  <link rel="stylesheet" href="mobile.css?v=118">
+  <link rel="stylesheet" href="auth.css?v=118">
+  <script src="app.js?v=118" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -128,6 +128,7 @@
         <div id="weeklyContent" class="weekly-content" hidden>
           <p class="muted weekly-note">Denna vecka</p>
           <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
+          <p id="weeklyPlanNote" class="weekly-plan-note"></p>
           <div id="weeklyList" class="weekly-list"></div>
           <section id="weeklyHistorySection" class="weekly-history-section" aria-labelledby="weeklyHistoryHeading">
             <div class="weekly-history-head">
@@ -673,7 +674,7 @@
 
   <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering" hidden inert>
     <a id="navOverview" class="bottom-nav-item active" href="#/" data-view="overview" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.696l9-6a2 2 0 0 1 2.582 0l9 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10 12 3l9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span>Hem</span>
     </a>
     <a id="navTemplates" class="bottom-nav-item" href="#/templates" data-view="templates">
@@ -841,6 +842,18 @@
       </form>
     </div>
   </div>
+
+  <dialog id="trainingDetailDialog" class="training-detail-dialog" aria-labelledby="trainingDetailTitle">
+    <div class="training-detail-header">
+      <div>
+        <span class="training-detail-kicker">Sparat pass</span>
+        <h2 id="trainingDetailTitle" tabindex="-1"></h2>
+        <p id="trainingDetailMeta"></p>
+      </div>
+      <button id="trainingDetailClose" class="ghost" type="button" aria-label="Stäng passdetaljer">×</button>
+    </div>
+    <div id="trainingDetailList" class="training-detail-list"></div>
+  </dialog>
 
   <dialog id="accountDeleteDialog" class="account-delete-dialog" aria-labelledby="accountDeleteHeading">
     <h2 id="accountDeleteHeading" tabindex="-1">Radera konto?</h2>
