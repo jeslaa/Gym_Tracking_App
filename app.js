@@ -2,7 +2,7 @@
 
 (() => {
   const STORAGE_KEY = 'gymlogg-v1';
-  const APP_VERSION='103';
+  const APP_VERSION='104';
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
   const DB_NAME = 'gymlogg-db';
@@ -240,6 +240,7 @@
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
+  let restStartedAt = null;
   const inlineStopwatches = []; // exakt en stoppurklocka per loggyta (snabblogg, mall)
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
@@ -1312,7 +1313,11 @@
         <span class="weekly-value">${total.sets} set · ${escapeHtml(formatKg(total.volume))}</span>
       </div>`;
     }).join('');
-    if (summary) summary.hidden = false;
+    if (summary) {
+      const sets = [...totals.values()].reduce((sum, group) => sum + group.sets, 0);
+      summary.textContent = sets + ' set';
+      summary.hidden = false;
+    }
     renderWeeklyHistory();
   }
 
@@ -1456,7 +1461,7 @@
       const names = template.exerciseIds.map((id) => byId.get(id)?.name).filter(Boolean);
       const isActive = data.activeTemplateSession?.templateId === template.id;
       return `<article class="template-card">
-        <div class="template-card-main">
+        <span class="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></span><div class="template-card-main">
           <strong class="template-name truncate" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</strong>
           <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
           <span class="template-exercises">${escapeHtml(names.join(' · '))}</span>
@@ -1641,6 +1646,9 @@
     const categoriesEmpty = els.categoriesEmpty || $('categoriesEmpty');
     if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
+    const favorites = sorted.filter(item => item.favorite && !searching);
+    $('favoriteList').innerHTML = favorites.length ? '<h3 class="subhead">Favoriter</h3>' + favorites.map(item =>
+      `<button class="favorite-link" type="button" data-select-id="${escapeHtml(item.id)}"><span>★</span>${escapeHtml(item.name)}${circleChevron('category-chevron')}</button>`).join('') : '';
     const weeklyTotals = weeklyGroupTotals();
     const groups = MUSCLE_GROUPS.map((group) => {
       const all = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
@@ -2009,8 +2017,8 @@
     const advice = trend >= 2
       ? 'Progression uppåt – testa +2,5 kg eller +1 rep nästa pass.'
       : trend <= -2
-        ? 'Nedåt just nu – behåll vikten och sikta på fler reps eller lägre RIR.'
-        : 'Stabilt – en extra rep eller lägre RIR räcker för att kurvan ska stiga.';
+        ? 'Nedåt just nu – behåll vikten och sikta på fler reps med samma RIR.'
+        : 'Stabilt – en extra rep med samma RIR räcker för att kurvan ska stiga.';
     return `${base} Trend: ${trendText}. ${advice}`.trim();
   }
 
@@ -2076,6 +2084,10 @@
 
     if (els.progressionFill) els.progressionFill.style.width = `${best > 0 ? Math.min(100, (latest / best) * 100) : 0}%`;
     const insightEl = els.progressionInsight || $('progressionInsight');
+    const goal = $('nextGoal');
+    goal.textContent = metric === 'volume'
+      ? (points.length > 1 ? 'Sedan förra passet · ' + formatSigned(latest - points[points.length - 2].value, 'kg') : 'Total vikt × reps för alla set')
+      : 'Nästa mål · ' + formatKg(latestPoint.weight) + ' × ' + (latestPoint.reps + 1) + ' reps';
     const insightText = progressionInsight(exercise, progressionPoints(exercise.id, 'strength'));
     if (insightEl) insightEl.textContent = insightText;
     if (els.progressionText) els.progressionText.textContent = metric === 'volume'
@@ -2313,7 +2325,9 @@
   }
 
   function progressionRowHtml(prefix, dataAttribute, { exercise, latest, previous }) {
-    const change = previous ? formatWeightRepsChange(previous, latest) : 'Första passet';
+    const change = previous ? (latest.weight === previous.weight
+      ? formatSigned(latest.reps - previous.reps, Math.abs(latest.reps - previous.reps) === 1 ? 'rep' : 'reps')
+      : formatWeightRepsChange(previous, latest)) : 'Första passet';
     const direction = !previous ? 'is-first'
       : latest.value > previous.value ? 'is-up'
       : latest.value < previous.value ? 'is-down' : 'is-flat';
@@ -2321,7 +2335,7 @@
         ${progressIconPlate(`${prefix}-icon`)}
         <span class="${prefix}-main">
           <strong class="${prefix}-name">${escapeHtml(exercise.name)}</strong>
-          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))} · ${escapeHtml(formatShortDate(latest.date))}</span>
+          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))}</span>
         </span>
         <span class="${prefix}-change ${direction}">${escapeHtml(change)}</span>
         ${circleChevron(`${prefix}-chevron`)}
@@ -2390,6 +2404,7 @@
         </article>`;
       }).join('')
       : '<p class="empty analysis-pass-empty">Logga ett pass så visas dina senaste pass här.</p>';
+    $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">Senaste pass</h3><div class="analysis-pass-list">${passesHtml}</div>` : '';
     extra.innerHTML = `<div class="analysis-section-heading section-heading">
         <h2 class="analysis-section-title">Övningsprogression</h2>
       </div>
@@ -2528,7 +2543,8 @@
     if (!container) return;
     [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
-      row.querySelector('.set-number').textContent = `Set ${number}`;
+      row.querySelector('.set-number').textContent = number;
+      row.querySelector('.set-check')?.setAttribute('aria-label', 'Markera set ' + number + ' klart och starta vilan');
       row.querySelector('.remove-set-btn')
         .setAttribute('aria-label', `Ta bort set ${number}`);
       row.querySelector('.reps')
@@ -2569,6 +2585,27 @@
           <button type="button" class="stepper-btn" data-field="weight" data-step="2.5" aria-label="Öka vikt">+</button>
         </div>
       </div>`;
+    const fields = row.querySelector('.set-fields');
+    fields.prepend(fields.lastElementChild);
+    if (container === els.quickLogSets) {
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'set-check';
+      check.textContent = '✓';
+      check.setAttribute('aria-pressed','false');
+      check.addEventListener('click', () => {
+        const done = check.getAttribute('aria-pressed') !== 'true';
+        check.setAttribute('aria-pressed', String(done));
+        // Starta om bara vilotid som vi själva har startat.
+        const resting = stopwatch.running && stopwatch.startedAt === restStartedAt;
+        if (done && !stopwatch.laps.length && (resting || (!stopwatch.running && !stopwatchElapsed()))) {
+          resetStopwatch();
+          toggleStopwatch();
+          restStartedAt = stopwatch.startedAt;
+        }
+      });
+      row.append(check);
+    }
     container.appendChild(row);
     renumberSets(container);
     return row;
@@ -2663,7 +2700,7 @@
     document.querySelectorAll('main .view').forEach((el) => { el.style.setProperty('display', el.hidden ? 'none' : 'grid', 'important'); });
     // v100: Analys bor på navStopwatch (ID oförändrat); Konto har ingen
     // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
-    const activeTab = view === 'exercise' ? returnView
+    const activeTab = view === 'exercise' ? (returnView === 'analysis' ? 'stopwatch' : returnView === 'templateRun' ? 'templates' : returnView)
       : view === 'templateRun' ? 'templates'
       : view === 'weight' ? 'garmin'
       : view === 'analysis' || view === 'stopwatch' ? 'stopwatch'
@@ -2811,7 +2848,7 @@
 
   async function openExercise(id, { focus = 'heading' } = {}) {
     if (!data.exercises.some((exercise) => exercise.id === id)) return false;
-    if (['overview', 'categories', 'templates', 'templateRun'].includes(currentView)) {
+    if (['overview', 'categories', 'templates', 'templateRun', 'analysis'].includes(currentView)) {
       returnView = currentView;
       if (currentView === 'overview') overviewScrollY = window.scrollY;
       else if (currentView === 'categories') categoriesScrollY = window.scrollY;
@@ -2829,7 +2866,7 @@
 
   function closeExercise() {
     if (window.location.hash.startsWith('#/exercise/')) {
-      window.location.hash = returnView === 'categories' ? '#/categories'
+      window.location.hash = returnView === 'analysis' ? '#/analysis' : returnView === 'categories' ? '#/categories'
         : returnView === 'templates' ? '#/templates'
         : returnView === 'templateRun' && data.activeTemplateSession
           ? `#/templates/${encodeURIComponent(data.activeTemplateSession.templateId)}/run` : '#/';
@@ -2894,6 +2931,14 @@
     showToast(message);
   }
 
+  $('favoriteList').addEventListener('click', handleExerciseListClick);
+  $('addExerciseToggle').addEventListener('click', () => {
+    const form = $('exercisesSection');
+    form.hidden = !form.hidden;
+    $('addExerciseToggle').setAttribute('aria-expanded', String(!form.hidden));
+    $('addExerciseToggle').textContent = form.hidden ? '＋ Lägg till' : 'Stäng';
+    if (!form.hidden) els.exerciseName.focus();
+  });
   els.exerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
@@ -3354,7 +3399,7 @@
     const logDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDateString();
     const sameDateWorkout = workoutForDate(exercise.id, logDate);
     const latest = latestWorkout(exercise.id);
-    if (els.quickLogTitle) { els.quickLogTitle.textContent = 'Logga pass'; els.quickLogTitle.classList.remove('truncate'); }
+    if (els.quickLogTitle) { els.quickLogTitle.textContent = exercise.name; els.quickLogTitle.classList.remove('truncate'); }
     if (els.quickLogMeta) {
       els.quickLogMeta.textContent = sameDateWorkout
         ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(logDate)}`
@@ -3374,7 +3419,17 @@
     if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = normalizeNote(exercise.note);
     if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets);
     else prefillSetsFromLatest(exercise, els.quickLogSets);
+    const session = onSaved && data.activeTemplateSession;
+    const context = $('sessionContext');
+    context.textContent = '';
+    if (session) {
+      const ids = sessionExerciseIds(session);
+      context.textContent = templateById(session.templateId).name + ' · Övning ' + (ids.indexOf(exercise.id)+1) + ' av ' + ids.length;
+    }
+    const hasNext = session && sessionExerciseIds(session).some(id => id !== exercise.id && !session.completedExerciseIds.includes(id));
+    els.quickLogSave.textContent = hasNext ? 'Spara och nästa' : 'Spara pass';
     openModal(els.quickLogBackdrop, els.quickLogDialog);
+    els.quickLogDialog.scrollTop = 0;
   }
 
   function closeQuickLog() {
@@ -4001,7 +4056,7 @@
           }
           render();
           const next = document.querySelector('.template-run-item.next [data-template-log-id]');
-          next?.focus({ preventScroll: true });
+          if (currentView === 'templateRun') next?.click();
         },
       });
     }

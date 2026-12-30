@@ -14,14 +14,15 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=103">
-  <script src="app.js?v=103" defer></script>
+  <link rel="stylesheet" href="styles.css?v=104">
+  <link rel="stylesheet" href="mobile.css?v=104">
+  <script src="app.js?v=104" defer></script>
 </head>
 <body style="background:#090a09">
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark brand-logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l1.767-1.768a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1 2.828-2.829l2.14-2.14a2 2 0 1 1 2.829 2.828l1.646 1.646a2 2 0 1 1-2.829 2.829z"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg>
       </span>
       <h1 class="brand-name">gymlogg<span class="brand-dot" aria-hidden="true">.</span></h1>
     </div>
@@ -41,43 +42,19 @@
       <section id="homeWeekStats" class="home-week-stats" aria-label="Din träning denna vecka"></section>
       <section id="homeLatestProgress" class="home-latest-progress" aria-label="Senaste framsteg"></section>
 
-      <section id="exercisesSection" class="card compact-card exercises-card" aria-label="Ny övning">
-        <form id="exerciseForm" class="exercise-form">
-          <div class="field grow">
-            <label for="exerciseName">Ny övning</label>
-            <input id="exerciseName" name="exerciseName" type="text" placeholder="T.ex. Bänkpress" autocomplete="off" required>
-          </div>
-          <div class="field">
-            <label for="exerciseMuscle">Muskelgrupp</label>
-            <select id="exerciseMuscle" name="exerciseMuscle">
-              <option value="">Automatiskt</option>
-              <option value="Bröst">Bröst</option>
-              <option value="Rygg">Rygg</option>
-              <option value="Ben">Ben</option>
-              <option value="Axlar">Axlar</option>
-              <option value="Biceps">Biceps</option>
-              <option value="Triceps">Triceps</option>
-              <option value="Mage">Mage</option>
-              <option value="Övrigt">Övrigt</option>
-            </select>
-          </div>
-          <button class="primary" type="submit">Lägg till</button>
-        </form>
-      </section>
-
       <section id="weeklySection" class="card compact-card weekly-section" aria-labelledby="weeklyHeading">
         <button id="weeklyToggle" class="weekly-toggle" type="button" aria-expanded="false" aria-controls="weeklyContent">
-          <span id="weeklyHeading" class="weekly-heading">Volym</span>
+          <span id="weeklyHeading" class="weekly-heading">Träningsvolym</span>
           <span class="weekly-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <div id="weeklyContent" class="weekly-content" hidden>
-          <p class="muted weekly-note">Denna vecka · pass och volym per muskelgrupp · 1 pass oavsett antal set</p>
+          <p class="muted weekly-note">Denna vecka</p>
           <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
           <div id="weeklyList" class="weekly-list"></div>
           <section id="weeklyHistorySection" class="weekly-history-section" aria-labelledby="weeklyHistoryHeading">
             <div class="weekly-history-head">
               <h3 id="weeklyHistoryHeading" class="weekly-history-heading">Pass-historik</h3>
-              <p class="muted weekly-history-note">Pass per vecka och muskelgrupp · 1 pass oavsett antal set</p>
+              <p class="muted weekly-history-note">Set per vecka och muskelgrupp</p>
             </div>
             <div id="weeklyHistoryRangeTabs" class="segmented weekly-history-range-tabs" role="tablist" aria-label="Välj tidsperiod för pass-historiken">
               <button id="weeklyHistoryRange1" class="segmented-btn weekly-history-range-btn active" type="button" role="tab" data-range-months="1" aria-selected="true">1 månad</button>
@@ -151,9 +128,34 @@
     <div id="categoriesView" class="view categories-view" hidden>
       <section class="card compact-card categories-card" aria-labelledby="categoriesHeading">
         <div class="section-heading">
-          <h2 id="categoriesHeading" tabindex="-1">Muskelgrupper</h2>
+          <h2 id="categoriesHeading" tabindex="-1">Övningar</h2>
+          <button type="button" class="link-action" id="addExerciseToggle" aria-expanded="false" aria-controls="exercisesSection">＋ Lägg till</button>
         </div>
-        <p class="categories-subtitle">Välj en muskelgrupp för att se dina övningar.</p>
+      <section hidden id="exercisesSection" class="card compact-card exercises-card" aria-label="Ny övning">
+        <form id="exerciseForm" class="exercise-form">
+          <div class="field grow">
+            <label for="exerciseName">Ny övning</label>
+            <input id="exerciseName" name="exerciseName" type="text" placeholder="T.ex. Bänkpress" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="exerciseMuscle">Muskelgrupp</label>
+            <select id="exerciseMuscle" name="exerciseMuscle">
+              <option value="">Automatiskt</option>
+              <option value="Bröst">Bröst</option>
+              <option value="Rygg">Rygg</option>
+              <option value="Ben">Ben</option>
+              <option value="Axlar">Axlar</option>
+              <option value="Biceps">Biceps</option>
+              <option value="Triceps">Triceps</option>
+              <option value="Mage">Mage</option>
+              <option value="Övrigt">Övrigt</option>
+            </select>
+          </div>
+          <button class="primary" type="submit">Lägg till</button>
+        </form>
+      </section>
+
+
         <div class="category-search">
           <label class="visually-hidden" for="categorySearch">Sök övning eller muskelgrupp</label>
           <input id="categorySearch" name="categorySearch" type="search" placeholder="Sök övning eller muskelgrupp" autocomplete="off" enterkeyhint="search">
@@ -161,7 +163,9 @@
         </div>
         <p id="categorySearchStatus" class="category-search-status" aria-live="polite"></p>
         <p id="categoryNoResults" class="empty" hidden>Inga övningar matchar sökningen.</p>
-        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning under Ny övning.</p>
+        <p id="categoriesEmpty" class="empty" hidden>Inga övningar ännu — lägg till en övning med knappen Lägg till.</p>
+        <div id="favoriteList"></div>
+        <h3 class="subhead">Muskelgrupper</h3>
         <div id="categoryList" class="category-list category-dropdown-list"></div>
       </section>
 
@@ -170,12 +174,14 @@
     <div id="templatesView" class="view templates-view" hidden>
       <section class="card compact-card templates-card" aria-labelledby="templatesHeading">
         <div class="section-heading templates-heading-row">
-          <h2 id="templatesHeading" tabindex="-1">Mallar</h2>
+          <h2 id="templatesHeading" tabindex="-1">Dina pass</h2>
           <button id="newTemplateBtn" class="primary small-btn" type="button">+ Ny mall</button>
         </div>
-        <p class="categories-subtitle">Skapa träningsdagar och starta pass med dina övningar.</p>
+        <p class="categories-subtitle">Dina mallar och träningsdagar</p>
         <p id="templatesEmpty" class="empty" hidden>Inga mallar ännu — skapa en mall för till exempel Push, Pull eller Legs.</p>
         <div id="templateList" class="template-list"></div>
+        <a href="#/stopwatch" class="clock-link">Stoppur och varvtider <span>›</span></a>
+        <div id="recentTraining"></div>
       </section>
     </div>
 
@@ -256,7 +262,7 @@
         <div class="garmin-overview-head">
           <div>
             <p class="garmin-eyebrow">Garmin</p>
-            <h2 id="garminHeading" tabindex="-1">Snabböversikt</h2>
+            <h2 id="garminHeading" tabindex="-1">Återhämtning</h2>
           </div>
           <p id="garminStatus" class="muted garmin-status" aria-live="polite">Inte ansluten ännu.</p>
         </div>
@@ -462,6 +468,7 @@
             <div class="pr-item"><span>Volym-PR</span><strong id="prVolume">–</strong><small id="prVolumeDate" class="pr-date"></small></div>
           </div>
 
+          <div id="nextGoal"></div>
           <div class="progression-track" aria-hidden="true">
             <div id="progressionFill" class="progression-fill"></div>
           </div>
@@ -577,7 +584,7 @@
     </div>
   </main>
 
-  <footer class="app-footer"><p>Offline efter första besöket.</p></footer>
+
 
   <nav id="bottomNav" class="bottom-nav" aria-label="Huvudnavigering">
     <a id="navOverview" class="bottom-nav-item active" href="#/" data-view="overview" aria-current="page">
@@ -585,7 +592,7 @@
       <span>Hem</span>
     </a>
     <a id="navTemplates" class="bottom-nav-item" href="#/templates" data-view="templates">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l1.767-1.768a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1 2.828-2.829l2.14-2.14a2 2 0 1 1 2.829 2.828l1.646 1.646a2 2 0 1 1-2.829 2.829z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg>
       <span>Pass</span>
     </a>
     <a id="navCategories" class="bottom-nav-item" href="#/categories" data-view="categories">
@@ -604,6 +611,7 @@
 
   <div id="quickLogBackdrop" class="modal-backdrop quick-log-backdrop" hidden>
     <div id="quickLogDialog" class="modal-dialog quick-log-dialog" role="dialog" aria-modal="true" aria-labelledby="quickLogTitle">
+      <div id="sessionContext"></div>
       <h2 id="quickLogTitle">Logga pass</h2>
       <p id="quickLogMeta" class="quick-log-meta muted"></p>
       <form id="quickLogForm" class="quick-log-form">
@@ -620,6 +628,7 @@
         <div class="field date-field">
           <input id="quickLogDate" name="quickLogDate" type="date" aria-label="Datum" required>
         </div>
+        <div class="set-heading">Arbetsset</div>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
         <div class="field rir-field">
             <label for="quickLogRir">RIR <span class="rir-optional">(valfritt)</span></label>

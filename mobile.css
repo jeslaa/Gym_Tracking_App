@@ -1,0 +1,125 @@
+/* Gymlogg 104 — mobilvyer. Egen fil för att isolera äldre komponentregler. */
+html body {font-family:Inter,Roboto,Arial,sans-serif!important;color:#f3f5ef!important;background:radial-gradient(ellipse at 75% -5%,#24321a 0%,#090a09 32%) fixed!important}
+body .app-header .brand .brand-logo{display:grid!important;place-items:center!important;width:34px!important;height:34px!important;flex:0 0 34px!important;border-radius:11px!important;overflow:visible!important}
+body .app-header .brand .brand-logo svg{width:21px!important;height:21px!important}
+body .app-header .brand{gap:8px!important}
+body #bottomNav.bottom-nav{box-shadow:none!important;background:#11130f!important;border-top:1px solid #282b24!important}
+body #bottomNav .bottom-nav-item.active::before{top:0!important;bottom:auto!important;width:27px!important;height:3px!important;box-shadow:none!important;border-radius:0 0 3px 3px!important}
+body #bottomNav .bottom-nav-item.active::after{display:none!important}
+body #bottomNav .bottom-nav-item{font-size:10px!important}
+body #bottomNav .bottom-nav-item svg{width:21px!important;height:21px!important}
+body main.app-shell .view:not([hidden]){min-width:0!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;align-content:start!important}
+body main.app-shell .view[hidden],body main.app-shell .view [hidden],body #quickLogBackdrop[hidden]{display:none!important}
+body main.app-shell :is(#categoriesView,#templatesView,#templateRunView,#analysisView,#accountView)>.card.compact-card{
+ background:transparent!important;box-shadow:none!important;padding:0!important;border:none!important;margin:0!important;display:flex!important;flex-direction:column!important;gap:12px!important;min-width:0!important;width:100%!important;overflow:visible!important}
+body main.app-shell .view>.card>.section-heading{margin:0!important;padding:0!important}
+body main.app-shell .view .categories-subtitle{margin:-6px 0 0!important;font-size:12px!important}
+body main.app-shell .view .subhead{margin:6px 0 9px;font-size:17px;font-weight:650;letter-spacing:-.25px}
+body main.app-shell .view :is(.primary,.ghost){box-shadow:none!important}
+body #overviewView #homeNextPass .home-next-pass-eyebrow{max-width:none;padding:0!important;border:0!important;background:none!important}
+body #overviewView #homeNextPass .home-next-pass-meta{position:static!important;padding:0!important;margin:0!important;white-space:normal!important;max-width:100%!important;font-size:12px!important;color:#a2a79c!important;border:0!important}
+body #overviewView #homeNextPass .home-next-pass-chip{padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;white-space:normal!important;overflow-wrap:anywhere}
+body #overviewView #homeNextPass .home-next-pass-chip+.home-next-pass-chip:before{content:'·';color:#8f9b80}
+body #overviewView #homeWeekStats .home-week-dots{order:3!important;width:100%!important;gap:3px!important}
+body #overviewView #homeWeekStats .home-week-dot{width:100%!important;height:100%!important}
+body #overviewView #homeWeekStats .home-week-day-label{font-size:10px!important}
+body #overviewView #homeLatestProgress .home-progress-change{max-width:38%;white-space:normal!important;text-align:right;line-height:1.35}
+body main #categoriesView #addExerciseToggle,body main #templatesView #newTemplateBtn{background:transparent!important;border:0!important;color:#b7ef45!important;font-size:13px!important;min-height:44px!important;padding:0 4px!important}
+body main #categoriesView #categoryList .category-section,body main #categoriesView #categoryList .category-row{background:#141613!important;background-image:none!important;box-shadow:none!important;border-radius:14px!important}
+body main #categoriesView #categoryList .category-section{border:1px solid #282b24!important}
+body main #categoriesView #categoryList .category-row{border:0!important;min-height:52px!important;padding:10px 12px!important}
+body #categoryList .category-section .category-row .category-dot{background:#b7ef45!important;border-radius:7px!important;box-shadow:0 0 0 5px #b7ef4518!important;margin-inline:4px!important}
+body #categoriesView #categorySearch{background:#141613!important;border:1px solid #282b24!important;border-radius:12px!important}
+body #categoriesView :is(#categorySearchStatus,#favoriteList):empty{display:none!important}
+body #categoriesView .favorite-link,body #templatesView .clock-link{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;min-height:48px;color:#f3f5ef;background:#141613;border:1px solid #282b24;border-radius:14px;text-decoration:none;font-size:14px;overflow-wrap:anywhere}
+body .favorite-link span:first-child{color:#b7ef45}
+body .favorite-link span:last-child,body .clock-link span{margin-left:auto}
+body #templatesView #templateList .template-card{display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;align-items:center!important;gap:8px!important;padding:11px!important;border-radius:14px!important}
+body #templatesView .plan-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#b7ef4518;color:#b7ef45}
+body #templatesView .plan-icon svg{width:20px;height:20px}
+body #templatesView #templateList .template-actions{display:contents!important}
+body #templatesView #templateList .template-actions button{width:auto!important;min-width:0!important;min-height:40px!important;font-size:12px!important;padding:5px 8px!important;white-space:normal!important}
+body #templatesView #templateList .template-actions [data-edit-template-id]{grid-column:2}
+body #templatesView #templateList .template-actions .ghost{border:none!important;color:#a2a79c!important;min-height:34px!important;background:none!important}
+body #templatesView #templateList .template-card-main{min-width:0!important}
+body #templatesView .template-exercises{overflow-wrap:anywhere!important;white-space:normal!important}
+body #recentTraining .analysis-pass-item{display:flex;gap:10px;align-items:center;padding:11px;background:#141613;border:1px solid #282b24;border-radius:14px;margin-bottom:8px}
+body #recentTraining .analysis-pass-icon svg{width:20px;height:20px;color:#b7ef45}
+body #recentTraining .analysis-pass-main{display:grid;gap:3px;font-size:13px;overflow-wrap:anywhere}
+body #recentTraining .analysis-pass-main span{font-size:12px}
+body #analysisView #weeklySection{padding:14px!important;border-radius:18px!important;box-shadow:none!important}
+body #analysisView #weeklyToggle{padding:0!important;margin:0!important;border:none!important;min-height:35px!important}
+body #analysisView #weeklyToggle::after{display:none!important}
+body #analysisView #weeklyContent{padding:0!important;margin:0!important;border:none!important}
+body #analysisView #weeklyContent .weekly-note{margin:6px 0!important;padding:0!important}
+body #analysisView #weeklyContent #weeklySummary{font-size:28px!important;font-weight:700!important;color:#f3f5ef!important;margin:4px 0 12px!important}
+body #analysisView #weeklyList{display:grid!important;gap:9px!important}
+body #analysisView #weeklyList .weekly-item{display:grid!important;grid-template-columns:54px minmax(18px,1fr) auto!important;grid-template-rows:auto!important;align-items:center!important;gap:7px!important;min-height:17px!important;padding:0!important;margin:0!important;border:0!important;background:none!important}
+body #analysisView #weeklyList .weekly-item>span{grid-row:1!important;grid-column:auto!important;min-width:0!important;margin:0!important;padding:0!important;font-size:11px!important}
+body #analysisView #weeklyList .weekly-bar{height:8px!important;background:#282d23!important;border-radius:6px!important}
+body #analysisView #weeklyList .weekly-bar-fill{background:#b7ef45!important}
+body #analysisView #weeklyHistorySection{margin-top:18px!important;padding:12px 0 0!important}
+body #analysisView #weeklyHistorySection .weekly-history-heading{font-size:17px!important}
+body #analysisView #weeklyHistoryRangeTabs{margin:10px 0!important;width:100%!important}
+body #analysisView #weeklyHistoryRangeTabs button{font-size:12px!important;padding:6px!important;min-width:0!important}
+body #analysisView #weeklyHistoryList .weekly-history-item{padding:6px 0!important;gap:5px!important}
+body #analysisView #weeklyHistoryList .weekly-history-bars{gap:2px!important}
+body #analysisView #weeklyHistoryList .weekly-value{font-size:11px!important}
+body #analysisView #weeklyHistoryList .weekly-history-bar{min-width:1px!important}
+body #viewGarmin #garminSection .garmin-card{background:#141613!important;border:1px solid #282b24!important;border-radius:14px!important;padding:12px!important;min-height:0!important;gap:6px!important}
+body #viewGarmin #garminGrid{gap:8px!important;margin-top:12px!important}
+body #viewGarmin #garminGrid .garmin-metric-value{font-size:25px!important}
+body #viewGarmin #garminGrid .garmin-metric-icon{color:#9bbf74!important}
+body #viewGarmin #garminGrid .garmin-bar-track{height:4px!important}
+body #viewGarmin .garmin-metric-sub:empty{display:none!important}
+body #exerciseView .detail-topbar{margin:0!important;padding:0!important;display:grid!important;grid-template-columns:40px minmax(0,1fr)!important;gap:8px!important;align-items:center!important}
+body #exerciseView .detail-topbar #backBtn{grid-area:1/1!important}
+body #exerciseView .detail-topbar .detail-title-wrap{grid-area:1/2!important;padding:0!important;margin:0!important;min-width:0!important}
+body #exerciseView .detail-topbar #detailTitle{font-size:25px!important;line-height:1.15!important;letter-spacing:-.9px!important;white-space:normal!important;overflow-wrap:anywhere!important}
+body #exerciseView .detail-topbar .detail-actions{grid-area:2/1/3/-1!important;justify-content:flex-end!important}
+body #exerciseView #progressSection #progressContent{display:flex!important;flex-direction:column!important;gap:10px!important}
+body #exerciseView #progressSection #progressContent[hidden]{display:none!important}
+body #exerciseView #progressSection #progressContent>*{margin:0!important}
+body #exerciseView #progressSection .progression-metric-toggle{width:100%!important;max-width:none!important}
+body #exerciseView #progressSection :is(.progression-track,#progressionLegend){display:none!important}
+body #exerciseView #progressSection #progressionChart{background:transparent!important;border:none!important;padding:0!important}
+body #exerciseView #progressSection .kpi-row{grid-template-columns:minmax(0,1fr) auto!important;gap:6px!important}
+body #exerciseView #progressSection .kpi-row .kpi-item{background:none!important;border:none!important;padding:0!important;text-align:left!important;align-items:start!important;min-height:0!important}
+body #exerciseView #progressSection .kpi-row .kpi-item:last-child{display:none!important}
+body #exerciseView #progressSection #kpiLatest .card-value{font-size:clamp(17px,5.1vw,24px)!important;line-height:1.2!important;color:#f3f5ef!important}
+body #exerciseView #progressSection #kpiChange .card-value{font-size:12px!important;color:#d4dbca!important}
+body #exerciseView #progressSection #prSummary{order:4;gap:6px!important}
+body #exerciseView #progressSection .pr-item{padding:9px 5px!important;border-radius:12px!important;min-width:0!important}
+body #exerciseView #progressSection .pr-item strong{font-size:12px!important;text-transform:none!important}
+body #exerciseView #progressSection .progression-read-body{order:5}
+body #exerciseView #progressSection #nextGoal{order:3;color:#b7ef45;background:#b7ef4510;border:1px solid #b7ef452b;padding:12px;border-radius:14px;font-size:13px;font-weight:650}
+body #exerciseView #logSection #logToggle{background:#b7ef45!important;color:#18210b!important;border-radius:13px!important;padding:12px!important}
+body #exerciseView #logSection #logToggle :is(span,svg){color:inherit!important}
+
+/* Logga ett set på en rad även på små skärmar. */
+body #quickLogBackdrop #quickLogDialog{background:#10120f!important;padding:14px!important;border-radius:20px!important}
+body #quickLogDialog #sessionContext:not(:empty){font-size:11px;font-weight:700;color:#b7ef45;margin-bottom:5px}
+body #quickLogDialog #quickLogTitle{font-size:24px!important;letter-spacing:-.7px}
+body #quickLogDialog #quickLogMeta{font-size:12px!important;margin-bottom:12px!important}
+body #quickLogDialog #quickLogForm{gap:12px!important}
+body #quickLogDialog #quickLogForm .date-field{margin:0!important}
+body #quickLogDialog #quickLogForm .set-heading{font-weight:700;font-size:16px}
+body #quickLogDialog #quickLogSets{gap:8px!important}
+body #quickLogDialog #quickLogSets .set-row{display:grid!important;grid-template-columns:24px minmax(0,1fr) 36px!important;align-items:center!important;padding:7px!important;gap:4px!important;border-radius:14px!important}
+body #quickLogDialog #quickLogSets .set-row-head{display:grid!important;justify-items:center;justify-content:center!important;gap:0!important;margin:0!important}
+body #quickLogDialog #quickLogSets .remove-set-btn{width:28px!important;min-width:0!important;min-height:28px!important;height:28px!important;padding:0!important}
+body #quickLogDialog #quickLogSets .set-fields{display:grid!important;grid-template-columns:1.13fr 1fr!important;gap:5px!important;min-width:0!important}
+body #quickLogDialog #quickLogSets .field-control{display:grid!important;grid-template-columns:1fr minmax(0,1.8fr) 1fr!important;gap:2px!important;min-width:0!important}
+body #quickLogDialog #quickLogSets .field-control label{grid-column:1/-1!important;margin:0!important}
+body #quickLogDialog #quickLogSets .set-row :is(.stepper-btn,input,.set-check){width:100%!important;min-width:0!important;padding:0!important;height:42px!important;min-height:0!important;font-size:16px!important;border-radius:10px!important}
+body #quickLogDialog #quickLogSets .set-row .set-check{align-self:end;background:#292d24;color:#bdc4b4;border:1px solid #44493d}
+body #quickLogDialog #quickLogSets .set-check[aria-pressed=true]{background:#b7ef45;color:#18210b}
+body #quickLogDialog #quickLogSets .set-row:has([aria-pressed=true]){border-color:#b7ef4566!important}
+body #quickLogDialog #quickLogForm .modal-actions{background:#10120f!important}
+@media(max-width:360px){
+ body #quickLogBackdrop #quickLogDialog{padding:9px!important}
+ body #quickLogDialog #quickLogSets .set-row{grid-template-columns:21px minmax(0,1fr) 30px!important;padding:5px!important}
+ body #quickLogDialog #quickLogSets .set-row input{font-size:14px!important}
+}
+body main #categoriesView #categoryList,body main #categoriesView #categoryList .muscle-group-list{padding:0!important;background:transparent!important;box-shadow:none!important}
+body main #viewGarmin #garminSection .garmin-card .garmin-metric-icon{color:#b7ef45!important}
