@@ -77,11 +77,11 @@
 @media(prefers-reduced-motion:reduce){.p2v .p2v-chevron{transition:none}}
 /* Dedicated right-hand chevron column aligned with the whole expandable row.
    Header uses the same columns and horizontal inset so set counts still align. */
-#analysisContent .p2v .p2v-group-head,#analysisContent .p2v .p2v-group-row{grid-template-columns:minmax(0,1fr) minmax(43px,.4fr) minmax(45px,.43fr) 18px;gap:6px;padding-inline:12px}
-#analysisContent .p2v .p2v-group-row::marker{content:''}
-#analysisContent .p2v .p2v-group-name{display:grid;gap:2px;align-content:center}
-#analysisContent .p2v .p2v-chevron{justify-self:end}
-@media(max-width:350px){#analysisContent .p2v .p2v-group-head,#analysisContent .p2v .p2v-group-row{grid-template-columns:minmax(0,1fr) minmax(37px,.35fr) minmax(39px,.38fr) 18px;gap:4px;padding-inline:10px}}
+:is(#analysisContent,#analysisDetailContent) .p2v .p2v-group-head,:is(#analysisContent,#analysisDetailContent) .p2v .p2v-group-row{grid-template-columns:minmax(0,1fr) minmax(43px,.4fr) minmax(45px,.43fr) 18px;gap:6px;padding-inline:12px}
+:is(#analysisContent,#analysisDetailContent) .p2v .p2v-group-row::marker{content:''}
+:is(#analysisContent,#analysisDetailContent) .p2v .p2v-group-name{display:grid;gap:2px;align-content:center}
+:is(#analysisContent,#analysisDetailContent) .p2v .p2v-chevron{justify-self:end}
+@media(max-width:350px){:is(#analysisContent,#analysisDetailContent) .p2v .p2v-group-head,:is(#analysisContent,#analysisDetailContent) .p2v .p2v-group-row{grid-template-columns:minmax(0,1fr) minmax(37px,.35fr) minmax(39px,.38fr) 18px;gap:4px;padding-inline:10px}}
 /* Two independent, initially collapsed volume sections. Inner data is mounted
    only while its section is open; selection and pagination remain in state. */
 .p2v .p2v-subsection{display:grid;min-width:0;gap:0;border:1px solid var(--p2v-line);border-radius:12px;background:var(--p2v-card);overflow:hidden}

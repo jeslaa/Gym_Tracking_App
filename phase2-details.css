@@ -50,6 +50,6 @@
 .p2d .p2d-group-toggle:focus-visible{outline-offset:-3px}
 @media(prefers-reduced-motion:reduce){.p2d .p2d-group-chevron{transition:none}}
 /* Navigation chevrons are right-aligned and centered relative to whole rows. */
-#analysisContent .p2d .p2d-exercise{grid-template-columns:minmax(0,1fr) 18px;column-gap:8px;align-items:center}
-#analysisContent .p2d .p2d-exercise>.p2d-line,#analysisContent .p2d .p2d-exercise>small{grid-column:1;min-width:0}
-#analysisContent .p2d .p2d-row-chevron{grid-column:2;grid-row:1/4;align-self:center;justify-self:end;color:#a2a79c}
+:is(#analysisContent,#analysisDetailContent) .p2d .p2d-exercise{grid-template-columns:minmax(0,1fr) 18px;column-gap:8px;align-items:center}
+:is(#analysisContent,#analysisDetailContent) .p2d .p2d-exercise>.p2d-line,:is(#analysisContent,#analysisDetailContent) .p2d .p2d-exercise>small{grid-column:1;min-width:0}
+:is(#analysisContent,#analysisDetailContent) .p2d .p2d-row-chevron{grid-column:2;grid-row:1/4;align-self:center;justify-self:end;color:#a2a79c}
