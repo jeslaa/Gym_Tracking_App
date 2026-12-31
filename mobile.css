@@ -505,3 +505,13 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection #setProgressComparison[open]>summary::after,#progressSection .set-history-details[open]>summary::after{transform:rotate(180deg)}
 #progressSection .set-history-details>summary{display:flex;align-items:center;justify-content:space-between;list-style:none;gap:8px;min-height:40px}
 #progressSection #setProgressComparison>summary:focus-visible,#progressSection .set-history-details>summary:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px;border-radius:9px}
+
+/* Optional muscle and actual rest metadata, collapsed by default. */
+.secondary-muscle-picker,.set-rest-details{min-width:0;color:var(--muted);font-size:12px}
+.secondary-muscle-picker summary,.set-rest-details summary{cursor:pointer;padding:7px 0;list-style-position:inside;font-weight:650}
+.secondary-muscle-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.secondary-muscle-list label{display:flex;align-items:center;gap:6px;min-height:36px;color:var(--text);font-size:13px;font-weight:500;cursor:pointer}
+.secondary-muscle-list input[type=checkbox]{width:18px!important;min-width:18px!important;height:18px!important;min-height:18px!important;accent-color:#b7ef45;padding:0!important;margin:0}
+.set-rest-details{grid-column:1/-1}
+.set-rest-details label{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:12px}
+.set-rest-details input.set-rest-seconds{width:100px!important;max-width:100px;height:36px!important;min-height:36px!important;text-align:center;padding:4px!important}

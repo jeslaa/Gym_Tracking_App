@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='125';
+  const APP_VERSION='126';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -86,10 +86,6 @@
     categorySearchClear: $('categorySearchClear'),
     categorySearchStatus: $('categorySearchStatus'),
     categoryNoResults: $('categoryNoResults'),
-    weeklyToggle: $('weeklyToggle'),
-    weeklyContent: $('weeklyContent'),
-    weeklySummary: $('weeklySummary'),
-    weeklyList: $('weeklyList'),
     garminView: $('viewGarmin'),
     garminHeading: $('garminHeading'),
     garminProxyUrl: $('garminProxyUrl'),
@@ -249,14 +245,12 @@
     analysisContent: $('analysisContent'),
     accountView: $('accountView'),
     accountContent: $('accountContent'),
-    weeklySection: $('weeklySection'),
   };
 
   const numberFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 1 });
   const integerFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 0 });
   let toastTimer = null;
   let deferredInstallPrompt = null;
-  let weeklyHistoryMonths = 1; // set-historik: default senaste månaden
   let historyExpanded = false;
   let logExpanded = false; // logg-dropdown inne på övningen, gömd initiellt (v90)
   let historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
@@ -405,6 +399,64 @@
     muscleSelect?.addEventListener('change', refresh);
     nameInput?.addEventListener('input', refresh);
     refresh();
+  }
+
+  function normalizeSecondaryMuscles(value, primary) {
+    return Array.isArray(value) ? MUSCLE_GROUPS.filter(group => group !== primary && value.includes(group)) : [];
+  }
+
+  function workoutMuscleContext(value) {
+    if (!MUSCLE_GROUPS.includes(value?.primaryMuscle)) return {};
+    const primaryMuscle = value.primaryMuscle;
+    const primaryMuscleRegion = normalizeMuscleRegion(value.primaryMuscleRegion, primaryMuscle);
+    return {primaryMuscle, ...(primaryMuscleRegion ? {primaryMuscleRegion} : {}),
+      secondaryMuscles: normalizeSecondaryMuscles(value.secondaryMuscles, primaryMuscle)};
+  }
+
+  function snapshotExerciseMuscles(exercise) {
+    const primaryMuscle = normalizeMuscle(exercise.muscle, exercise.name);
+    return workoutMuscleContext({primaryMuscle, primaryMuscleRegion: exercise.muscleRegion, secondaryMuscles: exercise.secondaryMuscles});
+  }
+
+  // Optional selector is generated in all three exercise editors. Native
+  // details/checkboxes stay collapsed and do not open the keyboard.
+  function readSecondaryMuscles(id) {
+    return Array.from($(id)?.querySelectorAll('input:checked') || []).map(input => input.value);
+  }
+  function refreshSecondaryMuscles(id, muscleSelect, nameInput, selected = readSecondaryMuscles(id), reset = false) {
+    const host = $(id);
+    if (!host) return;
+    if (reset) host.open = false;
+    const primary = normalizeMuscle(muscleSelect?.value, nameInput?.value);
+    const chosen = normalizeSecondaryMuscles(selected, primary);
+    host.querySelector('summary').textContent = t('Sekundära muskler (valfritt)', 'Secondary muscles (optional)') + (chosen.length ? ` · ${chosen.length}` : '');
+    const list = host.querySelector('.secondary-muscle-list');
+    list.replaceChildren(...MUSCLE_GROUPS.filter(group => group !== primary).map(group => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox'; input.value = group; input.checked = chosen.includes(group);
+      input.addEventListener('change', () => {
+        const count = readSecondaryMuscles(id).length;
+        host.querySelector('summary').textContent = t('Sekundära muskler (valfritt)', 'Secondary muscles (optional)') + (count ? ` · ${count}` : '');
+      });
+      label.append(input, document.createTextNode(uiMuscle(group)));
+      return label;
+    }));
+  }
+  function bindSecondaryMuscles(id, anchor, muscleSelect, nameInput) {
+    if (!anchor || $(id)) return;
+    const host = document.createElement('details');
+    host.id = id; host.className = 'secondary-muscle-picker';
+    host.innerHTML = `<summary></summary><p class="muted">${t('Välj muskler som arbetar sekundärt. Äldre pass utan sparade muskler kan visas med dagens val.', 'Select secondary muscles. Older workouts without a muscle snapshot may be shown with the current selection.')}</p><div class="secondary-muscle-list"></div>`;
+    anchor.closest('.field')?.after(host);
+    const refresh = () => refreshSecondaryMuscles(id, muscleSelect, nameInput);
+    muscleSelect?.addEventListener('change', refresh);
+    nameInput?.addEventListener('input', refresh);
+    refresh();
+  }
+
+  function normalizeRestSeconds(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 86400 ? value : null;
   }
 
   function normalizeNote(value) {
@@ -600,7 +652,7 @@
       const sameSnapshot = setsArePrefix(existing.sets, workout.sets) || setsArePrefix(workout.sets, existing.sets);
       existing.sets = sameSnapshot ? workout.sets.map((set,index)=>{
         const prior=existing.sets[index];
-        return {...set,...(prior && prior.reps===set.reps && prior.weight===set.weight && set.rir===undefined && prior.rir!==undefined?{rir:prior.rir}:{})};
+        return {...set,...(prior && prior.reps===set.reps && prior.weight===set.weight && set.rir===undefined && prior.rir!==undefined?{rir:prior.rir}:{}),...(prior && prior.reps===set.reps && prior.weight===set.weight && set.restSeconds===undefined && prior.restSeconds!==undefined?{restSeconds:prior.restSeconds}:{})};
       }) : [...existing.sets, ...workout.sets.map((set) => ({ ...set }))];
       if (sameSnapshot && workout.templateId) {
         if (existing.templateId !== workout.templateId) {
@@ -619,6 +671,14 @@
         // Two partial logs with different load semantics cannot be identified
         // as a single known type. Keep every actual set but do not mislabel it.
         existing.loadType = 'unknown';
+      }
+      const previousMuscles = workoutMuscleContext(existing), nextMuscles = workoutMuscleContext(workout);
+      if (sameSnapshot && nextMuscles.primaryMuscle) {
+        delete existing.primaryMuscleRegion;
+        Object.assign(existing, nextMuscles);
+      } else if (!sameSnapshot && JSON.stringify(previousMuscles) !== JSON.stringify(nextMuscles)) {
+        // A single historical snapshot cannot describe contradictory partial logs.
+        delete existing.primaryMuscle; delete existing.primaryMuscleRegion; delete existing.secondaryMuscles;
       }
       if (normalizeNote(workout.note)) existing.note = normalizeNote(workout.note);
       if (normalizeRir(workout.rir) !== null) existing.rir = normalizeRir(workout.rir);
@@ -640,7 +700,8 @@
 
   function sanitizeSet(set) {
     const rir=normalizeRir(set.rir);
-    return {reps:Number(set.reps),weight:Number(set.weight),...(rir!==null?{rir}:{})};
+    const restSeconds = normalizeRestSeconds(set.restSeconds);
+    return {reps:Number(set.reps),weight:Number(set.weight),...(rir!==null?{rir}:{}),...(restSeconds!==null?{restSeconds}:{})};
   }
 
   const LOAD_TYPES = new Set(['external', 'bodyweight', 'assisted', 'unknown']);
@@ -696,6 +757,7 @@
         muscle,
         ...(muscleRegion ? { muscleRegion } : {}),
         ...workoutLoadContext(item),
+        ...(Array.isArray(item.secondaryMuscles) ? {secondaryMuscles: normalizeSecondaryMuscles(item.secondaryMuscles, muscle)} : {}),
         favorite: item.favorite === true,
         order: item.order === null || item.order === undefined || item.order === ''
           ? null : (Number.isFinite(Number(item.order)) ? Number(item.order) : null),
@@ -714,7 +776,7 @@
         .map(sanitizeSet)
         .filter((set) => Number.isInteger(set.reps) && set.reps > 0 && Number.isFinite(set.weight) && set.weight >= 0);
       if (!sets.length) continue;
-      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets, ...workoutTemplateContext(item), ...workoutLoadContext(item) };
+      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets, ...workoutTemplateContext(item), ...workoutLoadContext(item), ...workoutMuscleContext(item) };
       const note = normalizeNote(item.note);
       if (note) workout.note = note;
       const rir = normalizeRir(item.rir);
@@ -769,7 +831,7 @@
         draftSeen.add(String(item.exerciseId));
         const exerciseIndex = normalizeExerciseIndex(item.exerciseIndex);
         draftWorkouts.push({ exerciseId: String(item.exerciseId), sets, note: normalizeNote(item.note),
-          rir: normalizeRir(item.rir), exerciseNote: normalizeNote(item.exerciseNote), ...workoutLoadContext(item),
+          rir: normalizeRir(item.rir), exerciseNote: normalizeNote(item.exerciseNote), ...workoutLoadContext(item), ...workoutMuscleContext(item),
           ...(exerciseIndex !== null ? { exerciseIndex } : {}) });
       }
       const sessionExerciseIds = (Array.isArray(raw.activeTemplateSession.exerciseIds)
@@ -856,6 +918,7 @@
     if (region) record.g = region;
     const loadType = normalizeLoadType(exercise.loadType);
     if (loadType) record.l = loadType;
+    if (Array.isArray(exercise.secondaryMuscles)) record.h = normalizeSecondaryMuscles(exercise.secondaryMuscles, record.m);
     if (exercise.favorite) record.f = 1;
     if (Number.isFinite(exercise.order)) record.o = exercise.order;
     if (Number.isFinite(created)) record.c = created;
@@ -869,7 +932,10 @@
       i: workout.id,
       x: workout.exerciseId,
       d: workout.date,
-      s: workout.sets.map((set) => normalizeRir(set.rir)===null?[set.reps,set.weight]:[set.reps,set.weight,normalizeRir(set.rir)]),
+      s: workout.sets.map((set) => {
+        const rir = normalizeRir(set.rir), rest = normalizeRestSeconds(set.restSeconds);
+        return rest !== null ? [set.reps,set.weight,rir,rest] : rir === null ? [set.reps,set.weight] : [set.reps,set.weight,rir];
+      }),
     };
     const note = normalizeNote(workout.note);
     if (note) record.n = note;
@@ -881,6 +947,11 @@
     if (loadType) record.l = loadType;
     const index = normalizeExerciseIndex(workout.exerciseIndex);
     if (workout.templateId && index !== null) record.z = index;
+    const muscles = workoutMuscleContext(workout);
+    if (muscles.primaryMuscle) {
+      record.m = muscles.primaryMuscle; record.h = muscles.secondaryMuscles;
+      if (muscles.primaryMuscleRegion) record.g = muscles.primaryMuscleRegion;
+    }
     return record;
   }
 
@@ -903,7 +974,7 @@
         name: item.n,
         muscle: item.m || '',
         muscleRegion: item.g,
-        loadType: item.l,
+        loadType: item.l, secondaryMuscles: item.h,
         favorite: item.f === 1,
         order: item.o,
         note: item.p,
@@ -916,10 +987,10 @@
         note: item.n,
         rir: item.r,
         templateId: item.t, templateName: item.q,
-        loadType: item.l, exerciseIndex: item.z,
+        loadType: item.l, exerciseIndex: item.z, primaryMuscle: item.m, primaryMuscleRegion: item.g, secondaryMuscles: item.h,
         sets: Array.isArray(item.s)
           ? item.s.map((set) => Array.isArray(set)
-            ? { reps: set[0], weight: set[1], rir: set[2] }
+            ? { reps: set[0], weight: set[1], rir: set[2], restSeconds: set[3] }
             : set)
           : [],
       })),
@@ -1396,12 +1467,13 @@
       if (workout.date < start || workout.date > end) continue;
       const exercise = byId.get(workout.exerciseId);
       if (!exercise) continue;
-      const group = normalizeMuscle(exercise.muscle, exercise.name);
+      const hasSnapshot = MUSCLE_GROUPS.includes(workout.primaryMuscle);
+      const group = hasSnapshot ? workout.primaryMuscle : normalizeMuscle(exercise.muscle, exercise.name);
       const total = totals.get(group);
       const volume = workoutVolume(workout);
       total.sets += workout.sets.length;
       total.volume += volume;
-      const region = normalizeMuscleRegion(exercise.muscleRegion, group);
+      const region = normalizeMuscleRegion(hasSnapshot ? workout.primaryMuscleRegion : exercise.muscleRegion, group);
       const detail = total.regions.get(region) || { sets: 0, volume: 0 };
       detail.sets += workout.sets.length;
       detail.volume += volume;
@@ -1410,209 +1482,10 @@
     return totals;
   }
 
-  function weeklyPlannedTotals() {
-    // Recurring weekday assignments constitute the plan for the current
-    // Monday–Sunday week. An unscheduled template is not counted twice.
-    const totals = new Map(MUSCLE_GROUPS.map(group => [group, 0]));
-    const regions = new Map(MUSCLE_GROUPS.map(group => [group, new Map()]));
-    const exercises = new Map(data.exercises.map(exercise => [exercise.id, exercise]));
-    const latest = new Map();
-    for (const workout of data.workouts) {
-      if (!latest.has(workout.exerciseId) || workout.date >= latest.get(workout.exerciseId).date) latest.set(workout.exerciseId, workout);
-    }
-    let scheduledPasses = 0, autoExercises = 0;
-    for (const template of data.templates || []) {
-      const days = trainingDays(template.id).length;
-      if (!days) continue;
-      scheduledPasses += days;
-      for (const id of template.exerciseIds) {
-        const exercise = exercises.get(id);
-        if (!exercise) continue;
-        const explicit = plannedSets(template, id);
-        if (!explicit) autoExercises += 1;
-        const count = explicit || latest.get(id)?.sets.length || 3;
-        const group = normalizeMuscle(exercise.muscle, exercise.name);
-        totals.set(group, totals.get(group) + count * days);
-        const region = normalizeMuscleRegion(exercise.muscleRegion, group);
-        const details = regions.get(group);
-        details.set(region, (details.get(region) || 0) + count * days);
-      }
-    }
-    return { totals, regions, scheduledPasses, autoExercises };
-  }
-
-  function renderWeeklySummary() {
-    const list = els.weeklyList || $('weeklyList');
-    const summary = els.weeklySummary || $('weeklySummary');
-    const target = list;
-    if (!target) return;
-    const totals = weeklyGroupTotals();
-    const plan = weeklyPlannedTotals();
-    const actualSets = [...totals.values()].reduce((sum, group) => sum + group.sets, 0);
-    const plannedTotal = [...plan.totals.values()].reduce((sum, sets) => sum + sets, 0);
-    const hasPlan = plan.scheduledPasses > 0;
-    const maxSets = Math.max(1, ...MUSCLE_GROUPS.map(group => Math.max(totals.get(group).sets, plan.totals.get(group))));
-    const openRegions = new Set([...target.querySelectorAll('.weekly-region-group[open]')].map(element => element.dataset.regionGroup));
-    target.innerHTML = `<div class="weekly-compare-head"><span>${t("Muskelgrupp","Muscle group")}</span><span>${t("Loggat","Logged")}</span><span>${t("Planerat","Planned")}</span></div>` +
-      MUSCLE_GROUPS.map(group => {
-        const actual = totals.get(group), planned = plan.totals.get(group);
-        const actualWidth = Math.round(actual.sets / maxSets * 100);
-        const plannedWidth = Math.round(planned / maxSets * 100);
-        const expandable = actual.sets > 0 || planned > 0;
-        const rowTag = expandable ? 'summary' : 'div';
-        const row = `<${rowTag} class="weekly-compare-row" data-weekly-group="${escapeHtml(group)}">
-          <span class="weekly-compare-name">${escapeHtml(uiMuscle(group))}${expandable ? '<span class="weekly-region-chevron" aria-hidden="true">⌄</span>' : ''}<small>${escapeHtml(formatKg(actual.volume))}</small></span>
-          <strong class="weekly-compare-actual">${actual.sets}<small> ${t("set",actual.sets===1?"set":"sets")}</small></strong>
-          <span class="weekly-compare-plan">${hasPlan ? planned + '<small> '+t('set',planned===1?'set':'sets')+'</small>' : '–'}</span>
-          <span class="weekly-compare-track" aria-hidden="true">
-            <span class="weekly-compare-planned-bar" style="width:${plannedWidth}%"></span>
-            <span class="weekly-compare-actual-bar" style="width:${actualWidth}%"></span>
-          </span>
-        </${rowTag}>`;
-        if (!expandable) return row;
-        const details = [...MUSCLE_REGIONS[group], ''].map(region => {
-          const logged = actual.regions.get(region)?.sets || 0;
-          const plannedSets = plan.regions.get(group).get(region) || 0;
-          if (!logged && !plannedSets) return '';
-          return `<div class="weekly-region-row" data-weekly-region="${escapeHtml(region)}">
-            <span>${escapeHtml(region ? uiRegion(region) : t("Ej angivet","Not specified"))}</span>
-            <strong>${logged}<small> ${t("set",logged===1?"set":"sets")}</small></strong>
-            <span>${hasPlan ? plannedSets + '<small> '+t('set',plannedSets===1?'set':'sets')+'</small>' : '–'}</span>
-          </div>`;
-        }).join('');
-        return `<details class="weekly-region-group" data-region-group="${escapeHtml(group)}"${openRegions.has(group) ? ' open' : ''}>
-          ${row}<div class="weekly-region-rows">${details}</div>
-        </details>`;
-      }).join('');
-    if (summary) {
-      summary.textContent = hasPlan ? t(`${actualSets} av ${plannedTotal} set loggade`,`${actualSets} of ${plannedTotal} sets logged`) : t(`${actualSets} set loggade`,`${actualSets} ${actualSets===1?'set':'sets'} logged`);
-      summary.hidden = false;
-    }
-    const regionNote = $('weeklyRegionNote');
-    if (regionNote) regionNote.hidden = !actualSets && !plannedTotal;
-    const note = $('weeklyPlanNote');
-    if (note) {
-      note.innerHTML = hasPlan
-        ? t(`${plan.scheduledPasses} schemalagda pass denna vecka.`,`${plan.scheduledPasses} scheduled ${plan.scheduledPasses===1?'workout':'workouts'} this week.`)+(plan.autoExercises?t(" Auto uppskattas från senaste loggade passet, annars 3 set."," Auto is estimated from your last recorded workout, otherwise 3 sets."):'')
-        : t("Koppla träningsdagar i dina <a href=\"#/templates\">passmallar</a> för att se planerad veckovolym.","Assign training days to your <a href=\"#/templates\">workout templates</a> to see planned weekly volume.");
-    }
-    renderWeeklyHistory();
-  }
-
-  // Historical weekly sets per muscle group (only sets, no kg).
-  // Filter 1/3/6 months, default 1 month. The period starts at the
-  // user's first logged workout if that is later than the cutoff, so a
-  // new user does not see empty weeks from before they started.
   function mondayOf(date) {
     const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     return monday;
-  }
-
-  function weeklyHistoryData(months = weeklyHistoryMonths) {
-    const now = new Date();
-    const currentMonday = mondayOf(now);
-    const cutoff = new Date(now.getFullYear(), now.getMonth() - months, now.getDate());
-    let startMonday = mondayOf(cutoff);
-    const today = localDateString(now);
-    const firstDate = data.workouts
-      .map((workout) => workout.date)
-      .filter((date) => date && date <= today)
-      .sort()[0];
-    if (firstDate) {
-      const firstMonday = mondayOf(new Date(`${firstDate}T00:00:00`));
-      if (firstMonday > startMonday) startMonday = firstMonday;
-    }
-    if (startMonday > currentMonday) startMonday = currentMonday;
-    const weeks = Math.round((currentMonday - startMonday) / (7 * 24 * 60 * 60 * 1000)) + 1;
-    const buckets = Array.from({ length: weeks }, (_, index) => {
-      const startDate = new Date(startMonday);
-      startDate.setDate(startDate.getDate() + index * 7);
-      const endDate = new Date(startDate); endDate.setDate(endDate.getDate() + 6);
-      return {
-        start: localDateString(startDate), end: localDateString(endDate),
-        label: formatDayMonth(localDateString(startDate)),
-        groups: new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0 }])),
-      };
-    });
-    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
-    for (const workout of data.workouts) {
-      const bucket = buckets.find((item) => workout.date >= item.start && workout.date <= item.end);
-      const exercise = byId.get(workout.exerciseId);
-      if (!bucket || !exercise) continue;
-      const total = bucket.groups.get(normalizeMuscle(exercise.muscle, exercise.name));
-      total.sets += workout.sets.length;
-    }
-    return buckets;
-  }
-
-  function renderWeeklyHistory() {
-    const periodLabel = weeklyHistoryMonths === 1 ? t("senaste månaden","last month") : t(`senaste ${weeklyHistoryMonths} månaderna`,`last ${weeklyHistoryMonths} months`);
-    document.querySelectorAll('.weekly-history-range-btn').forEach((button) => {
-      const months = Number(button.dataset.rangeMonths);
-      const isActive = months === weeklyHistoryMonths;
-      button.classList.toggle('active', isActive);
-      button.setAttribute('aria-selected', String(isActive));
-      if (!button.dataset.bound) {
-        button.dataset.bound = '1';
-        button.addEventListener('click', () => {
-          if (![1, 3, 6].includes(months)) return;
-          weeklyHistoryMonths = months;
-          renderWeeklyHistory();
-        });
-      }
-    });
-    const buckets = weeklyHistoryData(weeklyHistoryMonths);
-    const hasData = buckets.some((bucket) =>
-      [...bucket.groups.values()].some((total) => total.sets > 0));
-    const rows = !hasData ? '' : MUSCLE_GROUPS.map((group) => {
-      const series = buckets.map((bucket) => bucket.groups.get(group));
-      const maxSets = Math.max(0, ...series.map((total) => total.sets));
-      const avgSets = series.reduce((sum, total) => sum + total.sets, 0) / series.length;
-      const bars = series.map((total, index) => {
-        const height = maxSets ? Math.max(total.sets ? 8 : 2, Math.round((total.sets / maxSets) * 100)) : 2;
-        const current = index === series.length - 1;
-        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="${t(`Vecka från ${buckets[index].label}: ${total.sets} set`,`Week of ${buckets[index].label}: ${total.sets} sets`)}" style="display:inline-block;flex:1 1 0;min-width:2px;height:${height}%;min-height:2px;border-radius:var(--radius) var(--radius) 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
-      }).join('');
-      return `<div class="weekly-history-item" style="display:flex;align-items:center;gap:10px;padding:6px 0">
-        <span class="weekly-group" style="flex:0 0 64px">${escapeHtml(uiMuscle(group))}</span>
-        <span class="weekly-history-bars" aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2px;height:34px;flex:1;min-width:0">${bars}</span>
-        <span class="weekly-value" style="flex:0 0 auto">${t("snitt","avg.")} ${escapeHtml(numberFormat.format(avgSets))} ${t("set/v","sets/wk")}</span>
-      </div>`;
-    }).join('');
-    const rangeNote = t(`Set per muskelgrupp och vecka (${buckets[0].label}–${buckets[buckets.length - 1].label}), senaste veckan i lime.`,`Sets per muscle group and week (${buckets[0].label}–${buckets[buckets.length - 1].label}), latest week in lime.`);
-    const emptyText = data.workouts.length
-      ? t(`Inga set loggade ${periodLabel}.`,`No sets logged in the ${periodLabel}.`)
-      : t("Logga pass så visas set per muskelgrupp och vecka här.","Log workouts to see sets per muscle group and week here.");
-
-    const section = $('weeklyHistorySection');
-    const listEl = $('weeklyHistoryList');
-    if (section && listEl) {
-      const heading = $('weeklyHistoryHeading');
-      if (heading) heading.textContent = t(`Set-historik · ${periodLabel}`,`Set history · ${periodLabel}`);
-      const note = section.querySelector('.weekly-history-note');
-      if (note) note.textContent = rangeNote;
-      listEl.innerHTML = rows;
-      const empty = $('weeklyHistoryEmpty');
-      if (empty) { empty.hidden = hasData; empty.textContent = emptyText; }
-      section.setAttribute('aria-label', t(`Historiska set per vecka och muskelgrupp, ${periodLabel}`,`Historical sets per week and muscle group, ${periodLabel}`));
-      return;
-    }
-    // Fallback if the section markup is missing: inject after the weekly list.
-    const list = els.weeklyList || $('weeklyList');
-    if (!list?.parentNode) return;
-    let container = $('weeklyHistory');
-    if (!container) {
-      container = document.createElement('div');
-      container.id = 'weeklyHistory';
-      container.className = 'weekly-history';
-      list.parentNode.insertBefore(container, list.nextSibling);
-    }
-    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">${t("Set-historik","Set history")} · ${periodLabel}</h3>`
-      + (hasData
-        ? `<p class="muted weekly-history-note">${rangeNote}</p>${rows}`
-        : `<p class="muted weekly-history-empty">${emptyText}</p>`);
-    container.setAttribute('aria-label', t(`Historiska set per vecka och muskelgrupp, ${periodLabel}`,`Historical sets per week and muscle group, ${periodLabel}`));
   }
 
   function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
@@ -1926,7 +1799,6 @@
     if (clear) clear.hidden = !categorySearchQuery;
     const status = els.categorySearchStatus || $('categorySearchStatus');
     if (status) status.textContent = searching ? `${matchCount} ${matchCount === 1 ? t("träff","result") : t("träffar","results")}` : '';
-    renderWeeklySummary();
   }
 
   function renderDetail() {
@@ -2697,11 +2569,6 @@
   // Sektionerna flyttas (inte kopieras) så alla ID:n, lyssnare och
   // data/backend/synk/Garmin-logik behålls exakt som förut.
   function relocateRedesignSections() {
-    const analysisContent = els.analysisContent || $('analysisContent');
-    const weeklySection = els.weeklySection || $('weeklySection');
-    if (analysisContent && weeklySection && !analysisContent.contains(weeklySection)) {
-      analysisContent.appendChild(weeklySection);
-    }
     // Kontosektionerna ligger direkt i kontovyn; samma ID:n och lyssnare.
     // Analys-posten i bottennaven är navStopwatch (ID oförändrat).
     const analysisNav = els.navStopwatch || $('navStopwatch');
@@ -2771,7 +2638,6 @@
         if (item) openExercise(item.dataset.homeExerciseId);
       });
     }
-    ensureAnalysisExtraSections();
   }
 
   // Ikonplatta + cirkelchevron (chevronen alltid centrerad i cirkeln).
@@ -2823,28 +2689,107 @@
       </button>`;
   }
 
-  // Övningsprogression + Senaste pass på Analys, under volymen
-  // (weeklySection). Skapas en gång, fylls med riktig data i render().
-  function ensureAnalysisExtraSections() {
-    const analysisContent = els.analysisContent || $('analysisContent');
-    if (!analysisContent) return null;
-    let extra = $('analysisExtra');
-    if (!extra) {
-      extra = document.createElement('div');
-      extra.id = 'analysisExtra';
-      extra.className = 'analysis-extra';
+  // Fas 2: dashboard byggs en gång. Endast Översikt beräknas omedelbart;
+  // övriga moduler renderas vid öppning, med gemensamt periodfilter.
+  const phase2State = {period:'3',from:'',to:''};
+  const phase2Sections = [
+    ['progress','Övningsprogression','Exercise progress','Prestation över tid','Performance over time','<path d="M4 20V4m0 16h16M8 15l4-5 4 2 4-6"/>'],
+    ['volume','Träningsvolym','Training volume','Set, muskelgrupper och frekvens','Sets, muscle groups and frequency','<path d="M5 20V13h4v7m3 0V7h4v13m3 0V3h3"/>'],
+    ['sets','Setanalys','Set analysis','Prestation mellan arbetsset','Performance between working sets','<path d="M3 5h18M3 12h14M3 19h8m6-4 4 4m0-4v4h-4"/>'],
+    ['pr','Personliga rekord','Personal records','Faktiska och uppskattade rekord','Actual and estimated records','<path d="M8 3h8v7a4 4 0 0 1-8 0zM8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4M12 14v6m-5 1h10"/>'],
+    ['compare','Periodjämförelse','Period comparison','Jämför två träningsperioder','Compare two training periods','<path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/>'],
+    ['weight','Kroppsvikt','Body weight','Registrerad viktutveckling','Logged weight trend','<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 9a5 5 0 0 1 10 0M12 9l2-3"/>'],
+    ['recovery','Återhämtning','Recovery','Senaste Garmin-data','Latest Garmin data','<path d="M2 12h5l3-7 4 14 3-7h5"/>'],
+  ];
+  function phase2Range() {
+    const today=localDateString();
+    if (phase2State.period==='custom') return {from:phase2State.from,to:phase2State.to};
+    if (phase2State.period==='all') {
+      let from=today;
+      for(const row of [...data.workouts,...data.bodyWeights]) if(typeof row.date==='string'&&row.date<from)from=row.date;
+      return {from,to:today};
     }
-    if (analysisContent.lastElementChild !== extra) {
-      analysisContent.appendChild(extra);
-    }
-    if (!extra.dataset.bound) {
-      extra.dataset.bound = '1';
-      extra.addEventListener('click', (event) => {
-        const item = event.target.closest('[data-analysis-exercise-id]');
-        if (item) openExercise(item.dataset.analysisExerciseId);
-      });
-    }
-    return extra;
+    return phaseBounds({period:phase2State.period},today);
+  }
+  function phase2Context() {
+    return {data,range:phase2Range(),now:localDateString(),openExercise:id=>openExercise(id),t,locale:UI_LOCALE,muscleLabel:uiMuscle,regionLabel:uiRegion,formatKg,formatDate,formatShortDate,trainingDays,plannedSets,latestWorkout,profileKey};
+  }
+  function initPhase2Dashboard() {
+    const root=els.analysisContent||$('analysisContent');
+    if(!root || root.dataset.phase2Bound)return root;
+    root.dataset.phase2Bound='1';
+    const periodButton=(id,sv,en)=>`<button type="button" class="ghost phase2-period" data-phase2-period="${id}" aria-pressed="false">${t(sv,en)}</button>`;
+    root.innerHTML=`<div class="phase2-periods" role="group" aria-label="${t('Välj analysperiod','Choose analysis period')}">${periodButton('1','1 mån','1 mo')}${periodButton('3','3 mån','3 mo')}${periodButton('6','6 mån','6 mo')}${periodButton('12','12 mån','12 mo')}${periodButton('all','Alla','All')}</div>
+      <div class="phase2-range-line"><span id="phase2DateLabel" aria-live="polite"></span>${periodButton('custom','Anpassad','Custom')}</div>
+      <form id="phase2CustomRange" class="phase2-custom-range" hidden><label>${t('Från','From')}<input id="phase2From" type="date" required></label><label>${t('Till','To')}<input id="phase2To" type="date" required></label><button class="primary" type="submit">${t('Visa period','Apply period')}</button><p id="phase2RangeError" role="alert"></p></form>
+      <section class="phase2-overview" aria-labelledby="phase2OverviewHeading"><h3 id="phase2OverviewHeading">${t('Översikt','Overview')}</h3><div id="phase2OverviewGrid" class="phase2-overview-grid"></div><p id="phase2Coverage" class="phase2-note"></p></section>
+      <p class="phase2-section-label">${t('Träningsanalys','Training analysis')}</p>
+      ${phase2Sections.map(([key,sv,en,descriptionSv,descriptionEn,path])=>`<details class="phase2-section" data-phase2-key="${key}"><summary><span class="phase2-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${path}</svg></span><span class="phase2-section-title"><strong>${t(sv,en)}</strong><small>${t(descriptionSv,descriptionEn)}</small></span><span class="phase2-section-chevron" aria-hidden="true">⌄</span></summary><div class="phase2-section-body" data-phase2-body="${key}"></div></details>`).join('')}`;
+    root.querySelectorAll('details.phase2-section').forEach(section=>section.addEventListener('toggle',()=>{
+      const host=section.querySelector('[data-phase2-body]');
+      if(section.open && currentView==='analysis')renderPhase2Section(section.dataset.phase2Key,host,phase2Context());
+      else if(!section.open)host.replaceChildren();
+    }));
+    root.addEventListener('click',event=>{
+      const button=event.target.closest('[data-phase2-period]');
+      if(!button)return;
+      const period=button.dataset.phase2Period;
+      if(period==='custom'){
+        const range=phase2Range();$('phase2From').value=range.from;$('phase2To').value=range.to;$('phase2RangeError').textContent='';
+        $('phase2CustomRange').hidden=!$('phase2CustomRange').hidden;
+        return;
+      }
+      phase2State.period=period;$('phase2CustomRange').hidden=true;$('phase2RangeError').textContent='';renderPhase2Dashboard();
+    });
+    $('phase2CustomRange').addEventListener('submit',event=>{
+      event.preventDefault();const from=$('phase2From').value,to=$('phase2To').value;
+      if(!from||!to||from>to){$('phase2RangeError').textContent=t('Ange ett giltigt datumintervall.','Choose a valid date range.');return;}
+      phase2State.period='custom';phase2State.from=from;phase2State.to=to;$('phase2CustomRange').hidden=true;$('phase2RangeError').textContent='';renderPhase2Dashboard();
+    });
+    return root;
+  }
+  function phase2Value(value,suffix='') {return typeof value==='number'&&Number.isFinite(value)?numberFormat.format(value)+suffix:'–';}
+  function phase2Tile(label,value,extra=''){return `<div class="phase2-kpi"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong>${extra?`<small>${escapeHtml(extra)}</small>`:''}</div>`;}
+  function renderPhase2BodyWeight(host,ctx){
+    const entries=(ctx.data.bodyWeights||[]).filter(row=>row.date>=ctx.range.from&&row.date<=ctx.range.to).sort((a,b)=>a.date.localeCompare(b.date));
+    const latest=entries.at(-1),first=entries[0],mean=entries.length?entries.reduce((sum,row)=>sum+row.weight,0)/entries.length:null;
+    host.innerHTML=entries.length? `<div class="phase2-overview-grid">${phase2Tile(t('Senaste','Latest'),formatKg(latest.weight),formatDate(latest.date))}${phase2Tile(t('Snitt i perioden','Period average'),phase2Value(mean,' kg'),`${entries.length} ${t('noteringar','entries')}`)}</div><div id="phase2WeightChart"></div>${entries.length>1?`<p class="phase2-note">${escapeHtml(t('Förändring från första till sista registrerade vikt:','Change from first to last logged weight:'))} ${escapeHtml(formatSigned(latest.weight-first.weight,'kg'))}.</p>`:''}`:`<p class="phase2-note">${t('Inga registrerade kroppsvikter i perioden.','No body weights recorded in this period.')}</p>`;
+    host.insertAdjacentHTML('beforeend',`<a class="ghost phase2-link-button" href="#/garmin/vikt">${t('Öppna kroppsvikt','Open body weight')}</a>`);
+    if(!entries.length)return;
+    const chart=host.querySelector('#phase2WeightChart'),w=300,h=104,left=24,right=8,top=10,bottom=20;
+    const min=Math.min(...entries.map(row=>row.weight)),max=Math.max(...entries.map(row=>row.weight)),pad=Math.max(.15,(max-min)*.1),lo=min-pad,hi=max+pad;
+    const ms=row=>Date.parse(row.date+'T00:00:00Z'),start=ms(first),end=ms(latest),x=row=>start===end?w/2:left+(ms(row)-start)/(end-start)*(w-left-right),y=row=>top+(hi-row.weight)/(hi-lo)*(h-top-bottom);
+    const sample=entries.length<=60?entries:Array.from({length:60},(_,i)=>entries[Math.round(i*(entries.length-1)/59)]);
+    chart.innerHTML=`<div class="phase2-weight-plot"><svg viewBox="0 0 ${w} ${h}" tabindex="0" role="group" aria-label="${t('Kroppsvikt över tid. Använd piltangenter för mätpunkter.','Body weight over time. Use arrow keys for data points.')}"><path d="M${left} ${top}H${w-right}M${left} ${(top+h-bottom)/2}H${w-right}M${left} ${h-bottom}H${w-right}" stroke="#33392e" stroke-dasharray="3 4" fill="none"/><polyline points="${sample.map(row=>`${x(row).toFixed(2)},${y(row).toFixed(2)}`).join(' ')}" stroke="#b7ef45" stroke-width="2" fill="none" stroke-linejoin="round"/>${sample.length<=20?sample.map(row=>`<circle cx="${x(row)}" cy="${y(row)}" r="2.5" fill="#b7ef45"/>`).join(''):''}<circle data-phase2-weight-point r="4" fill="#b7ef45" stroke="#141613" stroke-width="1.5"/><text x="${left}" y="${h-5}" fill="#a2a79c" font-size="10">${escapeHtml(formatShortDate(first.date))}</text><text x="${w-right}" y="${h-5}" text-anchor="end" fill="#a2a79c" font-size="10">${escapeHtml(formatShortDate(latest.date))}</text></svg><div class="phase2-point-controls"><button type="button" class="ghost" data-p2-weight-prev aria-label="${t('Föregående vikt','Previous weight')}">‹</button><span data-p2-weight-label aria-live="polite"></span><button type="button" class="ghost" data-p2-weight-next aria-label="${t('Nästa vikt','Next weight')}">›</button></div></div>`;
+    let index=entries.length-1;const svg=chart.querySelector('svg'),dot=chart.querySelector('[data-phase2-weight-point]'),prev=chart.querySelector('[data-p2-weight-prev]'),next=chart.querySelector('[data-p2-weight-next]'),label=chart.querySelector('[data-p2-weight-label]');
+    const select=i=>{index=Math.max(0,Math.min(entries.length-1,i));const row=entries[index];dot.setAttribute('cx',x(row));dot.setAttribute('cy',y(row));label.textContent=`${formatDate(row.date)} · ${formatKg(row.weight)}`;prev.disabled=index===0;next.disabled=index===entries.length-1;};
+    prev.addEventListener('click',()=>select(index-1));next.addEventListener('click',()=>select(index+1));svg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();select(index+(e.key==='ArrowLeft'?-1:1));}});svg.addEventListener('pointerdown',e=>{const rect=svg.getBoundingClientRect();const xx=(e.clientX-rect.left)/rect.width*w;let low=0,high=entries.length-1;while(low<high){const mid=(low+high)>>1;if(x(entries[mid])<xx)low=mid+1;else high=mid;}select(low>0&&Math.abs(x(entries[low-1])-xx)<=Math.abs(x(entries[low])-xx)?low-1:low);});select(index);
+  }
+  function renderPhase2Recovery(host){
+    const cache=loadGarminCache(),values=cache?.data;
+    if(!values){host.innerHTML=`<p class="phase2-note">${t('Inga sparade Garmin-värden på enheten. Anslut Garmin för att se senaste värden.','No saved Garmin values on this device. Connect Garmin to see the latest values.')}</p>`;}
+    else{const date=new Date(cache.fetchedAt);const updated=Number.isNaN(date.getTime())?'–':date.toLocaleString(UI_LOCALE,{dateStyle:'medium',timeStyle:'short'});host.innerHTML=`<p class="phase2-note">${t('Senast hämtade värden','Latest fetched values')} · ${escapeHtml(updated)}</p><div class="phase2-overview-grid">${phase2Tile(t('Sömnpoäng','Sleep score'),phase2Value(garminNumber(values.sleepScore)))}${phase2Tile('HRV',phase2Value(garminNumber(values.hrv),' ms'))}${phase2Tile(t('Vilopuls','Resting HR'),phase2Value(garminNumber(values.restingHr),' bpm'))}${phase2Tile('Body Battery',phase2Value(garminNumber(values.bodyBattery)))}${phase2Tile(t('Stress','Stress'),phase2Value(garminNumber(values.stress)))}${phase2Tile(t('Steg','Steps'),phase2Value(garminNumber(values.steps)))}</div>`;}
+    host.insertAdjacentHTML('beforeend',`<p class="phase2-note">${t('Senaste Garmin-värden gäller inte hela vald period. Historisk återhämtningsanalys kommer i fas 3.','Latest Garmin values do not represent the selected period. Historical recovery analysis is planned for phase 3.')}</p><a class="ghost phase2-link-button" href="#/garmin">${t('Öppna Garmin','Open Garmin')}</a>`);
+  }
+  function renderPhase2Section(key,host,ctx){
+    if(!host)return;
+    if(key==='weight'){renderPhase2BodyWeight(host,ctx);return;}
+    if(key==='recovery'){renderPhase2Recovery(host);return;}
+    if(key==='volume'&&globalThis.GymloggPhase2Volume){globalThis.GymloggPhase2Volume.render(host,ctx);return;}
+    if(globalThis.GymloggPhase2Details){globalThis.GymloggPhase2Details.render(key,host,ctx);return;}
+    host.textContent=t('Analysen kunde inte laddas. Sök efter en uppdatering under Konto.','Analysis could not load. Check for an update under Account.');
+  }
+  function renderPhase2Dashboard(){
+    if(currentView!=='analysis')return;
+    const root=initPhase2Dashboard();if(!root)return;
+    const ctx=phase2Context(),range=ctx.range;
+    $('phase2DateLabel').textContent=`${formatDate(range.from)} – ${formatDate(range.to)}`;
+    root.querySelectorAll('[data-phase2-period]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.phase2Period===phase2State.period)));
+    const summary=globalThis.GymloggPhase2?.overview({data,from:range.from,to:range.to,now:ctx.now});
+    if(summary){$('phase2OverviewGrid').innerHTML=phase2Tile(t('Träningspass','Workouts'),phase2Value(summary.workouts),t('Sparade datum','Logged dates'))+phase2Tile(t('Arbetsset','Working sets'),phase2Value(summary.sets),t('Registrerade set','Logged sets'))+phase2Tile(t('Pass / vecka','Workouts / week'),phase2Value(summary.workoutsPerWeek),t('Periodens snitt','Period average'))+phase2Tile(t('Snitt-RIR','Average RIR'),phase2Value(summary.avgRir),summary.sets?`${numberFormat.format(summary.rirCount/summary.sets*100)}% ${t('registrerat','recorded')}`:t('Ingen data','No data'));
+      $('phase2Coverage').textContent=t(`${summary.rirCount} av ${summary.sets} arbetsset har individuellt registrerad RIR.`,`${summary.rirCount} of ${summary.sets} working sets have individually recorded RIR.`);
+    }else{$('phase2OverviewGrid').textContent=t('Analysen kunde inte laddas.','Analysis could not load.');$('phase2Coverage').textContent='';}
+    for(const section of root.querySelectorAll('details.phase2-section[open]'))renderPhase2Section(section.dataset.phase2Key,section.querySelector('[data-phase2-body]'),ctx);
   }
 
   const PASS_HISTORY_INITIAL = 5;
@@ -3107,13 +3052,7 @@
   }
 
   function renderAnalysisExtra() {
-    const extra = ensureAnalysisExtraSections();
-    if (!extra) return;
-    const top = topProgressionEntries(5);
-    const progressionHtml = top.length
-      ? top.map((entry) => progressionRowHtml(
-        'analysis-progress', 'data-analysis-exercise-id', entry)).join('')
-      : t("<p class=\"empty analysis-progress-empty\">Logga ett pass så visas din övningsprogression här.</p>", "<p class=\"empty analysis-progress-empty\">Log a workout to see your exercise progress here.</p>");
+    if(currentView!=='templates' && !$('trainingDeleteDialog')?.open)return;
     // Ett pass = ett unikt datum; senaste passen med riktiga siffror.
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     const byDate = new Map();
@@ -3150,14 +3089,6 @@
       }).join('')
       : t("<p class=\"empty analysis-pass-empty\">Logga ett pass så visas dina senaste pass här.</p>", "<p class=\"empty analysis-pass-empty\">Log a workout to see your recent workouts here.</p>");
     $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">${t("Senaste pass", "Recent workouts")}</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}<button type="button" class="ghost training-delete-open" data-open-training-delete aria-haspopup="dialog">${t("Radera pass", "Delete workouts")} <span aria-hidden="true">›</span></button>` : '';
-    extra.innerHTML = `<div class="analysis-section-heading section-heading">
-        <h2 class="analysis-section-title">${t("Övningsprogression", "Exercise progress")}</h2>
-      </div>
-      <div class="analysis-progress-list">${progressionHtml}</div>
-      <div class="analysis-section-heading section-heading">
-        <h2 class="analysis-section-title">${t("Senaste pass", "Recent workouts")}</h2>
-      </div>
-      <div class="analysis-pass-list">${passesHtml}</div>${historyToggle}`;
   }
 
   function renderHome() {
@@ -3381,7 +3312,7 @@
         if (weekTemplatePreview && !renderWeekTemplatePreview(weekTemplatePreview)) closeTrainingDetail();
         else if (trainingDetailDate && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
       }
-      for (const renderPart of [renderHome, renderWeekView, renderCategories, renderWeeklySummary, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
+      for (const renderPart of [renderHome, renderWeekView, renderCategories, renderPhase2Dashboard, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
         try { renderPart(); } catch { /* keep other views rendering */ }
       }
     } finally { renderWorkoutIndex = renderDateIndex = renderExerciseIndex = renderRecordEventCache = null; }
@@ -3470,6 +3401,15 @@
     extra.className='set-extra';
     extra.innerHTML=`<span class="set-reference"></span><label class="set-rir-label">RIR <select class="set-rir">${setRirOptions(values.rir)}</select></label>`;
     row.append(extra);
+    const rest = document.createElement('details');
+    rest.className = 'set-rest-details';
+    const initialRest = normalizeRestSeconds(values.restSeconds);
+    rest.innerHTML = `<summary>${t('Vila före set', 'Rest before set')}${initialRest!==null?' · '+initialRest+' s':''}</summary><label>${t('Faktisk vila (sekunder, valfritt)', 'Actual rest (seconds, optional)')} <input class="set-rest-seconds" type="number" inputmode="numeric" min="0" max="86400" step="1" value="${initialRest??''}" placeholder="–"></label>`;
+    rest.querySelector('input').addEventListener('input', event => {
+      const value = event.target.valueAsNumber;
+      rest.querySelector('summary').textContent = t('Vila före set', 'Rest before set') + (normalizeRestSeconds(value)!==null?' · '+value+' s':'');
+    });
+    row.append(rest);
     container.appendChild(row);
     renumberSets(container);
     return row;
@@ -3482,7 +3422,7 @@
     container.innerHTML = '';
     // Exakt antal rader som angivna sets: förra passet med 2 sets ger 2 rader.
     if (Array.isArray(sets) && sets.length) {
-      sets.forEach((set) => createSetRow({ reps: set?.reps ?? '', weight: set?.weight ?? '', rir:set?.rir }, container));
+      sets.forEach((set) => createSetRow({ reps: set?.reps ?? '', weight: set?.weight ?? '', rir:set?.rir, restSeconds:set?.restSeconds }, container));
     } else { createSetRow({}, container); createSetRow({}, container); createSetRow({}, container); }
   }
 
@@ -3517,7 +3457,15 @@
       repsInput.removeAttribute('aria-invalid');
       weightInput.removeAttribute('aria-invalid');
       const rir=normalizeRir(row.querySelector('.set-rir')?.value);
-      sets.push({ reps, weight, ...(rir!==null?{rir}:{}) });
+      const restInput = row.querySelector('.set-rest-seconds');
+      const rawRest = restInput?.value ?? '';
+      const restSeconds = normalizeRestSeconds(restInput?.valueAsNumber);
+      if (restInput && (restInput.validity.badInput || (rawRest!=='' && restSeconds===null))) {
+        restInput.closest('details').open = true;
+        markInvalid(restInput, t('Ange vilan i hela sekunder (0–86400).', 'Enter rest in whole seconds (0–86400).'));
+        return null;
+      }
+      sets.push({ reps, weight, ...(rir!==null?{rir}:{}), ...(restSeconds!==null?{restSeconds}:{}) });
     }
     if (!sets.length) {
       const firstReps = container?.querySelector('.reps');
@@ -3788,7 +3736,7 @@
     ) || null;
   }
 
-  async function addOrSelectExercise(name, muscle, muscleRegion = '', rawLoadType = null) {
+  async function addOrSelectExercise(name, muscle, muscleRegion = '', rawLoadType = null, rawSecondaryMuscles = []) {
     const loadType = normalizeLoadType(rawLoadType);
     const resolvedMuscle = muscle
       ? normalizeMuscle(muscle, name)
@@ -3798,6 +3746,7 @@
       const previousMuscle = existing.muscle;
       const previousRegion = existing.muscleRegion;
       const previousLoadType = existing.loadType;
+      const previousSecondary = existing.secondaryMuscles;
       const previousOrder = existing.order;
       const previousSelected = data.selectedExerciseId;
       if (existing.muscle === 'Övrigt' && resolvedMuscle !== 'Övrigt') {
@@ -3809,12 +3758,17 @@
       if (region && !existing.muscleRegion) existing.muscleRegion = region;
       // Creating an already-known exercise may fill an unspecified type, but cannot reclassify a known exercise.
       if (loadType && loadType !== 'unknown' && (!existing.loadType || existing.loadType === 'unknown')) existing.loadType = loadType;
+      if (previousSecondary === undefined && rawSecondaryMuscles.length)
+        existing.secondaryMuscles = normalizeSecondaryMuscles(rawSecondaryMuscles, existing.muscle);
+      else if (Array.isArray(previousSecondary))
+        existing.secondaryMuscles = normalizeSecondaryMuscles(previousSecondary, existing.muscle);
       data.selectedExerciseId = existing.id;
       openCategoryGroup = normalizeMuscle(existing.muscle, existing.name);
       if (!await saveData()) {
         existing.muscle = previousMuscle;
         if (previousRegion) existing.muscleRegion = previousRegion; else delete existing.muscleRegion;
         if (previousLoadType) existing.loadType = previousLoadType; else delete existing.loadType;
+        if (previousSecondary !== undefined) existing.secondaryMuscles = previousSecondary; else delete existing.secondaryMuscles;
         existing.order = previousOrder;
         data.selectedExerciseId = previousSelected;
         render();
@@ -3826,7 +3780,7 @@
     }
     const region = normalizeMuscleRegion(muscleRegion, resolvedMuscle);
     const exercise = { id: uid(), name, muscle: resolvedMuscle, ...(region ? { muscleRegion: region } : {}),
-      ...(loadType ? { loadType } : {}), favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
+      ...(loadType ? { loadType } : {}), secondaryMuscles: normalizeSecondaryMuscles(rawSecondaryMuscles, resolvedMuscle), favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
     const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
     data.selectedExerciseId = exercise.id;
@@ -3857,6 +3811,7 @@
     if (!form.hidden) els.exerciseName.focus();
   });
   bindMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName);
+  bindSecondaryMuscles('exerciseSecondaryMuscles', $('exerciseLoadType'), els.exerciseMuscle, els.exerciseName);
   els.exerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
@@ -3866,8 +3821,9 @@
       return;
     }
     els.exerciseName.removeAttribute('aria-invalid');
-    await addOrSelectExercise(name, muscle, $('exerciseMuscleRegion')?.value, $('exerciseLoadType')?.value);
+    await addOrSelectExercise(name, muscle, $('exerciseMuscleRegion')?.value, $('exerciseLoadType')?.value, readSecondaryMuscles('exerciseSecondaryMuscles'));
     els.exerciseForm.reset();
+    refreshSecondaryMuscles('exerciseSecondaryMuscles', els.exerciseMuscle, els.exerciseName, [], true);
     refreshMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName, '');
   });
 
@@ -4225,7 +4181,7 @@
       && date < previousWorkouts[previousWorkouts.length - 1].date;
     const previous = existing ? JSON.parse(JSON.stringify(existing)) : null;
     const loadType = knownLoadType(exercise.loadType);
-    const workout = existing || { id: uid(), exerciseId: exercise.id, date, sets, ...(loadType ? { loadType } : {}) };
+    const workout = existing || { id: uid(), exerciseId: exercise.id, date, sets, ...(loadType ? { loadType } : {}), ...snapshotExerciseMuscles(exercise) };
     workout.sets = sets.map((set) => ({ ...set }));
     const normalizedNote = normalizeNote(note);
     if (normalizedNote) workout.note = normalizedNote;
@@ -4555,6 +4511,7 @@
     session.draftWorkouts.push({ exerciseId: exercise.id, sets: sets.map(set => ({...set})),
       note: normalizeNote(note), rir: normalizeRir(rir), exerciseNote: normalizeNote(exerciseNote),
       ...(loadType ? { loadType } : {}),
+      ...(previousDraft ? workoutMuscleContext(previousDraft) : snapshotExerciseMuscles(exercise)),
       ...(exerciseIndex !== null ? { exerciseIndex } : {}) });
     if (!session.completedExerciseIds.includes(exercise.id)) session.completedExerciseIds.push(exercise.id);
     if (!await saveData({ sync: false })) { data = previous; render(); return false; }
@@ -4746,6 +4703,7 @@
       });
     });
     bindMuscleRegionSelect($('templateSessionNewMuscleRegion'), $('templateSessionNewMuscle'), $('templateSessionNewName'));
+    bindSecondaryMuscles('templateSessionSecondaryMuscles', $('templateSessionNewLoadType'), $('templateSessionNewMuscle'), $('templateSessionNewName'));
     $('templateSessionExerciseForm')?.addEventListener('submit', applyTemplateSessionExercise);
     return backdrop;
   }
@@ -4841,6 +4799,7 @@
     const muscleSelect = $('templateSessionNewMuscle');
     if (muscleSelect) muscleSelect.value = '';
     if ($('templateSessionNewLoadType')) $('templateSessionNewLoadType').value = 'unknown';
+    refreshSecondaryMuscles('templateSessionSecondaryMuscles', muscleSelect, $('templateSessionNewName'), [], true);
     refreshMuscleRegionSelect($('templateSessionNewMuscleRegion'), muscleSelect, $('templateSessionNewName'), '');
     refreshTemplateSessionEditor();
     openModal(backdrop, $('templateSessionExerciseDialog'));
@@ -4893,7 +4852,7 @@
         const muscleRegion = normalizeMuscleRegion($('templateSessionNewMuscleRegion')?.value, muscle);
         const loadType = normalizeLoadType($('templateSessionNewLoadType')?.value);
         exercise = {
-          id: uid(), name, muscle, ...(muscleRegion ? { muscleRegion } : {}), ...(loadType ? { loadType } : {}), favorite: false,
+          id: uid(), name, muscle, ...(muscleRegion ? { muscleRegion } : {}), ...(loadType ? { loadType } : {}), secondaryMuscles: normalizeSecondaryMuscles(readSecondaryMuscles('templateSessionSecondaryMuscles'), muscle), favorite: false,
           order: nextExerciseOrder(muscle), createdAt: new Date().toISOString(),
         };
         session.draftExercises = [...(session.draftExercises || []), exercise];
@@ -5040,7 +4999,7 @@
           if (!exercise) continue;
           let workout = workoutForDate(exercise.id, session.date);
           if (!workout) {
-            workout = { id: uid(), exerciseId: exercise.id, date: session.date };
+            workout = { id: uid(), exerciseId: exercise.id, date: session.date, ...workoutMuscleContext(draft) };
             data.workouts.push(workout);
           }
           workout.sets = draft.sets.map(set => ({...set}));
@@ -5244,6 +5203,7 @@
     }
     refreshMuscleRegionSelect($('editExerciseMuscleRegion'), els.editExerciseMuscle, els.editExerciseName, exercise.muscleRegion || '');
     if ($('editExerciseLoadType')) $('editExerciseLoadType').value = normalizeLoadType(exercise.loadType) || 'unknown';
+    refreshSecondaryMuscles('editExerciseSecondaryMuscles', els.editExerciseMuscle, els.editExerciseName, exercise.secondaryMuscles || [], true);
     openModal(els.editExerciseBackdrop, els.editExerciseDialog);
     window.requestAnimationFrame(() => {
       els.editExerciseName?.focus({ preventScroll: true });
@@ -5259,6 +5219,7 @@
   }
 
   bindMuscleRegionSelect($('editExerciseMuscleRegion'), els.editExerciseMuscle, els.editExerciseName);
+  bindSecondaryMuscles('editExerciseSecondaryMuscles', $('editExerciseLoadType'), els.editExerciseMuscle, els.editExerciseName);
   els.editExerciseBtn?.addEventListener('click', () => openEditExercise(els.editExerciseBtn));
   els.editExerciseCancel?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -5285,7 +5246,7 @@
       if (els.editExerciseName) markInvalid(els.editExerciseName, t("En annan övning har redan det namnet.", "Another exercise already has that name."));
       return;
     }
-    const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, loadType: exercise.loadType, order: exercise.order };
+    const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, loadType: exercise.loadType, secondaryMuscles: exercise.secondaryMuscles, order: exercise.order };
     const previousGroup = normalizeMuscle(previous.muscle, previous.name);
     exercise.name = name;
     exercise.muscle = normalizeMuscle(els.editExerciseMuscle?.value || exercise.muscle, name);
@@ -5293,12 +5254,14 @@
     if (region) exercise.muscleRegion = region; else delete exercise.muscleRegion;
     const loadType = normalizeLoadType($('editExerciseLoadType')?.value);
     if (loadType) exercise.loadType = loadType; else delete exercise.loadType;
+    exercise.secondaryMuscles = normalizeSecondaryMuscles(readSecondaryMuscles('editExerciseSecondaryMuscles'), exercise.muscle);
     if (exercise.muscle !== previousGroup) exercise.order = nextExerciseOrder(exercise.muscle);
     if (!await saveData()) {
       exercise.name = previous.name;
       exercise.muscle = previous.muscle;
       if (previous.muscleRegion) exercise.muscleRegion = previous.muscleRegion; else delete exercise.muscleRegion;
       if (previous.loadType) exercise.loadType = previous.loadType; else delete exercise.loadType;
+      if (previous.secondaryMuscles !== undefined) exercise.secondaryMuscles = previous.secondaryMuscles; else delete exercise.secondaryMuscles;
       exercise.order = previous.order;
       render();
       return;
@@ -6352,20 +6315,6 @@
   }
   initGarminOverview();
 
-  // Träningsvolym på Analys är stängd vid appstart.
-  const weeklyToggle = els.weeklyToggle || $('weeklyToggle');
-  const weeklyContent = els.weeklyContent || $('weeklyContent');
-  if (weeklyContent) weeklyContent.hidden = true;
-  if (weeklyToggle) {
-    weeklyToggle.setAttribute('aria-expanded', 'false');
-    weeklyToggle.addEventListener('click', () => {
-      const content = els.weeklyContent || $('weeklyContent');
-      if (!content) return;
-      content.hidden = !content.hidden;
-      weeklyToggle.setAttribute('aria-expanded', String(!content.hidden));
-    });
-  }
-
   // Konto + molnsynk (v99). Sessionen ligger separat i localStorage och ingår
   // aldrig i export eller synkad data; Garmin-inställningar/-cache synkas inte.
   const ACCOUNT_API = 'https://gymlogg-sync.jesperlaaksonen.workers.dev';
@@ -7061,7 +7010,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 3 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 4 },
         session,
       });
       let { revision } = parseServerSync(payload);
