@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='139';
+  const APP_VERSION='140';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -4238,6 +4238,7 @@
     if (currentView==='cardioPlans'&&view!=='cardioPlans')globalThis.GymloggCardioPlans?.leave($('cardioPlansScreen'));
     if (view === 'cardio' && currentView !== 'cardio') globalThis.GymloggCardio?.reset();
     if (view === 'overview' && currentView !== view) homeTemplateId = null;
+    if(currentView==='weight'&&view!=='weight'&&$('bodyWeightDialog')?.open)$('bodyWeightDialog').close();
     currentView = view;
     if (els.overviewView) { els.overviewView.hidden = view !== 'overview'; els.overviewView.style.setProperty('display', view !== 'overview' ? 'none' : 'grid', 'important'); }
     if (els.categoriesView) els.categoriesView.hidden = view !== 'categories';
@@ -6736,334 +6737,210 @@
 
 
 
-  // Body weight has its own subpage, opened from a card in the Garmin tab.
-  let bodyWeightRangeMonths = 1;
-  let bodyWeightHistoryExpanded = false;
-  let bodyWeightHistoryVisibleCount = HISTORY_BATCH_SIZE;
-  let bodyWeightHistoryObserver = null;
-  function sortedBodyWeights() {
-    return [...(data.bodyWeights || [])].sort((a, b) => a.date.localeCompare(b.date));
+  // Dedicated bodyweight view. Calendar-day calculations are pure; persistence
+  // still uses the existing profile, database and cloud conflict mechanism.
+  let bodyWeightRangeMonths=3,bodyWeightHistoryExpanded=false,bodyWeightHistoryPage=0;
+  let bodyWeightSelectedDate=null,bodyWeightModel=null,bodyWeightEditingId=null,bodyWeightBusy=false;
+  const BODY_WEIGHT_PAGE_SIZE=15;
+  function sortedBodyWeights(){
+    return [...(data.bodyWeights||[])].sort((a,b)=>a.date.localeCompare(b.date));
   }
-  function bodyWeightPeriodEntries(entries) {
-    const cutoff = new Date();
-    cutoff.setHours(0, 0, 0, 0);
-    cutoff.setMonth(cutoff.getMonth() - bodyWeightRangeMonths);
-    const cutoffDate = localDateString(cutoff);
-    return entries.filter((entry) => entry.date >= cutoffDate);
+  function weightNumber(value,digits=1){
+    return new Intl.NumberFormat(UI_LOCALE,{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(value);
   }
-  function loadMoreBodyWeightHistory() {
-    if (!bodyWeightHistoryExpanded) return;
-    const total = (data.bodyWeights || []).length;
-    if (bodyWeightHistoryVisibleCount >= total) return;
-    bodyWeightHistoryVisibleCount = Math.min(total, bodyWeightHistoryVisibleCount + HISTORY_BATCH_SIZE);
-    renderBodyWeight();
+  function weightDelta(value,digits=2,unit=' kg'){
+    if(!Number.isFinite(value))return '–';
+    const rounded=Number(value.toFixed(digits));
+    return (rounded>0?'+':rounded<0?'−':'')+weightNumber(Math.abs(rounded),digits)+unit;
   }
-  function observeBodyWeightHistorySentinel() {
-    if (bodyWeightHistoryObserver) bodyWeightHistoryObserver.disconnect();
-    const sentinel = $('bodyWeightHistorySentinel');
-    if (!sentinel || sentinel.hidden || !bodyWeightHistoryExpanded) return;
-    if (!('IntersectionObserver' in window)) return;
-    bodyWeightHistoryObserver = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) loadMoreBodyWeightHistory();
-    }, { rootMargin: '240px 0px' });
-    bodyWeightHistoryObserver.observe(sentinel);
+  function weightCoverage(metric){
+    return metric.count+'/7 '+t('mätningar','measurements');
   }
-  function bindBodyWeightHistory() {
-    const bind = (id, handler) => {
-      const el = $(id);
-      if (!el || el.dataset.bound) return;
-      el.dataset.bound = '1';
-      el.addEventListener('click', handler);
+  function bindBodyWeightNavigation(){
+    const bind=(id,fn)=>{const el=$(id);if(!el||el.dataset.weightBound)return;el.dataset.weightBound='1';el.addEventListener('click',fn);};
+    bind('bodyWeightOpenBtn',()=>{if(location.hash==='#/garmin/vikt'){showView('weight');renderBodyWeight();}else location.hash='#/garmin/vikt';});
+    bind('bodyWeightBackBtn',()=>{location.hash='#/garmin';});
+    bind('bodyWeightLogBtn',()=>openBodyWeightDialog());
+    bind('bodyWeightInfoBtn',()=>{const note=$('bodyWeightMethod');note.hidden=!note.hidden;$('bodyWeightInfoBtn').setAttribute('aria-expanded',String(!note.hidden));});
+    bind('bodyWeightDialogClose',()=>{if(!bodyWeightBusy)$('bodyWeightDialog')?.close();});
+    bind('bodyWeightDeleteBtn',deleteBodyWeight);
+    bind('bodyWeightHistoryToggle',()=>{bodyWeightHistoryExpanded=!bodyWeightHistoryExpanded;bodyWeightHistoryPage=0;renderBodyWeightHistory(sortedBodyWeights());});
+    bind('bodyWeightHistoryPrevBtn',()=>{bodyWeightHistoryPage--;renderBodyWeightHistory(sortedBodyWeights());});
+    bind('bodyWeightHistoryMoreBtn',()=>{bodyWeightHistoryPage++;renderBodyWeightHistory(sortedBodyWeights());});
+    bind('bodyWeightPointPrev',()=>shiftBodyWeightPoint(-1));
+    bind('bodyWeightPointNext',()=>shiftBodyWeightPoint(1));
+    for(const button of document.querySelectorAll('[data-weight-range]')){
+      if(button.dataset.weightBound)continue;button.dataset.weightBound='1';
+      button.addEventListener('click',()=>{const months=Number(button.dataset.weightRange);if(![0,1,3,6].includes(months))return;bodyWeightRangeMonths=months;bodyWeightSelectedDate=null;renderBodyWeight();});
+    }
+    const form=$('bodyWeightForm');
+    if(form&&!form.dataset.weightBound){
+      form.dataset.weightBound='1';form.noValidate=true;form.addEventListener('submit',saveBodyWeight);
+      const dialog=$('bodyWeightDialog');
+      dialog.addEventListener('cancel',e=>{if(bodyWeightBusy)e.preventDefault();});
+      dialog.addEventListener('close',()=>{bodyWeightEditingId=null;});
+      $('bodyWeightHistory')?.addEventListener('click',e=>{const btn=e.target.closest('[data-body-weight-edit]');if(btn)openBodyWeightDialog(btn.dataset.bodyWeightEdit);});
+    }
+  }
+  function renderBodyWeightHistory(entries){
+    const count=entries.length,pages=Math.max(1,Math.ceil(count/BODY_WEIGHT_PAGE_SIZE));
+    bodyWeightHistoryPage=Math.max(0,Math.min(pages-1,bodyWeightHistoryPage));
+    const expanded=bodyWeightHistoryExpanded&&count>0,start=bodyWeightHistoryPage*BODY_WEIGHT_PAGE_SIZE;
+    $('bodyWeightHistoryToggle').setAttribute('aria-expanded',String(expanded));
+    $('bodyWeightHistoryToggle').disabled=!count;
+    $('bodyWeightHistoryCount').textContent=count+' '+t(count===1?'mätning':'mätningar',count===1?'measurement':'measurements');
+    const latest=entries.at(-1),summary=$('bodyWeightHistoryLatestSummary');
+    summary.hidden=expanded;
+    summary.textContent=latest?formatDate(latest.date)+' · '+formatKg(latest.weight):t('Inga mätningar ännu.','No measurements yet.');
+    $('bodyWeightHistoryContent').hidden=!expanded;
+    $('bodyWeightHistory').innerHTML=expanded?entries.slice().reverse().slice(start,start+BODY_WEIGHT_PAGE_SIZE).map(r=>
+      '<li class="weight-history-row"><span>'+escapeHtml(formatDate(r.date))+'</span><strong>'+escapeHtml(formatKg(r.weight))+'</strong><button type="button" class="btn-edit weight-edit-button" data-body-weight-edit="'+escapeHtml(r.id)+'" aria-label="'+escapeHtml(t('Ändra vikt','Edit weight')+' '+formatDate(r.date))+'">'+t('Ändra','Edit')+'</button></li>').join(''):'';
+    $('bodyWeightHistoryPrevBtn').disabled=bodyWeightHistoryPage===0;
+    $('bodyWeightHistoryMoreBtn').disabled=bodyWeightHistoryPage>=pages-1;
+    $('bodyWeightHistoryStatus').textContent=expanded?(start+1)+'–'+Math.min(start+BODY_WEIGHT_PAGE_SIZE,count)+' '+t('av','of')+' '+count:'';
+  }
+  function bodyWeightChart(model){
+    if(!model.rows.length)return '';
+    const api=globalThis.GymloggBodyWeight,W=328,H=170,L=40,R=10,T=10,B=25;
+    const values=[...model.raw,...model.trend].map(p=>p.value);
+    const min=Math.min(...values),max=Math.max(...values);
+    const step=niceStep(Math.max(.25,(max-min)/3));
+    let low=Math.floor((min-.12)/step)*step,high=Math.ceil((max+.12)/step)*step;
+    if(high===low)high=low+step;
+    const x=d=>model.to===model.from?(L+W-R)/2:L+(d-model.from)/(model.to-model.from)*(W-L-R);
+    const y=v=>T+(high-v)/(high-low)*(H-T-B);
+    // Exact y labels; sampling affects drawing only, never the displayed data.
+    const ticks=[];for(let i=0;i<8;i++){const value=high-i*step;if(value<low-1e-8)break;ticks.push(value);}
+    const grid=ticks.map(v=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" class="weight-chart-grid"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+escapeHtml(weightNumber(v,Number.isInteger(step)?0:Number.isInteger(step*10)?1:2))+'</text>').join('');
+    const span=model.to-model.from,days=[...new Set(Array.from({length:span<14?2:4},(_,i)=>model.from+Math.round(span*i/(span<14?1:3))))];
+    const axisDate=d=>span>=365?new Intl.DateTimeFormat(UI_LOCALE,{month:'short',year:'2-digit',timeZone:'UTC'}).format(new Date(d*86400000)):formatDayMonth(api.key(d));
+    const labels=days.map((d,i)=>'<text x="'+x(d)+'" y="'+(H-5)+'" text-anchor="'+(i===0?'start':i===days.length-1?'end':'middle')+'">'+escapeHtml(axisDate(d))+'</text>').join('');
+    const path=(points,cls)=>{
+      let prior=null;return '<path d="'+api.sample(points).map(p=>{const cmd=prior===p.segment?'L':'M';prior=p.segment;return cmd+x(p.day).toFixed(2)+' '+y(p.value).toFixed(2);}).join(' ')+'" fill="none" class="'+cls+'"/>';
     };
-    bind('bodyWeightHistoryToggle', () => {
-      bodyWeightHistoryExpanded = !bodyWeightHistoryExpanded;
-      if (!bodyWeightHistoryExpanded) bodyWeightHistoryVisibleCount = HISTORY_BATCH_SIZE;
-      renderBodyWeight();
+    const raw=api.sample(model.raw);
+    const dots=raw.map(p=>'<circle class="weight-log-point" cx="'+x(p.day)+'" cy="'+y(p.value)+'" r="'+(model.rows.length<=40?2.3:1.75)+'"/>').join('');
+    const selected=model.rows.find(p=>p.date===bodyWeightSelectedDate)||model.rows.at(-1);
+    bodyWeightSelectedDate=selected.date;
+    const selection='<line x1="'+x(selected.day)+'" x2="'+x(selected.day)+'" y1="'+T+'" y2="'+(H-B)+'" class="weight-chart-cursor"/><circle class="weight-selected-point" cx="'+x(selected.day)+'" cy="'+y(selected.weight)+'" r="4.3"/>';
+    return '<svg class="weight-trend-svg" tabindex="0" role="group" aria-label="'+escapeHtml(t('Vikt i kg. Använd piltangenter för mätningar.','Weight in kg. Use arrow keys for measurements.'))+'" viewBox="0 0 '+W+' '+H+'">'+grid+path(model.raw,'weight-actual-line')+dots+path(model.trend,'weight-average-line')+selection+labels+'</svg>';
+  }
+  function renderBodyWeightChart(model){
+    const chart=$('bodyWeightChart'),controls=$('bodyWeightPointControls'),empty=$('bodyWeightEmpty');
+    empty.hidden=model.rows.length>0;
+    empty.textContent=model.latest?t('Inga mätningar i vald period.','No measurements in selected period.'):t('Logga din första vikt så visas grafen här.','Log your first weight to see the chart.');
+    controls.hidden=!model.rows.length;
+    $('bodyWeightLegend').hidden=!model.rows.length;
+    chart.innerHTML=bodyWeightChart(model);
+    if(!model.rows.length)return;
+    const index=model.rows.findIndex(p=>p.date===bodyWeightSelectedDate),row=model.rows[index];
+    $('bodyWeightPointLabel').textContent=formatDate(row.date)+' · '+formatKg(row.weight);
+    $('bodyWeightPointPrev').disabled=index<=0;
+    $('bodyWeightPointNext').disabled=index>=model.rows.length-1;
+    const svg=chart.querySelector('svg');
+    svg.addEventListener('pointerdown',event=>{
+      const rect=svg.getBoundingClientRect(),coord=(event.clientX-rect.left)/rect.width*328;
+      const day=model.from+Math.max(0,Math.min(1,(coord-40)/(328-40-10)))*(model.to-model.from);
+      let lo=0,hi=model.rows.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(model.rows[mid].day<day)lo=mid+1;else hi=mid;}
+      const target=lo>0&&Math.abs(model.rows[lo-1].day-day)<=Math.abs(model.rows[lo].day-day)?lo-1:lo;
+      bodyWeightSelectedDate=model.rows[target].date;renderBodyWeightChart(model);
     });
-    bind('bodyWeightHistoryMoreBtn', loadMoreBodyWeightHistory);
-    bind('bodyWeightHistoryAllBtn', () => {
-      bodyWeightHistoryExpanded = true;
-      bodyWeightHistoryVisibleCount = Math.max(HISTORY_BATCH_SIZE, (data.bodyWeights || []).length);
-      renderBodyWeight();
-    });
-    bind('bodyWeightHistoryCollapseBtn', () => {
-      bodyWeightHistoryExpanded = false;
-      bodyWeightHistoryVisibleCount = HISTORY_BATCH_SIZE;
-      renderBodyWeight();
+    svg.addEventListener('keydown',event=>{
+      if(!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();
+      shiftBodyWeightPoint(event.key==='ArrowLeft'?-1:1);chart.querySelector('svg')?.focus({preventScroll:true});
     });
   }
-  function bindBodyWeightNavigation() {
-    bindBodyWeightHistory();
-    const openBtn = $('bodyWeightOpenBtn');
-    if (openBtn && !openBtn.dataset.bound) {
-      openBtn.dataset.bound = '1';
-      openBtn.addEventListener('click', () => {
-        if (window.location.hash === '#/garmin/vikt') { showView('weight'); renderBodyWeight(); }
-        else window.location.hash = '#/garmin/vikt';
-      });
-    }
-    const backBtn = $('bodyWeightBackBtn');
-    if (backBtn && !backBtn.dataset.bound) {
-      backBtn.dataset.bound = '1';
-      backBtn.addEventListener('click', () => {
-        if (window.location.hash === '#/garmin') { showView('garmin'); render(); openGarminView(); }
-        else window.location.hash = '#/garmin';
-      });
-    }
-    document.querySelectorAll('.body-weight-range-btn[data-range-months]').forEach((button) => {
-      if (button.dataset.bound) return;
-      button.dataset.bound = '1';
-      button.addEventListener('click', () => {
-        const months = Number(button.dataset.rangeMonths);
-        if (![1, 3, 6].includes(months)) return;
-        bodyWeightRangeMonths = months;
-        renderBodyWeight();
-      });
-    });
+  function shiftBodyWeightPoint(step){
+    if(!bodyWeightModel?.rows.length)return;
+    const rows=bodyWeightModel.rows,index=rows.findIndex(x=>x.date===bodyWeightSelectedDate);
+    const next=Math.max(0,Math.min(rows.length-1,index+step));bodyWeightSelectedDate=rows[next].date;renderBodyWeightChart(bodyWeightModel);
   }
-  function bodyWeightChart(entries) {
-    if (!entries.length) return '';
-    const width = 360; const height = 200;
-    const margin = { left: 48, right: 16, top: 34, bottom: 30 };
-    const plotW = width - margin.left - margin.right;
-    const plotH = height - margin.top - margin.bottom;
-    const baseline = margin.top + plotH;
-    const values = entries.map((e) => e.weight);
-    let min = Math.min(...values); let max = Math.max(...values);
-    if (min === max) { min -= 1; max += 1; } else { const pad = (max - min) * 0.15; min -= pad; max += pad; }
-    const times = entries.map((e) => Date.parse(`${e.date}T00:00:00Z`));
-    const minT = Math.min(...times); const maxT = Math.max(...times);
-    const coords = entries.map((e, i) => [
-      entries.length === 1 || minT === maxT ? margin.left + plotW / 2
-        : margin.left + ((times[i] - minT) / (maxT - minT)) * plotW,
-      margin.top + (1 - (e.weight - min) / (max - min)) * plotH,
-    ]);
-    const ticks = [min, (min + max) / 2, max];
-    const grid = ticks.map((tick) => {
-      const y = margin.top + (1 - (tick - min) / (max - min)) * plotH;
-      return `<line x1="${margin.left}" y1="${y.toFixed(1)}" x2="${width - margin.right}" y2="${y.toFixed(1)}" stroke="#2A2A2E"/><text x="${margin.left - 8}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="middle" fill="#A1A1AA" font-size="11">${escapeHtml(numberFormat.format(tick))}</text>`;
-    }).join('');
-    let body = '';
-    if (entries.length > 1) {
-      const line = smoothPath(coords, margin.top, baseline);
-      body = `<path d="${line} L${coords.at(-1)[0].toFixed(1)},${baseline} L${coords[0][0].toFixed(1)},${baseline} Z" fill="url(#bodyWeightGradient)"/><path d="${line}" fill="none" stroke="url(#bodyWeightLine)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
-    }
-    const dots = coords.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === coords.length - 1 ? 5 : 3}" fill="#111113" stroke="${i === coords.length - 1 ? '#A3E635' : '#22D3EE'}" stroke-width="2.5"/>`).join('');
-    const [lx] = coords.at(-1);
-    const labelY = 16;
-    const first = entries[0]; const latest = entries.at(-1);
-    const periodChange = entries.length > 1 ? latest.weight - first.weight : 0;
-    const changeText = entries.length > 1
-      ? t(`, förändring ${periodChange > 0 ? '+' : ''}${numberFormat.format(periodChange)} kg under perioden`, `, change of ${periodChange > 0 ? '+' : ''}${numberFormat.format(periodChange)} kg over the period`) : '';
-    const chartLabel = t(
-      `Kroppsvikt senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'} från ${formatKg(first.weight)} ${formatDate(first.date)} till ${formatKg(latest.weight)} ${formatDate(latest.date)}${changeText}`,
-      `Body weight over the last ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'month' : 'months'} from ${formatKg(first.weight)} ${formatDate(first.date)} to ${formatKg(latest.weight)} ${formatDate(latest.date)}${changeText}`);
-    return `<svg class="body-weight-chart-svg chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" role="img" aria-label="${escapeHtml(chartLabel)}">
-      <defs><linearGradient id="bodyWeightLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#A3E635"/><stop offset="55%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
-      <linearGradient id="bodyWeightGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#A3E635" stop-opacity="0.28"/><stop offset="100%" stop-color="#22D3EE" stop-opacity="0.04"/></linearGradient></defs>
-      <text x="${margin.left - 8}" y="12" text-anchor="end" fill="#A1A1AA" font-size="11">kg</text>${grid}${body}${dots}
-      <text x="${lx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${lx > width - 48 ? 'end' : 'middle'}" fill="#F4F4F5" font-weight="700">${escapeHtml(formatKg(latest.weight))}</text>
-      <text x="${margin.left}" y="${height - 8}" fill="#A1A1AA" font-size="11">${escapeHtml(formatDayMonth(first.date))}</text>
-      ${entries.length > 1 ? `<text x="${width - margin.right}" y="${height - 8}" text-anchor="end" fill="#A1A1AA" font-size="11">${escapeHtml(formatDayMonth(latest.date))}</text>` : ''}
-    </svg>`;
-  }
-  function ensureBodyWeightSection() {
+  function renderBodyWeight(){
     bindBodyWeightNavigation();
-    let section = $('bodyWeightSection') || document.querySelector('.body-weight-section, .body-weight-card');
-    let view = $('bodyWeightView');
-    if (!view) {
-      view = document.createElement('div');
-      view.id = 'bodyWeightView';
-      view.className = 'view body-weight-view';
-      view.hidden = currentView !== 'weight';
-      (document.querySelector('.app-shell') || document.body).appendChild(view);
-    }
-    if (!section) {
-      section = document.createElement('section');
-      section.id = 'bodyWeightSection';
-      section.className = 'body-weight-section card';
-      view.appendChild(section);
-    } else if (section.parentElement !== view) {
-      view.appendChild(section);
-    }
-    if (!section.dataset.bound) {
-      if (!$('bodyWeightForm')) {
-        section.innerHTML = `
-          <div class="body-weight-topbar">
-            <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="${t('Tillbaka till Garmin', 'Back to Garmin')}" title="${t('Tillbaka', 'Back')}" style="display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <div><h2 id="bodyWeightHeading" tabindex="-1">${t('Kroppsvikt', 'Body weight')}</h2><p class="categories-subtitle">${t('Följ viktuppgång och viktnedgång över tid.', 'Track weight gain and loss over time.')}</p></div>
-          </div>
-          <div class="body-weight-summary" id="bodyWeightSummary"></div>
-          <div class="segmented body-weight-range-tabs" role="tablist" aria-label="${t('Välj tidsperiod för viktgrafen', 'Choose a date range for the weight chart')}">
-            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="1">${t('1 månad', '1 month')}</button>
-            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="3">${t('3 månader', '3 months')}</button>
-            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="6">${t('6 månader', '6 months')}</button>
-          </div>
-          <div class="body-weight-chart" id="bodyWeightChart"></div>
-          <p id="bodyWeightEmpty" class="empty body-weight-empty"></p>
-          <form class="body-weight-form" id="bodyWeightForm" novalidate>
-            <label>${t('Datum', 'Date')}<input id="bodyWeightDate" type="date" required></label>
-            <label>${t('Vikt (kg)', 'Weight (kg)')}<input id="bodyWeightInput" type="text" inputmode="decimal" placeholder="${t('T.ex. 82,5', 'e.g. 82.5')}" required></label>
-            <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">${t('Spara vikt', 'Save weight')}</button>
-            <p class="body-weight-error" id="bodyWeightError" role="alert"></p>
-          </form>
-          <div class="body-weight-history-wrap">
-            <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="${t('Visa historik', 'Show history')}">
-              <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading">${t('Historik', 'History')}</span>
-              <span id="bodyWeightHistoryCount" class="body-weight-history-count history-count"></span>
-            </button>
-            <p id="bodyWeightHistoryLatestSummary" class="muted body-weight-history-latest-summary history-latest-summary"></p>
-            <div id="bodyWeightHistoryContent" class="body-weight-history-content history-content" hidden>
-              <ul id="bodyWeightHistory" class="body-weight-history"></ul>
-              <p id="bodyWeightHistoryStatus" class="muted body-weight-history-status history-status" aria-live="polite"></p>
-              <div id="bodyWeightHistorySentinel" class="body-weight-history-sentinel history-sentinel" aria-hidden="true"></div>
-              <div class="body-weight-history-actions history-actions">
-                <button id="bodyWeightHistoryMoreBtn" class="ghost" type="button" hidden>${t('Visa fler', 'Show more')}</button>
-                <button id="bodyWeightHistoryAllBtn" class="ghost" type="button" hidden>${t('Visa alla', 'Show all')}</button>
-                <button id="bodyWeightHistoryCollapseBtn" class="ghost" type="button">${t('Fäll ihop', 'Collapse')}</button>
-              </div>
-            </div>
-          </div>`;
-      }
-      section.dataset.bound = '1';
-      $('bodyWeightForm')?.addEventListener('submit', saveBodyWeight);
-      section.addEventListener('click', deleteBodyWeight);
-      bindBodyWeightNavigation();
-    }
-    return section;
+    const entries=sortedBodyWeights(),now=localDateString(),latest=entries.filter(r=>r.date<=now).at(-1);
+    if($('bodyWeightEntryValue'))$('bodyWeightEntryValue').textContent=latest?formatKg(latest.weight):'–';
+    if(currentView!=='weight'||!$('bodyWeightSection'))return;
+    const api=globalThis.GymloggBodyWeight;if(!api)return;
+    const model=api.summarize(entries,now,bodyWeightRangeMonths);bodyWeightModel=model;
+    $('bodyWeightLatest').innerHTML=model.latest?escapeHtml(weightNumber(model.latest.weight))+' <small>kg</small>':'–';
+    $('bodyWeightLatestDate').textContent=model.latest?formatDate(model.latest.date):t('Ingen loggad vikt','No logged weight');
+    $('bodyWeightAverage').textContent=Number.isFinite(model.current.value)?weightNumber(model.current.value,2)+' kg':'–';
+    $('bodyWeightAverageDetail').innerHTML=escapeHtml(formatShortDate(model.current.from)+' – '+formatShortDate(model.current.to))+'<br>'+escapeHtml(weightCoverage(model.current));
+    $('bodyWeightChange').textContent=weightDelta(model.change);
+    $('bodyWeightChangeDetail').innerHTML=(Number.isFinite(model.changePct)?escapeHtml(weightDelta(model.changePct,2,' %')):escapeHtml(t('Otillräckligt underlag','Not enough data')))+'<br>'+escapeHtml(model.current.count+'/7 '+t('mot','vs')+' '+model.previous.count+'/7 '+t('mätningar','measurements'));
+    for(const button of document.querySelectorAll('[data-weight-range]'))button.setAttribute('aria-pressed',String(Number(button.dataset.weightRange)===bodyWeightRangeMonths));
+    if(!model.rows.some(r=>r.date===bodyWeightSelectedDate))bodyWeightSelectedDate=model.last?.date||null;
+    renderBodyWeightChart(model);
+    const summary=$('bodyWeightPeriodSummary'),metric=(label,value,detail)=>'<div><span class="weight-label">'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong><small class="weight-label">'+escapeHtml(detail)+'</small></div>';
+    summary.hidden=!model.first;
+    summary.innerHTML=model.first?metric(t('Första','First'),formatKg(model.first.weight),formatShortDate(model.first.date))+
+      metric(t('Senaste','Latest'),formatKg(model.last.weight),formatShortDate(model.last.date))+
+      metric(t('Förändring','Change'),weightDelta(model.periodChange,1),t('Vald period','Selected period')):'';
+    renderBodyWeightHistory(entries);
   }
-  function renderBodyWeight() {
-    const section = ensureBodyWeightSection();
-    if (!section) return;
-    const entries = sortedBodyWeights();
-    const periodEntries = bodyWeightPeriodEntries(entries);
-    const latest = entries.at(-1) || null;
-    const previous = entries.at(-2) || null;
-    const first = entries[0] || null;
-    const fmtChange = (value) => `${value > 0 ? '+' : ''}${numberFormat.format(value)} kg`;
-
-    const entryValue = $('bodyWeightEntryValue');
-    if (entryValue) entryValue.textContent = latest ? formatKg(latest.weight) : '–';
-
-    const latestEl = $('bodyWeightLatest');
-    const latestDateEl = $('bodyWeightLatestDate');
-    const changeEl = $('bodyWeightChange');
-    const changeDetailEl = $('bodyWeightChangeDetail');
-    if (latestEl || changeEl) {
-      if (latestEl) latestEl.textContent = latest ? formatKg(latest.weight) : '–';
-      if (latestDateEl) latestDateEl.textContent = latest ? formatDate(latest.date) : '–';
-      if (changeEl) changeEl.textContent = latest && previous ? fmtChange(latest.weight - previous.weight) : '–';
-      if (changeDetailEl) changeDetailEl.textContent = previous ? formatDate(previous.date) : '–';
-    } else {
-      const summary = $('bodyWeightSummary');
-      if (summary) summary.innerHTML = latest ? `
-        <div class="body-weight-kpi"><span>${t('Senaste', 'Latest')}</span><br><strong>${escapeHtml(formatKg(latest.weight))}</strong><br><small>${escapeHtml(formatDate(latest.date))}</small></div>
-        <div class="body-weight-kpi"><span>${t('Sedan förra', 'Since previous')}</span><br><strong>${previous ? escapeHtml(fmtChange(latest.weight - previous.weight)) : '–'}</strong><br><small>${previous ? escapeHtml(formatDate(previous.date)) : '–'}</small></div>
-        <div class="body-weight-kpi"><span>${t('Totalt', 'Total')}</span><br><strong>${first && entries.length > 1 ? escapeHtml(fmtChange(latest.weight - first.weight)) : '–'}</strong><br><small>${first ? escapeHtml(formatDate(first.date)) : '–'}</small></div>`
-        : `<p class="muted">${t('Ingen kroppsvikt loggad ännu.', 'No body weight logged yet.')}</p>`;
-    }
-
-    document.querySelectorAll('.body-weight-range-btn[data-range-months]').forEach((button) => {
-      const isActive = Number(button.dataset.rangeMonths) === bodyWeightRangeMonths;
-      button.classList.toggle('active', isActive);
-      button.setAttribute('aria-selected', String(isActive));
-      button.setAttribute('aria-pressed', String(isActive));
-    });
-    const chart = $('bodyWeightChart');
-    if (chart) chart.innerHTML = bodyWeightChart(periodEntries);
-    const empty = $('bodyWeightEmpty');
-    if (empty) {
-      empty.hidden = periodEntries.length > 0;
-      empty.textContent = entries.length
-        ? t(`Ingen kroppsvikt loggad senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'}.`, `No body weight logged in the last ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'month' : 'months'}.`)
-        : t('Logga din första kroppsvikt så visas grafen här.', 'Log your first body weight to show the chart here.');
-    }
-    const dateInput = $('bodyWeightDate');
-    if (dateInput && !dateInput.value) dateInput.value = localDateString();
-    bindBodyWeightHistory();
-    const total = entries.length;
-    bodyWeightHistoryVisibleCount = Math.max(
-      HISTORY_BATCH_SIZE,
-      Math.min(bodyWeightHistoryVisibleCount, Math.max(total, HISTORY_BATCH_SIZE)),
-    );
-    const visibleCount = bodyWeightHistoryExpanded ? Math.min(bodyWeightHistoryVisibleCount, total) : 0;
-    const hasMore = bodyWeightHistoryExpanded && visibleCount < total;
-
-    const historyToggle = $('bodyWeightHistoryToggle');
-    if (historyToggle) {
-      historyToggle.hidden = total === 0;
-      historyToggle.setAttribute('aria-expanded', String(bodyWeightHistoryExpanded));
-      historyToggle.setAttribute('aria-label', bodyWeightHistoryExpanded ? t('Dölj historik', 'Hide history') : t('Visa historik', 'Show history'));
-    }
-    const historyCount = $('bodyWeightHistoryCount');
-    if (historyCount) historyCount.textContent = total === 1 ? t('1 post', '1 entry') : t(`${total} poster`, `${total} entries`);
-    const historySummary = $('bodyWeightHistoryLatestSummary');
-    if (historySummary) {
-      historySummary.hidden = bodyWeightHistoryExpanded || total === 0;
-      historySummary.textContent = !bodyWeightHistoryExpanded && latest
-        ? t(`Senaste: ${formatDate(latest.date)} · ${formatKg(latest.weight)}`, `Latest: ${formatDate(latest.date)} · ${formatKg(latest.weight)}`)
-        : '';
-    }
-    const historyContent = $('bodyWeightHistoryContent');
-    if (historyContent) historyContent.hidden = !bodyWeightHistoryExpanded || total === 0;
-    const historyStatus = $('bodyWeightHistoryStatus');
-    if (historyStatus) {
-      historyStatus.hidden = !bodyWeightHistoryExpanded || total === 0;
-      historyStatus.textContent = bodyWeightHistoryExpanded && total
-        ? t(`Visar ${visibleCount} av ${total} poster`, `Showing ${visibleCount} of ${total} entries`)
-        : '';
-    }
-    const historyMoreBtn = $('bodyWeightHistoryMoreBtn');
-    if (historyMoreBtn) historyMoreBtn.hidden = !hasMore;
-    const historyAllBtn = $('bodyWeightHistoryAllBtn');
-    if (historyAllBtn) historyAllBtn.hidden = !hasMore;
-    const historyCollapseBtn = $('bodyWeightHistoryCollapseBtn');
-    if (historyCollapseBtn) historyCollapseBtn.hidden = !bodyWeightHistoryExpanded || total === 0;
-    const historySentinel = $('bodyWeightHistorySentinel');
-    if (historySentinel) historySentinel.hidden = !hasMore;
-
-    const history = $('bodyWeightHistory');
-    if (history) {
-      const visible = bodyWeightHistoryExpanded ? [...entries].reverse().slice(0, visibleCount) : [];
-      const items = visible.map((entry) => `
-        <li class="body-weight-item"><span>${escapeHtml(formatDate(entry.date))}</span><strong>${escapeHtml(formatKg(entry.weight))}</strong>
-        <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="${escapeHtml(t(`Ta bort kroppsvikt ${formatKg(entry.weight)} ${formatDate(entry.date)}`, `Delete body weight ${formatKg(entry.weight)} ${formatDate(entry.date)}`))}">${t('Ta bort', 'Delete')}</button></li>`).join('');
-      history.innerHTML = history.tagName === 'UL' || history.tagName === 'OL'
-        ? items
-        : (visible.length ? `<ul class="body-weight-list">${items}</ul>` : '');
-    }
-    observeBodyWeightHistorySentinel();
+  function openBodyWeightDialog(id=null){
+    if(bodyWeightBusy||currentView!=='weight')return;
+    const entry=id?(data.bodyWeights||[]).find(x=>x.id===id):null;if(id&&!entry)return;
+    const dialog=$('bodyWeightDialog');if(dialog.open)return;
+    bodyWeightEditingId=entry?.id||null;
+    $('bodyWeightDialogTitle').textContent=entry?t('Ändra vikt','Edit weight'):t('Logga vikt','Log weight');
+    $('bodyWeightDate').max=localDateString();$('bodyWeightDate').value=entry?.date||localDateString();
+    $('bodyWeightInput').value=entry?weightNumber(entry.weight):'';
+    $('bodyWeightError').textContent='';
+    $('bodyWeightDeleteBtn').hidden=!entry;
+    dialog.showModal();$('bodyWeightDialogClose').focus({preventScroll:true});
   }
-  async function saveBodyWeight(event) {
-    event.preventDefault();
-    const date = $('bodyWeightDate')?.value || '';
-    const weight = parseDecimal($('bodyWeightInput')?.value);
-    const error = $('bodyWeightError');
-    const fail = (message, id) => { if (error) error.textContent = message; $(id)?.focus({ preventScroll: true }); };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(t('Välj ett giltigt datum.', 'Choose a valid date.'), 'bodyWeightDate');
-    const parsed = new Date(`${date}T00:00:00`);
-    if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== date) return fail(t('Välj ett giltigt datum.', 'Choose a valid date.'), 'bodyWeightDate');
-    if (date > localDateString()) return fail(t('Datumet kan inte vara i framtiden.', 'The date cannot be in the future.'), 'bodyWeightDate');
-    if (!Number.isFinite(weight) || weight < 10 || weight > 500) return fail(t('Ange en vikt mellan 10 och 500 kg, t.ex. 82,5.', 'Enter a weight between 10 and 500 kg, e.g. 82.5.'), 'bodyWeightInput');
-    if (error) error.textContent = '';
-    const snapshot = snapshotData();
-    data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
-    const existing = data.bodyWeights.find((entry) => entry.date === date);
-    if (existing) existing.weight = Math.round(weight * 10) / 10;
-    else data.bodyWeights.push({ id: uid(), date, weight: Math.round(weight * 10) / 10 });
-    if (!await saveData()) { data = snapshot; renderBodyWeight(); return; }
-    const input = $('bodyWeightInput'); if (input) input.value = '';
-    renderBodyWeight();
-    showToast(existing ? t('Kroppsvikten uppdaterades.', 'Body weight updated.') : t('Kroppsvikten sparades.', 'Body weight saved.'));
+  function setBodyWeightBusy(value){
+    bodyWeightBusy=value;
+    for(const id of ['bodyWeightSave','bodyWeightDeleteBtn','bodyWeightDialogClose','bodyWeightDate','bodyWeightInput'])if($(id))$(id).disabled=value;
   }
-  async function deleteBodyWeight(event) {
-    const button = event.target.closest('[data-body-weight-delete]');
-    if (!button) return;
-    const snapshot = snapshotData();
-    data.bodyWeights = (data.bodyWeights || []).filter((entry) => entry.id !== button.dataset.bodyWeightDelete);
-    if (!await saveData()) { data = snapshot; renderBodyWeight(); return; }
-    renderBodyWeight();
-    showToast(t('Kroppsvikten togs bort.', 'Body weight deleted.'), { label: t('Ångra', 'Undo'), onClick: () => restoreSnapshot(snapshot, t('Kroppsvikten återställdes.', 'Body weight restored.')) });
+  async function commitBodyWeights(next){
+    const original=data,before=data.bodyWeights;
+    data.bodyWeights=next;
+    if(await saveData())return true;
+    if(data===original&&data.bodyWeights===next)data.bodyWeights=before;
+    renderBodyWeight();return false;
+  }
+  async function saveBodyWeight(event){
+    event.preventDefault();if(bodyWeightBusy)return;
+    const date=$('bodyWeightDate').value,weight=parseDecimal($('bodyWeightInput').value);
+    const error=$('bodyWeightError'),fail=message=>{error.textContent=message;};
+    if(globalThis.GymloggBodyWeight.day(date)===null)return fail(t('Välj ett giltigt datum.','Choose a valid date.'));
+    if(date>localDateString())return fail(t('Datumet kan inte vara i framtiden.','The date cannot be in the future.'));
+    if(!Number.isFinite(weight)||weight<10||weight>500)return fail(t('Ange en vikt mellan 10 och 500 kg.','Enter a weight between 10 and 500 kg.'));
+    const rows=data.bodyWeights||[],editing=bodyWeightEditingId?rows.find(r=>r.id===bodyWeightEditingId):null;
+    if(bodyWeightEditingId&&!editing)return fail(t('Mätningen finns inte längre.','Measurement no longer exists.'));
+    const existing=rows.find(r=>r.date===date);
+    if(editing&&existing&&editing.id!==existing.id)return fail(t('En annan vikt finns på detta datum. Ändra den mätningen istället.','Another weight exists on this date. Edit that measurement instead.'));
+    if(!editing&&existing&&!confirm(t('En vikt finns redan för detta datum. Vill du uppdatera den?','A weight already exists for this date. Update it?')))return;
+    const target=editing||existing,entry={id:target?.id||uid(),date,weight:Math.round(weight*10)/10};
+    const next=target?rows.map(r=>r.id===target.id?entry:r):[...rows,entry];
+    error.textContent='';setBodyWeightBusy(true);
+    try{
+      if(!await commitBodyWeights(next)){fail(t('Kunde inte spara vikten. Dina tidigare mätningar är kvar.','Could not save weight. Your previous measurements remain.'));return;}
+      $('bodyWeightDialog').close();bodyWeightSelectedDate=date;bodyWeightHistoryPage=0;renderBodyWeight();
+      showToast(target?t('Kroppsvikten uppdaterades.','Body weight updated.'):t('Kroppsvikten sparades.','Body weight saved.'));
+    }finally{setBodyWeightBusy(false);}
+  }
+  async function deleteBodyWeight(){
+    if(bodyWeightBusy||!bodyWeightEditingId)return;
+    const entry=(data.bodyWeights||[]).find(r=>r.id===bodyWeightEditingId);if(!entry)return;
+    if(!confirm(t('Ta bort denna viktmätning?','Delete this weight measurement?')+' '+formatDate(entry.date)))return;
+    const removed={...entry};setBodyWeightBusy(true);
+    try{
+      if(!await commitBodyWeights(data.bodyWeights.filter(r=>r.id!==removed.id))){$('bodyWeightError').textContent=t('Kunde inte ta bort vikten. Mätningen är kvar.','Could not delete weight. The measurement remains.');return;}
+      $('bodyWeightDialog').close();renderBodyWeight();
+      showToast(t('Kroppsvikten togs bort.','Body weight deleted.'),{label:t('Ångra','Undo'),onClick:async()=>{
+        // Undo only the removed measurement. Do not overwrite any newer
+        // workout, profile data or replacement weight.
+        if(bodyWeightBusy||(data.bodyWeights||[]).some(r=>r.id===removed.id||r.date===removed.date)){
+          showToast(t('Kunde inte ångra: datumet har ändrats.','Could not undo: the date has changed.'));return;
+        }
+        setBodyWeightBusy(true);
+        try{if(await commitBodyWeights([...(data.bodyWeights||[]),removed])){renderBodyWeight();showToast(t('Kroppsvikten återställdes.','Body weight restored.'));}}
+        finally{setBodyWeightBusy(false);}
+      }});
+    }finally{setBodyWeightBusy(false);}
   }
 
   // Garmin overview via a private proxy. Settings/cache stay outside export data.

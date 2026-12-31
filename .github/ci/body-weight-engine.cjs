@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict');
+const E=require(require('node:path').join(require('./root.cjs'),'body-weight-engine.js'));
+const rows=[{id:'a',date:'2026-12-17',weight:60},{id:'b',date:'2026-12-18',weight:60.5},{id:'c',date:'2026-12-19',weight:60.5},
+{id:'d',date:'2026-12-24',weight:61},{id:'e',date:'2026-12-25',weight:61.5},{id:'f',date:'2026-12-30',weight:62},{id:'g',date:'2026-12-31',weight:62.5}];
+const before=JSON.stringify(rows),close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
+let r=E.summarize(rows,'2026-12-31',1);
+assert.deepEqual([r.current.from,r.current.to,r.current.count],['2026-12-25','2026-12-31',3]);close(r.current.value,62);
+assert.deepEqual([r.previous.from,r.previous.to,r.previous.count],['2026-12-18','2026-12-24',3]);close(r.previous.value,(60.5+60.5+61)/3);
+close(r.change,62-(60.5+60.5+61)/3);close(r.changePct,r.change/r.previous.value*100);
+assert.equal(r.periodChange,2.5);assert.equal(r.latest.id,'g');
+assert.equal(r.trend.find(x=>x.date==='2026-12-19').count,3);
+assert.ok(!r.trend.some(x=>x.date==='2026-12-17'||x.date==='2026-12-18'));
+r=E.summarize(rows,'2027-01-08',3);assert.equal(r.current.count,0);assert.equal(r.current.value,null);assert.equal(r.change,null);assert.equal(r.latest.id,'g');
+r=E.summarize([...rows,{date:'2026-12-31',weight:63,id:'same-day'},{date:'2027-01-01',weight:500},{date:'2026-02-31',weight:50}],'2026-12-31',0);assert.equal(r.current.count,3);assert.equal(r.latest.id,'same-day');assert.equal(r.all.length,rows.length);
+assert.equal(E.key(E.monthStart(E.day('2026-03-31'),1)),'2026-02-28');assert.equal(E.key(E.monthStart(E.day('2024-03-31'),1)),'2024-02-29');assert.equal(E.key(E.monthStart(E.day('2027-01-31'),3)),'2026-10-31');
+r=E.summarize([],'2026-12-31',3);assert.deepEqual(r.rows,[]);assert.equal(r.latest,null);assert.equal(r.periodChange,null);
+const history=Array.from({length:3650},(_,i)=>({id:String(i),date:E.key(E.day('2017-01-01')+i),weight:60+(i%17)/10}));
+r=E.summarize(history,'2026-12-31',0);assert.equal(r.rows.length,3650);assert.equal(r.raw.length,3650);
+for(const points of [r.raw,r.trend]){const sample=E.sample(points);assert.ok(sample.length<=120);assert.equal(sample[0],points[0]);assert.equal(sample.at(-1),points.at(-1));}
+assert.equal(JSON.stringify(rows),before);console.log('PASS bodyweight calendar dates, 3/7 coverage, preceding seven days, no interpolation, stale/empty, duplicates, month clamp, 10-year bounded plot');
