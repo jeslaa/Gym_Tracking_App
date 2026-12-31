@@ -2402,7 +2402,7 @@
     // this actual context, even when they lie outside the chart period.
     const history=all.filter(w=>(w.templateId||null)===templateId&&analysisLoadType(w)===type);
     const previous=history[1]||null;
-    const templateName=latest.templateName||data.templates.find(x=>x.id===templateId)?.name|| (templateId?t('Tidigare passmall','Historical template'):t('Utan mall','No template'));
+    const templateName=templateId?(latest.templateName||data.templates.find(x=>x.id===templateId)?.name||t('Tidigare passmall','Historical template')):t('Utan mall','No template');
     const count=Math.max(latest.sets.length,previous?.sets.length||0);
     const historyCount=history.reduce((n,w)=>Math.max(n,w.sets.length),count);
     const previousState=content.dataset.exercise===exercise.id;
