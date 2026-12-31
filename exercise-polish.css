@@ -64,3 +64,6 @@ body #exerciseView #historyToggle .dropdown-toggle-main{display:flex!important;a
 body #exerciseView #historyToggle #historyCount{margin-left:auto!important;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;color:#a3a99b!important;font-weight:500!important;font-size:12px!important}
 body #exerciseView #historyToggle .history-heading{font-size:15px!important;font-weight:680!important}
 @media(max-width:365px){body #exerciseView .detail-topbar .detail-actions{gap:4px!important}body #exerciseView .detail-actions #editExerciseBtn,body #exerciseView .detail-actions #deleteExerciseBtn{padding-inline:7px!important}body #exerciseView #progressSection .phase-period-tabs button{font-size:11px!important}}
+/* A programmatically focused heading remains announced but is not a button. */
+body #exerciseView #detailTitle.detail-title:focus{outline:none!important;box-shadow:none!important}
+body #exerciseView .detail-topbar #backBtn .detail-back-label{display:block!important;line-height:1.35!important;font-size:13px!important;font-weight:650!important;color:inherit!important;white-space:nowrap!important}

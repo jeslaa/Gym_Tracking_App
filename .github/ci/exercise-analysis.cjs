@@ -63,7 +63,7 @@ const server=createServer((req,res)=>{
    assert.ok(Math.abs(geometry.title.x-geometry.progress.x)<2,JSON.stringify(geometry));
    for(const p of [geometry.panel,geometry.stats,geometry.log,geometry.history])assert.ok(Math.abs(p.x-geometry.progress.x)<2&&Math.abs(p.w-geometry.progress.w)<3,JSON.stringify(geometry));
    for(const p of [geometry.back,geometry.edit,geometry.remove,geometry.filter])assert.ok(p.h>=44&&p.w>=44,JSON.stringify(geometry));
-   assert.ok(geometry.periods.every(h=>h>=44));assert.equal(geometry.viewBox,'0 0 330 160');
+   assert.ok(geometry.periods.every(h=>h>=44));assert.equal(geometry.viewBox,'0 0 330 160');assert.match(await page.locator('#backBtn').innerText(),/Hem|Home/);
    assert.ok(geometry.chart.w<geometry.panel.w-27,JSON.stringify(geometry));
    assert.ok(await page.locator('#logToggle .dropdown-toggle-hint').isHidden());assert.ok(await page.locator('#historyToggle .dropdown-toggle-hint').isHidden());
    const chevrons=await page.locator('#exerciseView .exercise-section-chevron').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return [r.width,r.height]}));assert.ok(chevrons.every(([w,h])=>Math.abs(w-18)<1&&Math.abs(h-18)<1),JSON.stringify(chevrons));
