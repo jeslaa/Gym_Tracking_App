@@ -48,7 +48,7 @@ const ALLOWED_ORIGIN = 'https://jeslaa.github.io';
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // HTTP cap
 // D1's row cap is 2,000,000 bytes including row metadata and frame overhead.
 const MAX_D1_SYNC_BYTES = 1_990_000;
-const ENCRYPT_PRIMARY = false; // STAGE A. Flip true ONLY after backup coverage is verified.
+const ENCRYPT_PRIMARY = true; // STAGE A. Flip true ONLY after backup coverage is verified.
 const SYNC_MAGIC = new Uint8Array([0x47,0x4c,0x47,0x31]); // GLG1
 const SYNC_IV_BYTES = 12, SYNC_TAG_BYTES = 16;
 const SYNC_VERSION_LIMIT = 20, SYNC_DAILY_LIMIT = 30;
