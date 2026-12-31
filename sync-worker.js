@@ -84,7 +84,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '6',
+  'X-Gymlogg-Data-Schema': '7',
 };
 
 function corsHeaders(request) {
@@ -464,12 +464,26 @@ function validateCardioEntries(raw) {
   return entries;
 }
 
+function validateTemplateDays(raw,templateIds) {
+  if (!Array.isArray(raw) || raw.length>templateIds.length) return null;
+  const seen=new Set(), result=[];
+  for (const item of raw) {
+    if (!isPlainObject(item) || !hasOnlyKeys(item,['templateId','weekdays'])
+        || !validId(item.templateId) || !templateIds.includes(item.templateId) || seen.has(item.templateId)
+        || !Array.isArray(item.weekdays) || item.weekdays.length<1 || item.weekdays.length>7
+        || new Set(item.weekdays).size!==item.weekdays.length
+        || !item.weekdays.every(day=>Number.isInteger(day)&&day>=0&&day<=6)) return null;
+    seen.add(item.templateId);
+    if (item.weekdays.length<7) result.push({templateId:item.templateId,weekdays:[...item.weekdays].sort((a,b)=>a-b)});
+  }
+  return result;
+}
 function validateCardioPlans(raw) {
   if (!Array.isArray(raw) || raw.length > LIMITS.cardioPlans) return null;
   const ids = new Set(), plans = [];
   for (const item of raw) {
     if (!isPlainObject(item)
-        || !hasOnlyKeys(item,['id','activity','customName','durationMinutes',...Object.keys(CARDIO_NUMERIC_FIELDS),'weekdays','templateIds','createdAt','updatedAt'])
+        || !hasOnlyKeys(item,['id','activity','customName','durationMinutes',...Object.keys(CARDIO_NUMERIC_FIELDS),'weekdays','templateIds','templateDays','createdAt','updatedAt'])
         || !validId(item.id) || ids.has(item.id) || !CARDIO_ACTIVITIES.has(item.activity)
         || (item.customName !== undefined && (item.activity !== 'other' || !validOptionalText(item.customName,LIMITS.templateNameLength)))
         || (item.durationMinutes !== undefined && (!Number.isInteger(item.durationMinutes) || item.durationMinutes < 1 || item.durationMinutes > 1440))
@@ -486,6 +500,9 @@ function validateCardioPlans(raw) {
       plan[field] = item[field];
     }
     plan.weekdays=[...item.weekdays]; plan.templateIds=[...item.templateIds];
+    const templateDays=validateTemplateDays(item.templateDays===undefined?[]:item.templateDays,plan.templateIds);
+    if (!templateDays) return null;
+    if (templateDays.length) plan.templateDays=templateDays;
     plan.createdAt=item.createdAt; plan.updatedAt=item.updatedAt;
     ids.add(item.id); plans.push(plan);
   }
@@ -1135,16 +1152,16 @@ async function conflictResponse(request, db, userId) {
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = [2,3,4,5,6].includes(dataSchemaVersion);
-  const knowsV3 = [3,4,5,6].includes(dataSchemaVersion);
-  const knowsV4 = [4,5,6].includes(dataSchemaVersion);
+  const knowsV2 = [2,3,4,5,6,7].includes(dataSchemaVersion);
+  const knowsV3 = [3,4,5,6,7].includes(dataSchemaVersion);
+  const knowsV4 = [4,5,6,7].includes(dataSchemaVersion);
   // Whole collections are unknown to legacy clients. An older client can
   // update its strength/bodyweight data, but cannot delete these arrays.
-  if (![5,6].includes(dataSchemaVersion)) {
+  if (![5,6,7].includes(dataSchemaVersion)) {
     incoming.trainingPhases = previous.trainingPhases ?? [];
     incoming.cardioEntries = previous.cardioEntries ?? [];
   }
-  if (dataSchemaVersion !== 6) {
+  if (![6,7].includes(dataSchemaVersion)) {
     incoming.cardioPlans = previous.cardioPlans ?? [];
     if (dataSchemaVersion === 5) {
       // v5 may edit or delete cardio entries, but it does not know links.
@@ -1155,6 +1172,14 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
         const old = priorEntries.get(entry.id);
         if (old?.date === entry.date) Object.assign(entry,cardioEntryLinks(old));
       }
+    }
+  }
+  if (dataSchemaVersion === 6) {
+    const oldPlans=new Map((previous.cardioPlans||[]).map(plan=>[plan.id,plan]));
+    for (const plan of incoming.cardioPlans) {
+      delete plan.templateDays;
+      const restrictions=(oldPlans.get(plan.id)?.templateDays||[]).filter(rule=>plan.templateIds.includes(rule.templateId));
+      if (restrictions.length) plan.templateDays=restrictions;
     }
   }
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
@@ -1221,7 +1246,7 @@ async function handlePutSync(request, db, userId) {
   }
   let validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
-  if (baseRevision > 0 && dataSchemaVersion !== 6) {
+  if (baseRevision > 0 && dataSchemaVersion !== 7) {
     const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
     if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
     const previous = parseStoredSyncData(row.data);
