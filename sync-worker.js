@@ -84,7 +84,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '5',
+  'X-Gymlogg-Data-Schema': '6',
 };
 
 function corsHeaders(request) {
@@ -325,7 +325,7 @@ async function authenticate(request, db) {
 // client's own sanitizeData().
 
 const SYNC_TOP_LEVEL_KEYS = new Set([
-  'exercises', 'workouts', 'templates', 'activeTemplateSession', 'selectedExerciseId', 'bodyWeights', 'trainingPhases', 'cardioEntries',
+  'exercises', 'workouts', 'templates', 'activeTemplateSession', 'selectedExerciseId', 'bodyWeights', 'trainingPhases', 'cardioEntries', 'cardioPlans',
 ]);
 const LIMITS = {
   exercises: 2000,
@@ -334,6 +334,7 @@ const LIMITS = {
   bodyWeights: 5000,
   trainingPhases: 500,
   cardioEntries: 20000,
+  cardioPlans: 500,
   setsPerWorkout: 100,
   exerciseIdsPerList: 500,
   idLength: 128,
@@ -436,12 +437,15 @@ function validateCardioEntries(raw) {
   const ids = new Set(), entries = [];
   for (const item of raw) {
     if (!isPlainObject(item)
-        || !hasOnlyKeys(item,['id','date','activity','customName','durationMinutes',...Object.keys(CARDIO_NUMERIC_FIELDS),'note','createdAt','updatedAt'])
+        || !hasOnlyKeys(item,['id','date','activity','customName','durationMinutes',...Object.keys(CARDIO_NUMERIC_FIELDS),'note','createdAt','updatedAt','planId','templateId','templateName'])
         || !validId(item.id) || ids.has(item.id) || !validDateString(item.date)
         || !CARDIO_ACTIVITIES.has(item.activity)
         || (item.customName !== undefined && (item.activity !== 'other' || !validOptionalText(item.customName,LIMITS.templateNameLength)))
         || !Number.isInteger(item.durationMinutes) || item.durationMinutes < 1 || item.durationMinutes > 1440
         || !validOptionalText(item.note,LIMITS.noteLength)
+        || (item.planId !== undefined && !validId(item.planId))
+        || (item.templateId !== undefined && !validId(item.templateId))
+        || (item.templateName !== undefined && (!item.templateId || typeof item.templateName !== 'string' || !item.templateName.trim() || item.templateName.length > LIMITS.templateNameLength))
         || !validTimestamp(item.createdAt) || !validTimestamp(item.updatedAt)) return null;
     const entry = {id:item.id,date:item.date,activity:item.activity,
       ...(item.customName?.trim() ? {customName:item.customName.trim()} : {}),durationMinutes:item.durationMinutes};
@@ -451,10 +455,46 @@ function validateCardioEntries(raw) {
       entry[field] = item[field];
     }
     if (item.note?.trim()) entry.note = item.note.trim();
+    if (item.planId !== undefined) entry.planId=item.planId;
+    if (item.templateId !== undefined) entry.templateId=item.templateId;
+    if (item.templateName !== undefined) entry.templateName=item.templateName.trim();
     entry.createdAt = item.createdAt; entry.updatedAt = item.updatedAt;
     ids.add(item.id); entries.push(entry);
   }
   return entries;
+}
+
+function validateCardioPlans(raw) {
+  if (!Array.isArray(raw) || raw.length > LIMITS.cardioPlans) return null;
+  const ids = new Set(), plans = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)
+        || !hasOnlyKeys(item,['id','activity','customName','durationMinutes',...Object.keys(CARDIO_NUMERIC_FIELDS),'weekdays','templateIds','createdAt','updatedAt'])
+        || !validId(item.id) || ids.has(item.id) || !CARDIO_ACTIVITIES.has(item.activity)
+        || (item.customName !== undefined && (item.activity !== 'other' || !validOptionalText(item.customName,LIMITS.templateNameLength)))
+        || (item.durationMinutes !== undefined && (!Number.isInteger(item.durationMinutes) || item.durationMinutes < 1 || item.durationMinutes > 1440))
+        || !Array.isArray(item.weekdays) || item.weekdays.length > 7 || new Set(item.weekdays).size !== item.weekdays.length
+        || !item.weekdays.every(day=>Number.isInteger(day) && day >= 0 && day <= 6)
+        || !validIdList(item.templateIds) || new Set(item.templateIds).size !== item.templateIds.length
+        || !validTimestamp(item.createdAt) || !validTimestamp(item.updatedAt)) return null;
+    const plan = {id:item.id,activity:item.activity,
+      ...(item.customName?.trim() ? {customName:item.customName.trim()} : {}),
+      ...(item.durationMinutes !== undefined ? {durationMinutes:item.durationMinutes} : {})};
+    for (const [field,[min,max]] of Object.entries(CARDIO_NUMERIC_FIELDS)) {
+      if (item[field] === undefined) continue;
+      if (!Number.isFinite(item[field]) || item[field] < min || item[field] > max) return null;
+      plan[field] = item[field];
+    }
+    plan.weekdays=[...item.weekdays]; plan.templateIds=[...item.templateIds];
+    plan.createdAt=item.createdAt; plan.updatedAt=item.updatedAt;
+    ids.add(item.id); plans.push(plan);
+  }
+  return plans;
+}
+function cardioEntryLinks(item) {
+  return {...(item?.planId !== undefined ? {planId:item.planId} : {}),
+    ...(item?.templateId !== undefined ? {templateId:item.templateId} : {}),
+    ...(item?.templateName !== undefined ? {templateName:item.templateName} : {})};
 }
 
 // Returns a rebuilt, whitelisted copy of the sync data, or null if invalid.
@@ -470,7 +510,8 @@ function validateSyncData(data) {
 
   const trainingPhases = validateTrainingPhases(data.trainingPhases === undefined ? [] : data.trainingPhases);
   const cardioEntries = validateCardioEntries(data.cardioEntries === undefined ? [] : data.cardioEntries);
-  if (!trainingPhases || !cardioEntries) return null;
+  const cardioPlans = validateCardioPlans(data.cardioPlans === undefined ? [] : data.cardioPlans);
+  if (!trainingPhases || !cardioEntries || !cardioPlans) return null;
 
   const exercises = [];
   const exerciseIds = new Set();
@@ -616,7 +657,7 @@ function validateSyncData(data) {
     bodyWeights.push({ id: item.id, date: item.date, weight: item.weight });
   }
 
-  return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights, trainingPhases, cardioEntries };
+  return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights, trainingPhases, cardioEntries, cardioPlans };
 }
 
 // Stored data was validated on write; re-validate on read so nothing outside
@@ -639,6 +680,9 @@ function parseStoredSyncData(serialized) {
     if (key === 'trainingPhases') {
       const phases = validateTrainingPhases(parsed[key]);
       if (phases) filtered[key] = phases;
+    } else if (key === 'cardioPlans') {
+      const plans = validateCardioPlans(parsed[key]);
+      if (plans) filtered[key] = plans;
     } else if (key === 'cardioEntries') {
       const entries = validateCardioEntries(parsed[key]);
       if (entries) filtered[key] = entries;
@@ -1091,14 +1135,27 @@ async function conflictResponse(request, db, userId) {
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = [2,3,4,5].includes(dataSchemaVersion);
-  const knowsV3 = [3,4,5].includes(dataSchemaVersion);
-  const knowsV4 = [4,5].includes(dataSchemaVersion);
+  const knowsV2 = [2,3,4,5,6].includes(dataSchemaVersion);
+  const knowsV3 = [3,4,5,6].includes(dataSchemaVersion);
+  const knowsV4 = [4,5,6].includes(dataSchemaVersion);
   // Whole collections are unknown to legacy clients. An older client can
   // update its strength/bodyweight data, but cannot delete these arrays.
-  if (dataSchemaVersion !== 5) {
+  if (![5,6].includes(dataSchemaVersion)) {
     incoming.trainingPhases = previous.trainingPhases ?? [];
     incoming.cardioEntries = previous.cardioEntries ?? [];
+  }
+  if (dataSchemaVersion !== 6) {
+    incoming.cardioPlans = previous.cardioPlans ?? [];
+    if (dataSchemaVersion === 5) {
+      // v5 may edit or delete cardio entries, but it does not know links.
+      // Keep existing links only if the stable entry ID and date match.
+      const priorEntries = new Map((previous.cardioEntries || []).map(entry=>[entry.id,entry]));
+      for (const entry of incoming.cardioEntries) {
+        delete entry.planId; delete entry.templateId; delete entry.templateName;
+        const old = priorEntries.get(entry.id);
+        if (old?.date === entry.date) Object.assign(entry,cardioEntryLinks(old));
+      }
+    }
   }
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
@@ -1164,7 +1221,7 @@ async function handlePutSync(request, db, userId) {
   }
   let validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
-  if (baseRevision > 0 && dataSchemaVersion !== 5) {
+  if (baseRevision > 0 && dataSchemaVersion !== 6) {
     const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
     if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
     const previous = parseStoredSyncData(row.data);
