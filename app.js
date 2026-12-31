@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='135';
+  const APP_VERSION='136';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -3271,8 +3271,8 @@
   }
   function analysisRangeLabel(range){
     return range.mode==='week'
-      ? `${formatDate(range.from)} – ${formatDate(range.weekEnd)} · ${t('hittills','so far')}`
-      : `${formatDate(range.from)} – ${formatDate(range.to)}`;
+      ? `${t('Denna vecka','This week')}: ${formatDate(range.from)} – ${formatDate(range.weekEnd)} · ${t('hittills','so far')}`
+      : `${t('Vald period','Selected period')}: ${formatDate(range.from)} – ${formatDate(range.to)}`;
   }
   function renderAnalysisQuick(root,result){
     const cards={
@@ -3294,18 +3294,19 @@
       const previousDate=progression.previous&&!progression.previousInRange?' · '+t('jmf','vs')+' '+formatShortDate(progression.previous.date):'';
       cards.progress.push(raw(progression.latest)+(change?' · '+change:'')+previousDate);
     }
+    const weekLabel=week=>t('Denna vecka','This week')+(week?.from&&week?.to?' ('+formatShortDate(week.from)+'–'+formatShortDate(week.to)+')':'');
     const volume=result?.volume;
     if(volume&&Number.isFinite(volume.periodSets)){
       const week=volume.currentWeek;
       if(week&&Number.isFinite(week.direct)){
-        cards.volume.push(t('Vecka','Week')+': '+number(week.direct)+(Number.isFinite(week.plannedDirect)&&week.plannedDirect>0?' / '+number(week.plannedDirect)+' '+t('planerade set','planned sets'):' '+t('arbetsset','working sets')));
+        cards.volume.push(weekLabel(week)+': '+number(week.direct)+(Number.isFinite(week.plannedDirect)&&week.plannedDirect>0?' / '+number(week.plannedDirect)+' '+t('direkta set (loggat/plan)','direct sets (logged/planned)')+(week.autoExercises?' '+t('(Auto ingår)','(includes Auto)'):''):' '+t('direkta set','direct sets')));
       }
       if(result.range?.currentWeek!==true&&Number.isFinite(volume.setsPerWeek))cards.volume.push(number(volume.setsPerWeek)+' '+t('set/vecka i perioden','sets/week in period'));
     }
     const set=result?.setAnalysis?.latest;
     if(set){
       cards.sets.push(set.exerciseName+' · '+formatShortDate(set.date));
-      cards.sets.push(raw({...set.first,loadType:set.loadType})+' → '+set.second.reps+' reps'+(Number.isFinite(set.changePct)?' · '+signed(set.changePct,' %'):''));
+      cards.sets.push('Set 1: '+raw({...set.first,loadType:set.loadType})+' · '+t('Set 2:','Set 2:')+' '+set.second.reps+' reps ('+t('samma belastning','same load')+')');
     }
     const record=result?.pr?.latest;
     if(record){
@@ -3318,7 +3319,7 @@
     const weight=result?.weight;
     if(weight?.latest){cards.weight.push(formatKg(weight.latest.weight)+' · '+formatShortDate(weight.latest.date));if(Number.isFinite(weight.change))cards.weight.push(signed(weight.change,' kg')+' · '+t('första till sista','first to last')+' ('+weight.count+' '+t('mätningar','entries')+')');}
     const cardio=result?.cardio;
-    if(cardio&&Number.isFinite(cardio.minutes)){cards.cardio.push(number(cardio.minutes,' min')+' · '+number(cardio.count)+' '+t('pass',cardio.count===1?'session':'sessions'));if(!result.range?.currentWeek&&cardio.currentWeek)cards.cardio.push(t('Vecka','Week')+': '+number(cardio.currentWeek.minutes,' min'));}
+    if(cardio&&Number.isFinite(cardio.minutes)){cards.cardio.push((result.range?.currentWeek?weekLabel(cardio.currentWeek):t('Vald period','Selected period'))+': '+number(cardio.minutes,' min')+' · '+number(cardio.count)+' '+t('pass',cardio.count===1?'session':'sessions'));if(!result.range?.currentWeek&&cardio.currentWeek)cards.cardio.push(weekLabel(cardio.currentWeek)+': '+number(cardio.currentWeek.minutes,' min'));}
     const recovery=result?.recovery;
     if(recovery?.hrv)cards.recovery.push('HRV '+number(recovery.hrv.value,' ms')+' · '+formatShortDate(recovery.hrv.date));
     if(recovery?.sleepMinutes)cards.recovery.push(t('Sömn','Sleep')+' '+number(recovery.sleepMinutes.value/60,' h')+' · '+formatShortDate(recovery.sleepMinutes.date));
@@ -3354,9 +3355,9 @@
     }
     const summary=quick?.overview||globalThis.GymloggPhase2?.overview({data,from:range.from,to:range.to,now:ctx.now});
     renderAnalysisQuick(root,quick);
-    if(summary){$('phase2OverviewGrid').innerHTML=phase2Tile(t('Träningspass','Workouts'),phase2Value(summary.workouts),t('Sparade datum','Logged dates'))+phase2Tile(t('Arbetsset','Working sets'),phase2Value(summary.sets),t('Registrerade set','Logged sets'))+phase2Tile(t('Pass / vecka','Workouts / week'),phase2Value(range.mode==='week'?summary.workouts:summary.workoutsPerWeek),range.mode==='week'?t('Denna vecka hittills','This week so far'):t('Periodens snitt','Period average'))+phase2Tile(t('Snitt-RIR','Average RIR'),phase2Value(summary.avgRir),summary.sets?`${numberFormat.format(summary.rirCount/summary.sets*100)}% ${t('registrerat','recorded')}`:t('Ingen data','No data'));
-      $('phase2Coverage').textContent=t(`${summary.rirCount} av ${summary.sets} arbetsset har individuellt registrerad RIR.`,`${summary.rirCount} of ${summary.sets} working sets have individually recorded RIR.`);
-    }else{$('phase2OverviewGrid').textContent=t('Analysen kunde inte laddas.','Analysis could not load.');$('phase2Coverage').textContent='';}
+    if(summary){$('phase2OverviewGrid').innerHTML=phase2Tile(t('Träningspass','Workouts'),phase2Value(summary.workouts),t('Sparade datum','Logged dates'))+phase2Tile(t('Arbetsset','Working sets'),phase2Value(summary.sets),t('Registrerade set','Logged sets'))+phase2Tile(t('Pass / vecka','Workouts / week'),phase2Value(range.mode==='week'?summary.workouts:summary.workoutsPerWeek),range.mode==='week'?t('Denna vecka hittills','This week so far'):t('Periodens snitt','Period average'))+phase2Tile(t('Snitt-RIR','Average RIR'),phase2Value(summary.avgRir),summary.rirCount>0?`${numberFormat.format(summary.rirCount/summary.sets*100)}% ${t('registrerat','recorded')}`:t('Ingen RIR loggad','No RIR recorded'));
+      $('phase2Coverage').hidden=!(summary.rirCount>0);$('phase2Coverage').textContent=summary.rirCount>0?t(`${summary.rirCount} av ${summary.sets} arbetsset har individuellt registrerad RIR.`,`${summary.rirCount} of ${summary.sets} working sets have individually recorded RIR.`):'';
+    }else{$('phase2OverviewGrid').textContent=t('Analysen kunde inte laddas.','Analysis could not load.');$('phase2Coverage').hidden=true;$('phase2Coverage').textContent='';}
     for(const section of root.querySelectorAll('details.phase2-section[open]'))renderPhase2Section(section.dataset.phase2Key,section.querySelector('[data-phase2-body]'),ctx);
   }
 

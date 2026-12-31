@@ -77,3 +77,5 @@ body #analysisView #analysisContent.phase2-dashboard{display:grid!important;grid
 #analysisDetailContent>[data-analysis-detail]{width:100%;min-width:0}
 #analysisDetailContent>[data-analysis-detail][hidden]{display:none!important}
 #analysisDetailView .analysis-detail-back:focus-visible{outline:2px solid #b7ef45;outline-offset:2px}
+/* Calendar-week previews must not truncate their date/scope or actual/plan label. */
+#analysisContent :is([data-phase2-quick=volume],[data-phase2-quick=cardio])>span:first-child:not(:last-child){display:block;overflow:visible}

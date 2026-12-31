@@ -608,3 +608,17 @@ body .rest-clock-enabled.rest-countdown-done{border-color:#b7ef45!important}
 body .rest-clock-enabled.rest-countdown-done :is(.log-clock-time,.inline-stopwatch-time){color:#b7ef45!important}
 body #quickLogDialog{scroll-padding-top:140px}
 @media(max-height:480px){body #quickLogDialog{scroll-padding-top:130px}}
+
+/* A route change has one visual active state, immediately. Never interpolate
+   the outgoing tab's lime color (or icon/indicator) after aria-current changes. */
+body #bottomNav .bottom-nav-item,
+body #bottomNav .bottom-nav-item span,
+body #bottomNav .bottom-nav-item svg,
+body #bottomNav .bottom-nav-item::before,
+body #bottomNav .bottom-nav-item::after{
+  transition:none!important;animation:none!important;
+}
+body #bottomNav .bottom-nav-item:not([aria-current="page"]){color:#959d8e!important}
+body #bottomNav .bottom-nav-item[aria-current="page"]{color:var(--lime)!important}
+body #bottomNav .bottom-nav-item:not([aria-current="page"])::before,
+body #bottomNav .bottom-nav-item:not([aria-current="page"])::after{content:none!important}
