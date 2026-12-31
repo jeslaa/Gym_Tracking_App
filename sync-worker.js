@@ -45,7 +45,13 @@
 //   hashes are transparently upgraded on login if parameters ever increase.
 
 const ALLOWED_ORIGIN = 'https://jeslaa.github.io';
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // HTTP cap
+// D1's row cap is 2,000,000 bytes including row metadata and frame overhead.
+const MAX_D1_SYNC_BYTES = 1_990_000;
+const ENCRYPT_PRIMARY = false; // STAGE A. Flip true ONLY after backup coverage is verified.
+const SYNC_MAGIC = new Uint8Array([0x47,0x4c,0x47,0x31]); // GLG1
+const SYNC_IV_BYTES = 12, SYNC_TAG_BYTES = 16;
+const SYNC_VERSION_LIMIT = 20, SYNC_DAILY_LIMIT = 30;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, hard maximum
 const MAX_SESSIONS_PER_USER = 10;
 const PBKDF2_ITERATIONS = 100000; // Cloudflare Workers maximum for PBKDF2
@@ -677,37 +683,6 @@ function validateSyncData(data) {
   return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights, trainingPhases, cardioEntries, cardioPlans };
 }
 
-// Stored data was validated on write; re-validate on read so nothing outside
-// the whitelist can ever be returned, even from rows written by older code.
-// If a legacy row fails full validation, fall back to whitelisted top-level
-// keys only rather than leaking unknown fields or dropping the user's data.
-function parseStoredSyncData(serialized) {
-  let parsed = null;
-  try {
-    parsed = JSON.parse(serialized);
-  } catch {
-    return null;
-  }
-  const validated = validateSyncData(parsed);
-  if (validated) return validated;
-  if (!isPlainObject(parsed)) return null;
-  const filtered = {};
-  for (const key of SYNC_TOP_LEVEL_KEYS) {
-    if (!(key in parsed)) continue;
-    if (key === 'trainingPhases') {
-      const phases = validateTrainingPhases(parsed[key]);
-      if (phases) filtered[key] = phases;
-    } else if (key === 'cardioPlans') {
-      const plans = validateCardioPlans(parsed[key]);
-      if (plans) filtered[key] = plans;
-    } else if (key === 'cardioEntries') {
-      const entries = validateCardioEntries(parsed[key]);
-      if (entries) filtered[key] = entries;
-    } else filtered[key] = parsed[key];
-  }
-  return filtered;
-}
-
 // --- Handlers ---
 
 async function handleRegister(request, env, ctx) {
@@ -1126,25 +1101,161 @@ async function handlePasswordResetConfirm(request, db) {
   return json(request, 200, { ok: true });
 }
 
-async function handleGetSync(request, db, userId) {
-  const row = await db
-    .prepare('SELECT data, revision, updated_at FROM sync_data WHERE user_id = ?')
-    .bind(userId)
-    .first();
-  if (!row) return json(request, 200, { data: null, revision: 0, updatedAt: null });
-  return json(request, 200, { data: parseStoredSyncData(row.data), revision: row.revision, updatedAt: row.updated_at });
+// --- Encrypted revision history / mixed-format primary data ---
+async function syncEncryptionKey(env) {
+  const value=typeof env.SYNC_ENCRYPTION_KEY==='string'?env.SYNC_ENCRYPTION_KEY.trim():'';
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) throw new Error('encryption unavailable');
+  const bytes=base64ToBytes(value);
+  if (bytes.length!==32 || bytesToBase64(bytes)!==value) throw new Error('encryption unavailable');
+  return crypto.subtle.importKey('raw',bytes,{name:'AES-GCM'},false,['encrypt','decrypt']);
 }
-
-async function conflictResponse(request, db, userId) {
-  const row = await db
-    .prepare('SELECT data, revision, updated_at FROM sync_data WHERE user_id = ?')
-    .bind(userId)
-    .first();
-  return error(request, 409, 'revision_conflict', {
-    revision: row ? row.revision : 0,
-    data: row ? parseStoredSyncData(row.data) : null,
-    updatedAt: row ? row.updated_at : null,
-  });
+function syncAad(userId,revision) {
+  return encoder.encode(JSON.stringify(['gymlogg-sync',1,userId,revision]));
+}
+function syncBytes(value) {
+  if (Array.isArray(value)) return Uint8Array.from(value);
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+  throw new Error('invalid stored sync frame');
+}
+function syncBinding(value) {
+  return typeof value==='string'?value:syncBytes(value).slice().buffer;
+}
+async function encryptSync(serialized,userId,revision,key) {
+  const plain=encoder.encode(serialized);
+  if (plain.length>MAX_D1_SYNC_BYTES) throw new Error('sync data exceeds storage limit');
+  const iv=randomBytes(SYNC_IV_BYTES);
+  const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:syncAad(userId,revision),tagLength:128},key,plain));
+  const frame=new Uint8Array(SYNC_MAGIC.length+iv.length+cipher.length);
+  frame.set(SYNC_MAGIC); frame.set(iv,SYNC_MAGIC.length); frame.set(cipher,SYNC_MAGIC.length+iv.length);
+  return frame.buffer;
+}
+async function decryptSync(value,userId,revision,key) {
+  const bytes=syncBytes(value), offset=SYNC_MAGIC.length+SYNC_IV_BYTES;
+  if (bytes.length<offset+SYNC_TAG_BYTES || !timingSafeEqual(bytes.subarray(0,SYNC_MAGIC.length),SYNC_MAGIC))
+    throw new Error('invalid stored sync frame');
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(SYNC_MAGIC.length,offset),
+    additionalData:syncAad(userId,revision),tagLength:128},key,bytes.subarray(offset));
+  return new TextDecoder('utf-8',{fatal:true}).decode(plain);
+}
+async function verifiedSyncKey(env) {
+  const key=await syncEncryptionKey(env),db=env.DB;
+  const sentinelId='gymlogg-key-check',sentinel='gymlogg-key-check-v1';
+  let row=await db.prepare('SELECT data FROM sync_key_check WHERE id=1').first();
+  if (!row) {
+    // Bootstrap only before any protected user row exists. Never silently
+    // recreate a lost sentinel with a possibly different secret.
+    const frame=await encryptSync(sentinel,sentinelId,1,key);
+    await db.prepare(`INSERT OR IGNORE INTO sync_key_check(id,data)
+      SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM sync_versions)`).bind(frame).run();
+    row=await db.prepare('SELECT data FROM sync_key_check WHERE id=1').first();
+  }
+  if (!row || await decryptSync(row.data,sentinelId,1,key)!==sentinel) throw new Error('encryption unavailable');
+  return key;
+}
+function validatedStoredSync(serialized) {
+  // A corrupt/invalid row must NOT look like an empty cloud or be silently
+  // overwritten. Old valid JSON is accepted by the current schema whitelist.
+  const validated=validateSyncData(JSON.parse(serialized));
+  if (!validated) throw new Error('stored sync data invalid');
+  return validated;
+}
+async function decodeSyncRow(row,env,userId,key=undefined) {
+  const serialized=typeof row.data==='string'?row.data:
+    await decryptSync(row.data,userId,row.revision,key||await syncEncryptionKey(env));
+  return {serialized,data:validatedStoredSync(serialized)};
+}
+async function readCurrentSync(db,userId) {
+  return db.prepare(`SELECT s.data,s.revision,s.updated_at,v.data AS protected_data
+    FROM sync_data s LEFT JOIN sync_versions v ON v.user_id=s.user_id AND v.revision=s.revision
+    WHERE s.user_id=?`).bind(userId).first();
+}
+async function protectedCurrent(row,env,userId,key) {
+  const decoded=await decodeSyncRow(row,env,userId,key);
+  let frame;
+  if (row.protected_data!==null && row.protected_data!==undefined) {
+    // Reject a lost/wrong key or corrupt backup before overwriting primary.
+    const backup=await decryptSync(row.protected_data,userId,row.revision,key);
+    if (backup!==decoded.serialized) throw new Error('current backup mismatch');
+    frame=syncBinding(row.protected_data);
+  } else {
+    frame=typeof row.data==='string'?await encryptSync(decoded.serialized,userId,row.revision,key):syncBinding(row.data);
+  }
+  return {...decoded,frame};
+}
+async function handleGetSync(request,env,userId) {
+  const row=await env.DB.prepare('SELECT data,revision,updated_at FROM sync_data WHERE user_id=?').bind(userId).first();
+  if (!row) return json(request,200,{data:null,revision:0,updatedAt:null});
+  return json(request,200,{data:(await decodeSyncRow(row,env,userId)).data,revision:row.revision,updatedAt:row.updated_at});
+}
+async function conflictResponse(request,env,userId) {
+  const row=await env.DB.prepare('SELECT data,revision,updated_at FROM sync_data WHERE user_id=?').bind(userId).first();
+  return error(request,409,'revision_conflict',{revision:row?.revision??0,
+    data:row?(await decodeSyncRow(row,env,userId)).data:null,updatedAt:row?.updated_at??null});
+}
+function utcDay(ms=Date.now()) { return new Date(ms).toISOString().slice(0,10); }
+function versionPruneStatement(db,userId,day,newRevision,nextPrimary,now) {
+  // Do not discard any old versions before today's daily snapshot completes.
+  // Daily references always win over the latest-N pruning.
+  return db.prepare(`DELETE FROM sync_versions WHERE user_id=?
+    AND revision < COALESCE((SELECT revision FROM sync_versions WHERE user_id=? ORDER BY revision DESC LIMIT 1 OFFSET ${SYNC_VERSION_LIMIT-1}),0)
+    AND NOT EXISTS (SELECT 1 FROM sync_daily d WHERE d.user_id=sync_versions.user_id AND d.revision=sync_versions.revision)
+    AND EXISTS (SELECT 1 FROM sync_backup_runs WHERE day=?)
+    AND EXISTS (SELECT 1 FROM sync_data WHERE user_id=? AND revision=? AND data=? AND updated_at=?)`).bind(userId,userId,day,userId,newRevision,nextPrimary,now);
+}
+async function commitProtectedSync(request,env,auth,current,prior,serialized,newRevision,key,passwordHash=null,sourceRevision=null) {
+  const db=env.DB,userId=auth.user.id,now=new Date().toISOString();
+  const nextFrame=await encryptSync(serialized,userId,newRevision,key);
+  // Even an accidental redeploy of stage A may not downgrade an existing
+  // encrypted primary row. The stage-B release must never be rolled back.
+  const nextPrimary=ENCRYPT_PRIMARY || (current && typeof current.data!=='string')?nextFrame:serialized;
+  const guard=`EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?)
+    AND EXISTS (SELECT 1 FROM users WHERE id=? AND (? IS NULL OR password_hash=?))`;
+  const authArgs=[auth.tokenHash,userId,now,userId,passwordHash,passwordHash];
+  // For restore, a concurrent pruning operation cannot remove the selected
+  // source between its authenticated read and this atomic commit.
+  const sourceGuard=sourceRevision===null?'': ' AND EXISTS (SELECT 1 FROM sync_versions WHERE user_id=? AND revision=?)';
+  const sourceArgs=sourceRevision===null?[]:[userId,sourceRevision];
+  const statements=[];
+  let changeIndex;
+  if (current) {
+    const expected='user_id=? AND revision=? AND data=?';
+    const args=[userId,current.revision,syncBinding(current.data)];
+    // D1 executes this batch transactionally. Both the old and new snapshot
+    // are inserted before the primary UPDATE under the exact SAME CAS and
+    // authentication predicates. No update can commit without its backup.
+    statements.push(db.prepare(`INSERT OR IGNORE INTO sync_versions(user_id,revision,data,updated_at)
+      SELECT user_id,revision,?,updated_at FROM sync_data WHERE ${expected} AND ${guard}${sourceGuard}`)
+      .bind(prior.frame,...args,...authArgs,...sourceArgs));
+    statements.push(db.prepare(`INSERT INTO sync_versions(user_id,revision,data,updated_at)
+      SELECT user_id,?,?,? FROM sync_data WHERE ${expected} AND ${guard}${sourceGuard}`)
+      .bind(newRevision,nextFrame,now,...args,...authArgs,...sourceArgs));
+    changeIndex=2;
+    statements.push(db.prepare(`UPDATE sync_data SET data=?,revision=?,updated_at=?
+      WHERE ${expected} AND ${guard}${sourceGuard}`)
+      .bind(nextPrimary,newRevision,now,...args,...authArgs,...sourceArgs));
+  } else {
+    const absent=' AND NOT EXISTS(SELECT 1 FROM sync_data WHERE user_id=?)';
+    statements.push(db.prepare(`INSERT INTO sync_versions(user_id,revision,data,updated_at)
+      SELECT ?,?,?,? WHERE ${guard}${sourceGuard}${absent}`)
+      .bind(userId,newRevision,nextFrame,now,...authArgs,...sourceArgs,userId));
+    changeIndex=1;
+    statements.push(db.prepare(`INSERT INTO sync_data(user_id,data,revision,updated_at)
+      SELECT ?,?,?,? WHERE ${guard}${sourceGuard}${absent}`)
+      .bind(userId,nextPrimary,newRevision,now,...authArgs,...sourceArgs,userId));
+  }
+  statements.push(versionPruneStatement(db,userId,utcDay(),newRevision,nextPrimary,now));
+  let results;
+  try { results=await db.batch(statements); }
+  catch (error) {
+    // The entire batch rolled back. Only treat a concurrently changed primary
+    // as a revision conflict; quota/constraint failures remain fail-closed.
+    const fresh=await db.prepare('SELECT revision FROM sync_data WHERE user_id=?').bind(userId).first();
+    if ((fresh?.revision??0)!==(current?.revision??0)) return conflictResponse(request,env,userId);
+    throw error;
+  }
+  if (results[changeIndex].meta?.changes!==1) return conflictResponse(request,env,userId);
+  return json(request,200,{ok:true,revision:newRevision,updatedAt:now});
 }
 
 // Installed clients write full snapshots. Older versions do not know all
@@ -1235,51 +1346,128 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
   return incoming;
 }
 
-async function handlePutSync(request, db, userId) {
-  const body = await readJsonBody(request);
-  const invalid = bodyError(request, body);
+async function handlePutSync(request,env,auth) {
+  const db=env.DB,userId=auth.user.id;
+  const body=await readJsonBody(request);
+  const invalid=bodyError(request,body);
   if (invalid) return invalid;
-  const { data, baseRevision, dataSchemaVersion } = body.value;
-  if (data === undefined) return error(request, 400, 'missing_data');
-  if (!Number.isInteger(baseRevision) || baseRevision < 0) {
-    return error(request, 400, 'invalid_base_revision');
+  const {data,baseRevision,dataSchemaVersion}=body.value;
+  if (data===undefined) return error(request,400,'missing_data');
+  if (!Number.isSafeInteger(baseRevision)||baseRevision<0||baseRevision>=Number.MAX_SAFE_INTEGER)
+    return error(request,400,'invalid_base_revision');
+  let validated=validateSyncData(data);
+  if (!validated) return error(request,400,'invalid_data');
+  const current=await readCurrentSync(db,userId);
+  if ((current?.revision??0)!==baseRevision) return conflictResponse(request,env,userId);
+  // A missing primary with surviving history is recoverable only explicitly,
+  // not by an old/new client silently starting a new revision sequence.
+  if (!current && await db.prepare('SELECT revision FROM sync_versions WHERE user_id=? LIMIT 1').bind(userId).first())
+    return error(request,409,'restore_required');
+  const key=await verifiedSyncKey(env); // fail closed before any mutation
+  const prior=current?await protectedCurrent(current,env,userId,key):null;
+  if (prior && dataSchemaVersion!==7) {
+    validated=validateSyncData(retainNewFieldsOnLegacyWrite(validated,prior.data,dataSchemaVersion));
+    if (!validated) return error(request,400,'invalid_data');
   }
-  let validated = validateSyncData(data);
-  if (!validated) return error(request, 400, 'invalid_data');
-  if (baseRevision > 0 && dataSchemaVersion !== 7) {
-    const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
-    if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
-    const previous = parseStoredSyncData(row.data);
-    if (previous) {
-      validated=validateSyncData(retainNewFieldsOnLegacyWrite(validated,previous,dataSchemaVersion));
-      if (!validated) return error(request,400,'invalid_data');
-    }
-  }
-  const serialized = JSON.stringify(validated);
-  if (encoder.encode(serialized).length > MAX_BODY_BYTES) {
-    return error(request, 413, 'payload_too_large');
-  }
-  const now = new Date().toISOString();
+  const serialized=JSON.stringify(validated);
+  if (encoder.encode(serialized).length>MAX_D1_SYNC_BYTES) return error(request,413,'payload_too_large');
+  return commitProtectedSync(request,env,auth,current,prior,serialized,baseRevision+1,key);
+}
 
-  if (baseRevision === 0) {
-    try {
-      await db
-        .prepare('INSERT INTO sync_data (user_id, data, revision, updated_at) VALUES (?, ?, 1, ?)')
-        .bind(userId, serialized, now)
-        .run();
-      return json(request, 200, { ok: true, revision: 1, updatedAt: now });
-    } catch (e) {
-      if (String(e && e.message).includes('UNIQUE')) return conflictResponse(request, db, userId);
-      throw e;
-    }
+async function handleGetBackups(request,env,userId) {
+  const db=env.DB;
+  const current=await db.prepare('SELECT revision FROM sync_data WHERE user_id=?').bind(userId).first();
+  const versions=await db.prepare('SELECT revision,updated_at FROM sync_versions WHERE user_id=? ORDER BY revision DESC').bind(userId).all();
+  const daily=await db.prepare('SELECT day,revision FROM sync_daily WHERE user_id=? ORDER BY day DESC').bind(userId).all();
+  const byVersion=new Map();
+  for (const row of daily.results||[]) {
+    if (!byVersion.has(row.revision)) byVersion.set(row.revision,[]);
+    byVersion.get(row.revision).push(row.day);
   }
+  return json(request,200,{currentRevision:current?.revision??0,items:(versions.results||[]).map(row=>({
+    revision:row.revision,updatedAt:row.updated_at,days:byVersion.get(row.revision)||[]
+  }))});
+}
 
-  const result = await db
-    .prepare('UPDATE sync_data SET data = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ?')
-    .bind(serialized, now, userId, baseRevision)
-    .run();
-  if (!result.meta || result.meta.changes !== 1) return conflictResponse(request, db, userId);
-  return json(request, 200, { ok: true, revision: baseRevision + 1, updatedAt: now });
+async function handleRestoreSync(request,env,auth) {
+  const db=env.DB,userId=auth.user.id;
+  const body=await readJsonBody(request),invalid=bodyError(request,body);
+  if (invalid) return invalid;
+  const {sourceRevision,baseRevision,currentPassword,confirm}=body.value;
+  if (confirm!==true) return error(request,400,'confirmation_required');
+  if (!Number.isSafeInteger(baseRevision)||baseRevision<0||baseRevision>=Number.MAX_SAFE_INTEGER)
+    return error(request,400,'invalid_base_revision');
+  if (!Number.isSafeInteger(sourceRevision)||sourceRevision<1)
+    return error(request,400,'invalid_source_revision');
+  const verified=await reauthenticate(request,db,auth,currentPassword);
+  if (verified.response) return verified.response;
+  const current=await readCurrentSync(db,userId);
+  if ((current?.revision??0)!==baseRevision) return conflictResponse(request,env,userId);
+  const source=await db.prepare('SELECT data,revision,updated_at FROM sync_versions WHERE user_id=? AND revision=?').bind(userId,sourceRevision).first();
+  if (!source) return error(request,404,'backup_not_found');
+  const key=await verifiedSyncKey(env), prior=current?await protectedCurrent(current,env,userId,key):null;
+  const snapshot=validatedStoredSync(await decryptSync(source.data,userId,source.revision,key));
+  const serialized=JSON.stringify(snapshot);
+  if (encoder.encode(serialized).length>MAX_D1_SYNC_BYTES) return error(request,413,'payload_too_large');
+  const latest=await db.prepare('SELECT MAX(revision) AS revision FROM sync_versions WHERE user_id=?').bind(userId).first();
+  const newRevision=Math.max(baseRevision,latest?.revision??0)+1;
+  if (!Number.isSafeInteger(newRevision)) return error(request,400,'invalid_base_revision');
+  return commitProtectedSync(request,env,auth,current,prior,serialized,newRevision,key,verified.row.password_hash,sourceRevision);
+}
+
+// Cron frequency: every 5 minutes. Each invocation backfills/migrates at most
+// one account, and the first complete run of a UTC day makes a SQL-only daily
+// snapshot. Re-running is safe; missed dates are never fabricated.
+async function backfillSyncVersion(env,key) {
+  const db=env.DB;
+  const row=await db.prepare(`SELECT s.user_id,s.data,s.revision,s.updated_at FROM sync_data s
+    WHERE NOT EXISTS(SELECT 1 FROM sync_versions v WHERE v.user_id=s.user_id AND v.revision=s.revision)
+    ORDER BY s.user_id LIMIT 1`).first();
+  if (!row) return;
+  const decoded=await decodeSyncRow(row,env,row.user_id,key);
+  const frame=typeof row.data==='string'?await encryptSync(decoded.serialized,row.user_id,row.revision,key):syncBinding(row.data);
+  // CAS protects against a concurrent account save/delete during crypto.
+  await db.prepare(`INSERT OR IGNORE INTO sync_versions(user_id,revision,data,updated_at)
+    SELECT user_id,revision,?,updated_at FROM sync_data WHERE user_id=? AND revision=? AND data=?`)
+    .bind(frame,row.user_id,row.revision,syncBinding(row.data)).run();
+}
+async function migrateOnePrimary(env,key) {
+  const db=env.DB;
+  const row=await db.prepare(`SELECT s.user_id,s.data,s.revision,s.updated_at,v.data AS protected_data
+    FROM sync_data s JOIN sync_versions v ON v.user_id=s.user_id AND v.revision=s.revision
+    WHERE typeof(s.data)='text' ORDER BY s.user_id LIMIT 1`).first();
+  if (!row) return;
+  // Decrypt and compare its existing verified backup before replacing TEXT.
+  // Preserve exact revision/timestamp and CAS the original plaintext bytes.
+  const prior=await protectedCurrent(row,env,row.user_id,key);
+  await db.prepare(`UPDATE sync_data SET data=? WHERE user_id=? AND revision=? AND data=? AND typeof(data)='text'`)
+    .bind(prior.frame,row.user_id,row.revision,row.data).run();
+}
+async function makeDailySnapshot(env,scheduledTime) {
+  const db=env.DB,day=utcDay(scheduledTime),cutoff=utcDay(scheduledTime-(SYNC_DAILY_LIMIT-1)*86400000);
+  if (await db.prepare('SELECT day FROM sync_backup_runs WHERE day=?').bind(day).first()) return;
+  // All SQL runs inside one D1 batch. No history is pruned unless ALL current
+  // rows have a protected matching revision and the daily capture succeeds.
+  const complete=`NOT EXISTS(SELECT 1 FROM sync_data s WHERE NOT EXISTS(
+    SELECT 1 FROM sync_versions v WHERE v.user_id=s.user_id AND v.revision=s.revision))`;
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO sync_daily(user_id,day,revision)
+      SELECT s.user_id,?,s.revision FROM sync_data s WHERE ${complete}`).bind(day),
+    db.prepare(`INSERT OR IGNORE INTO sync_backup_runs(day,completed_at) SELECT ?,? WHERE ${complete}`)
+      .bind(day,new Date().toISOString()),
+    db.prepare('DELETE FROM sync_daily WHERE day<? AND EXISTS(SELECT 1 FROM sync_backup_runs WHERE day=?)').bind(cutoff,day),
+    db.prepare(`DELETE FROM sync_versions WHERE revision < COALESCE(
+      (SELECT v.revision FROM sync_versions v WHERE v.user_id=sync_versions.user_id ORDER BY v.revision DESC LIMIT 1 OFFSET ${SYNC_VERSION_LIMIT-1}),0)
+      AND NOT EXISTS(SELECT 1 FROM sync_daily d WHERE d.user_id=sync_versions.user_id AND d.revision=sync_versions.revision)
+      AND EXISTS(SELECT 1 FROM sync_backup_runs WHERE day=?)`).bind(day),
+    db.prepare('DELETE FROM sync_backup_runs WHERE day<? AND EXISTS(SELECT 1 FROM sync_backup_runs WHERE day=?)').bind(cutoff,day),
+  ]);
+}
+async function scheduledBackup(env,scheduledTime) {
+  const key=await verifiedSyncKey(env);
+  await backfillSyncVersion(env,key);
+  await makeDailySnapshot(env,scheduledTime);
+  if (ENCRYPT_PRIMARY) await migrateOnePrimary(env,key);
 }
 
 const ROUTES = {
@@ -1294,9 +1482,16 @@ const ROUTES = {
   '/auth/delete-account': ['POST'],
   '/me': ['GET'],
   '/sync': ['GET', 'PUT'],
+  '/sync/backups': ['GET'],
+  '/sync/restore': ['POST'],
 };
 
 export default {
+  async scheduled(controller,env,ctx) {
+    ctx.waitUntil(scheduledBackup(env,controller.scheduledTime).catch(()=>{
+      console.error('Scheduled sync backup failed'); throw new Error('Scheduled sync backup failed');
+    }));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -1309,25 +1504,6 @@ export default {
       });
     }
     if (!env || !env.DB) return error(request, 500, 'server_misconfigured');
-    // Readiness probe: validates the key without returning or logging it or
-    // touching any stored data. Remove this route in the encryption release.
-    if (path === '/health/encryption' && request.method === 'GET') {
-      try {
-        const value = typeof env.SYNC_ENCRYPTION_KEY === 'string' ? env.SYNC_ENCRYPTION_KEY.trim() : '';
-        if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) throw new Error('not ready');
-        const bytes = base64ToBytes(value);
-        if (bytes.length !== 32) throw new Error('not ready');
-        const key = await crypto.subtle.importKey('raw', bytes, { name:'AES-GCM' }, false, ['encrypt','decrypt']);
-        const iv = randomBytes(12);
-        const plain = encoder.encode('readiness');
-        const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
-        const decoded = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,encrypted));
-        if (!timingSafeEqual(plain,decoded)) throw new Error('not ready');
-        return json(request,200,{ok:true});
-      } catch {
-        return error(request,503,'encryption_not_ready');
-      }
-    }
     if (!ROUTES[path]) return error(request, 404, 'not_found');
     if (!ROUTES[path].includes(request.method)) {
       return error(request, 405, 'method_not_allowed', null, { Allow: ROUTES[path].join(', ') });
@@ -1344,7 +1520,7 @@ export default {
       if (!auth) return error(request, 401, 'unauthorized');
 
       if (path === '/auth/verify/resend') return await handleVerificationResend(request,env,auth);
-      if (path === '/sync' && auth.user.email_verified !== 1) return error(request,403,'email_not_verified');
+      if (path.startsWith('/sync') && auth.user.email_verified !== 1) return error(request,403,'email_not_verified');
       if (path === '/auth/change-password') return await handleChangePassword(request, env.DB, auth);
       if (path === '/auth/delete-account') return await handleDeleteAccount(request, env.DB, auth);
       if (path === '/auth/logout') {
@@ -1352,12 +1528,14 @@ export default {
         return json(request, 200, { ok: true });
       }
       if (path === '/me') return json(request, 200, { user: publicUser(auth.user) });
-      if (path === '/sync' && request.method === 'GET') return await handleGetSync(request, env.DB, auth.user.id);
-      if (path === '/sync' && request.method === 'PUT') return await handlePutSync(request, env.DB, auth.user.id);
+      if (path === '/sync' && request.method === 'GET') return await handleGetSync(request,env,auth.user.id);
+      if (path === '/sync' && request.method === 'PUT') return await handlePutSync(request,env,auth);
+      if (path === '/sync/backups') return await handleGetBackups(request,env,auth.user.id);
+      if (path === '/sync/restore') return await handleRestoreSync(request,env,auth);
       return error(request, 404, 'not_found');
     } catch (e) {
       // Server-side log only; the client always gets a generic code.
-      console.error('sync-worker error', e && e.message);
+      console.error('sync-worker operation failed');
       return error(request, 500, 'internal_error');
     }
   },

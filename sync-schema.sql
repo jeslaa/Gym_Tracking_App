@@ -77,3 +77,31 @@ CREATE TABLE IF NOT EXISTS email_verifications (
 CREATE INDEX IF NOT EXISTS idx_email_verifications_expires_at ON email_verifications(expires_at);
 INSERT OR IGNORE INTO email_verifications (user_id, verified_at, created_at)
 SELECT id, created_at, created_at FROM users;
+-- Apply BEFORE backup stage A. Additive, idempotent; no old rows rewritten.
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS sync_versions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL CHECK(revision > 0),
+  data BLOB NOT NULL CHECK(typeof(data) = 'blob'),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(user_id, revision)
+);
+CREATE TABLE IF NOT EXISTS sync_daily (
+  user_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  PRIMARY KEY(user_id, day),
+  FOREIGN KEY(user_id, revision) REFERENCES sync_versions(user_id, revision) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_sync_daily_day ON sync_daily(day);
+CREATE INDEX IF NOT EXISTS idx_sync_daily_revision ON sync_daily(user_id, revision);
+CREATE TABLE IF NOT EXISTS sync_backup_runs (
+  day TEXT PRIMARY KEY,
+  completed_at TEXT NOT NULL
+);
+-- Nonsecret encrypted key-check challenge, so an accidentally changed valid
+-- 32-byte secret fails closed even when a new account has no existing rows.
+CREATE TABLE IF NOT EXISTS sync_key_check (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  data BLOB NOT NULL CHECK(typeof(data)='blob')
+);
