@@ -120,7 +120,7 @@
     const loadType=A.effectiveLoadType(workout,exercise),value=A.rawPerformance(raw,loadType);
     return {date:workout.date,weight:raw.weight,reps:raw.reps,rir:validRir(raw.rir),restSeconds:validRest(raw.restSeconds),setIndex:index,workoutId:workout.id,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value,score:value};
   }
-  function progressionRows({data={},from,to,templateId='all',group='all',query='',sort='progress'}={}){
+  function progressionRows({data={},from,to,templateId='all',group='all',query='',sort='progress',set='best',sameTemplate=false}={}){
     const d=dataArrays(data),{byExercise}=indexed(d), rows=[];
     const inTemplate=new Set(array(d.templates.find(x=>x?.id===templateId)?.exerciseIds));
     for(const exercise of d.exercises){
@@ -129,19 +129,39 @@
       // A template filter includes historical snapshots even if current membership changed, plus current planned exercises.
       if(templateId!=='all'&&!inTemplate.has(exercise.id)&&!history.some(w=>matchesTemplate(w,templateId)))continue;
       const scoped=history.filter(w=>matchesTemplate(w,templateId)&&dateIn(w.date,from,to));
-      const latestWorkout=scoped[scoped.length-1];
-      const latest=latestWorkout?selectedPoint(latestWorkout,exercise):null;
+      // Detailed progression may select an ordinal and anchor both the short-
+      // and long-term comparison to the latest *eligible* logged template.
+      // The default path remains identical for existing consumers.
+      let latest=null;
+      for(let i=scoped.length-1;i>=0&&!latest;i--)latest=selectedPoint(scoped[i],exercise,set);
       const loadType=latest?.loadType||(TYPES.has(exercise.loadType)?exercise.loadType:'unknown');
       const points=[];
+      let previous=null;
+      const eligible=(workout)=>{
+        if(A.effectiveLoadType(workout,exercise)!==loadType)return null;
+        if(sameTemplate&&(workout.templateId||null)!==latest.templateId)return null;
+        const point=selectedPoint(workout,exercise,set,isRepType(loadType)?latest.weight:null);
+        return point&&comparable(point,latest)?point:null;
+      };
       if(latest){
-        for(const workout of scoped){
-          if(A.effectiveLoadType(workout,exercise)!==loadType)continue;
-          const point=selectedPoint(workout,exercise,'best',isRepType(loadType)?latest.weight:null);
-          if(point&&comparable(point,latest))points.push(point);
+        if(sameTemplate&&loadType==='unknown')points.push(latest);
+        else {
+          for(const workout of scoped){const point=eligible(workout);if(point)points.push(point);}
+          previous=points.length>1?points[points.length-2]:null;
+          // Previous matching log may be before the displayed range; the
+          // long-term series and counts never include this outside datapoint.
+          if(sameTemplate&&!previous&&from){
+            for(let i=history.length-1;i>=0&&!previous;i--){
+              const w=history[i];if(w.date>=from)continue;
+              if(!matchesTemplate(w,templateId))continue;
+              previous=eligible(w);
+            }
+          }
         }
       }
-      const first=points[0]||null,previous=points.length>1?points[points.length-2]:null;
+      const first=points[0]||null;
       rows.push({exerciseId:exercise.id,name:exercise.name,muscle:exercise.muscle,muscleRegion:exercise.muscleRegion||null,loadType,latest,first,previous,
+        previousInRange:!!previous&&dateIn(previous.date,from,to),loggedCount:scoped.length,
         changePct:points.length>1?pctChange(first,latest):null,trend:downsample(points),observationCount:points.length,metricLabel:metricLabel(loadType)});
     }
     const byName=(a,b)=>collator.compare(a.name,b.name)||collator.compare(a.exerciseId,b.exerciseId);
