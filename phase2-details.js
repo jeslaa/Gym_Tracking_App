@@ -43,48 +43,85 @@
     const line=visible.map((p,i)=>x(p,i).toFixed(2)+','+y(p).toFixed(2)).join(' ');
     return '<svg class="p2d-chart '+(mini?'p2d-mini':'')+'" viewBox="0 0 '+W+' '+H+'" '+(mini?'aria-hidden="true"':'role="img" aria-label="'+label(c,'Registrerade värden över tid','Recorded values over time')+'"')+'><polyline fill="none" stroke="currentColor" stroke-width="'+(mini?1.7:2)+'" vector-effect="non-scaling-stroke" points="'+line+'"/>'+visible.map((p,i)=>'<circle cx="'+x(p,i).toFixed(2)+'" cy="'+y(p).toFixed(2)+'" r="'+(mini?1.7:3)+'" fill="currentColor" '+(!mini?'data-p2-point="'+inds[i]+'"':'')+'/>').join('')+'</svg>';
   }
-  function progressionRow(c,r){
-    return '<button data-p2-ex="'+esc(r.exerciseId)+'" type="button" class="p2d-exercise"><span class="p2d-line"><strong>'+esc(r.name)+'</strong><span class="p2d-change '+(r.changePct>0?'positive':r.changePct<0?'negative':'')+'">'+pct(c,r.changePct)+'</span></span><span class="p2d-line"><span>'+esc(r.latest?raw(c,r.latest):c.t('Inga loggningar','No logs'))+'</span>'+chart(c,r.trend,true)+'</span><small>'+esc(r.latest?date(c,r.latest.date)+' · '+(r.metricLabel||''):c.t('Ingen data under perioden','No data in this period'))+'</small><span class="p2d-row-chevron" aria-hidden="true"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6 15 12 9 18"/></svg></span></button>';
+  const progressArrow='<svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9 12 15 18 9"/></svg>';
+  const shortRaw=(c,p)=>!p?'–':p.loadType==='bodyweight'&&p.weight===0?num(c,p.reps,0)+' reps · '+c.t('KV','BW'):raw(c,p).replace(/ reps$/,'');
+  const signed=(c,n)=> (n>0?'+':n<0?'−':'')+num(c,Math.abs(n),2);
+  function progressDelta(c,r,compact=false){
+    if(!r.previous)return {text:c.t('Ingen jämförelse','No comparison'),tone:''};
+    const w=Number((r.latest.weight-r.previous.weight).toFixed(6)),reps=r.latest.reps-r.previous.reps;
+    const repText=signed(c,reps)+' '+c.t(Math.abs(reps)===1?'rep':'reps',Math.abs(reps)===1?'rep':'reps');
+    let text=w&&reps?signed(c,w)+' kg / '+repText:w?signed(c,w)+' kg'+(compact?'':c.t(' · samma reps',' · same reps')):reps?repText+(compact?'':c.t(' · samma belastning',' · same load')):c.t('Oförändrat','Unchanged');
+    const sameRir=finite(r.latest.rir)&&finite(r.previous.rir)&&r.latest.rir===r.previous.rir;
+    const tone=sameRir&&w>=0&&reps>=0&&(w>0||reps>0)?'positive':sameRir&&w<=0&&reps<=0&&(w<0||reps<0)?'negative':'';
+    return {text,tone};
   }
+  function progressTemplate(c,p){
+    if(!p?.templateId)return c.t('Utan mall','No template');
+    return p.templateName||c.data.templates?.find(x=>x.id===p.templateId)?.name||c.t('Tidigare passmall','Historical template');
+  }
+  function progressDetail(c,r){
+    const l=r.latest,p=r.previous;
+    const fullLink='<button type="button" class="ghost p2d-full-analysis" data-p2-ex="'+esc(r.exerciseId)+'">'+label(c,'Öppna övningsanalys','Open exercise analysis')+'<svg class="phase2-chevron-svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 6 15 12 9 18"/></svg></button>';
+    if(!l)return empty(c,r.loggedCount?'Inget loggat set matchar urvalet.':'Ingen loggning i vald period.',r.loggedCount?'No logged set matches the selection.':'No logs in selected period.')+fullLink;
+    const count=r.observationCount;
+    const field=(title,x)=>'<div class="p2d-compare-cell"><small class="p2d-compare-label">'+esc(title)+'</small><strong>'+esc(shortRaw(c,x))+'</strong>'+(x?'<small>'+esc(short(c,x.date))+'</small><small>'+esc('Set '+x.setIndex+(finite(x.rir)?' · RIR '+num(c,x.rir):''))+'</small>':'')+'</div>';
+    const d=progressDelta(c,r),rirDiff=p&&finite(l.rir)&&finite(p.rir)&&l.rir!==p.rir;
+    const periodTrend=count>1?'<div class="p2d-trend-detail"><div class="p2d-trend-heading"><strong>'+label(c,'Trend i perioden','Trend in period')+'</strong><span>'+num(c,count,0)+' '+label(c,'jämförbara loggningar','comparable logs')+'</span></div><div class="p2d-trend-content"><div><strong>'+esc(shortRaw(c,r.first))+' → '+esc(shortRaw(c,l))+'</strong><small>'+esc(short(c,r.first.date))+' – '+esc(short(c,l.date))+' · '+esc(pct(c,r.changePct))+' '+label(c,['bodyweight','assisted'].includes(r.loadType)?'reps':'index',['bodyweight','assisted'].includes(r.loadType)?'reps':'index')+'</small></div>'+chart(c,r.trend,true)+'</div></div>':empty(c,r.loadType==='unknown'?'Belastningstyp saknas. Ingen jämförbar trend.':'Endast en jämförbar loggning i perioden. Ingen periodtrend.',r.loadType==='unknown'?'Load type unspecified. No comparable trend.':'Only one comparable log in the period. No period trend.');
+    return '<p class="p2d-comparison-context">'+esc(progressTemplate(c,l))+' · '+esc(typeLabel(c,r.loadType))+'</p>'+
+      '<div class="p2d-compare-grid">'+field(c.t('Senast','Latest'),l)+field(c.t('Förra jämförbara','Previous comparable'),p)+'</div>'+
+      (p?'<div class="p2d-delta '+d.tone+'">'+esc(d.text)+'</div>'+(!r.previousInRange?'<small class="p2d-context-note">'+label(c,'Föregående loggning ligger utanför vald period.','Previous log is outside the selected period.')+'</small>':'')+(rirDiff?'<small class="p2d-context-note">'+label(c,'Olika RIR:','Different RIR:')+' '+num(c,p.rir)+' → '+num(c,l.rir)+'</small>':''):'<small class="p2d-context-note">'+label(c,'Ingen tidigare jämförbar loggning.','No earlier comparable log.')+'</small>')+periodTrend+fullLink;
+  }
+  function progressionRow(c,s,r){
+    const open=s.expandedProgress===r.exerciseId,d=progressDelta(c,r,true);
+    const latest=r.latest;
+    return '<article class="p2d-progress-entry"><button type="button" class="p2d-progress-toggle" data-p2-progress-row="'+esc(r.exerciseId)+'" aria-expanded="'+open+'"><span class="p2d-progress-main"><strong>'+esc(r.name)+'</strong><span>'+esc(latest?shortRaw(c,latest):r.loggedCount?c.t('Inget matchande set','No matching set'):c.t('Inga loggningar','No logs'))+'</span></span><span class="p2d-progress-change '+d.tone+'"><strong>'+esc(latest?d.text:'')+'</strong>'+(r.trend.length>1?chart(c,r.trend,true):'')+'</span><span class="p2d-progress-chevron" aria-hidden="true">'+progressArrow+'</span></button><div class="p2d-progress-detail"'+(open?'':' hidden')+'>'+(open?progressDetail(c,r):'')+'</div></article>';
+  }
+  const NO_LOGS='__no_matching_logs__';
   function progressionGroup(c,s,key,rows){
-    const title=key?(c.muscleLabel?.(key)||key):c.t('Utan muskelgrupp','No muscle group');
+    const title=key===NO_LOGS?c.t('Utan data i urvalet','Without data in selection'):key?(c.muscleLabel?.(key)||key):c.t('Utan muskelgrupp','No muscle group');
     const expanded=s.openGroups.has(key);
     const pages=Math.max(1,Math.ceil(rows.length/PAGE));
     const page=Math.min(pages-1,Math.max(0,s.groupPages.get(key)||0));
     s.groupPages.set(key,page);
     const nav=pages>1?'<div class="p2d-pager"><button type="button" data-p2-group-page="'+esc(key)+'" data-p2-direction="prev"'+(page===0?' disabled':'')+'>'+label(c,'Föregående','Previous')+'</button><span>'+num(c,page+1,0)+' / '+num(c,pages,0)+'</span><button type="button" data-p2-group-page="'+esc(key)+'" data-p2-direction="next"'+(page>=pages-1?' disabled':'')+'>'+label(c,'Nästa','Next')+'</button></div>':'';
-    return '<section class="p2d-group"><button type="button" class="p2d-group-toggle" data-p2-group="'+esc(key)+'" aria-expanded="'+expanded+'"><strong>'+esc(title)+'</strong><span class="p2d-group-count">'+num(c,rows.length,0)+' '+label(c,rows.length===1?'övning':'övningar',rows.length===1?'exercise':'exercises')+'</span><span class="p2d-group-chevron" aria-hidden="true"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9 12 15 18 9"/></svg></span></button>'+(expanded?'<div class="p2d-group-content"><div class="p2d-list">'+rows.slice(page*PAGE,(page+1)*PAGE).map(r=>progressionRow(c,r)).join('')+'</div>'+nav+'</div>':'')+'</section>';
+    return '<section class="p2d-group"><button type="button" class="p2d-group-toggle" data-p2-group="'+esc(key)+'" aria-expanded="'+expanded+'"><strong>'+esc(title)+'</strong><span class="p2d-group-count">'+num(c,rows.length,0)+' '+label(c,rows.length===1?'övning':'övningar',rows.length===1?'exercise':'exercises')+'</span><span class="p2d-group-chevron" aria-hidden="true">'+progressArrow+'</span></button>'+(expanded?'<div class="p2d-group-content"><div class="p2d-list">'+rows.slice(page*PAGE,(page+1)*PAGE).map(r=>progressionRow(c,s,r)).join('')+'</div>'+nav+'</div>':'')+'</section>';
   }
   function progress(c,s){
     const collator=new Intl.Collator(c.locale||'sv-SE',{sensitivity:'base'});
     const caption=g=>c.muscleLabel?.(g)||g;
-    const groupOrder=['Bröst','Rygg','Ben','Axlar','Biceps','Triceps','Mage','Övrigt'];
-    const order=g=>groupOrder.includes(g)?groupOrder.indexOf(g):groupOrder.length;
+    const groupOrder=['Bröst','Rygg','Ben','Axlar','Biceps','Triceps','Mage','Övrigt',NO_LOGS];
+    const order=g=>g===NO_LOGS?100:groupOrder.includes(g)?groupOrder.indexOf(g):groupOrder.length;
     const compareGroup=(a,b)=>order(a)-order(b)||collator.compare(caption(a),caption(b));
-    const signature=JSON.stringify([s.template,s.query,c.range?.from,c.range?.to,c.locale]);
-    // Reuse the read-only engine result for opening/closing and paging groups.
-    // The public render entry point invalidates it on every app/range update.
+    const signature=JSON.stringify([s.template,s.query,s.progressSet,c.range?.from,c.range?.to,c.locale]);
     if(!s.progressCache||s.progressCache.signature!==signature){
-      const rows=engine().progressionRows({...rangeArgs(c),templateId:s.template,group:'all',query:s.query,sort:'progress'});
+      const rows=engine().progressionRows({...rangeArgs(c),templateId:s.template,group:'all',query:s.query,sort:'progress',set:s.progressSet||'best',sameTemplate:true});
       const byGroup=new Map();
-      for(const row of rows){const key=row.muscle||'';if(!byGroup.has(key))byGroup.set(key,[]);byGroup.get(key).push(row);}
-      s.progressCache={signature,rows,byGroup};
+      for(const row of rows){const key=row.latest?(row.muscle||''):NO_LOGS;if(!byGroup.has(key))byGroup.set(key,[]);byGroup.get(key).push(row);}
+      const maxSet=(c.data.workouts||[]).reduce((n,w)=>Math.min(100,Math.max(n,(w.sets||[]).length)),1);
+      s.progressCache={signature,rows,byGroup,maxSet,rowById:new Map(rows.map(r=>[r.exerciseId,r]))};
     }
-    const {rows,byGroup}=s.progressCache;
+    const {rows,byGroup,maxSet}=s.progressCache;
     if(!s.openGroups)s.openGroups=new Set();
     if(!s.groupPages)s.groupPages=new Map();
-    const autoSignature=s.query.trim();
+    const autoSignature=s.query.trim()?signature:'';
     if(s.autoSignature!==autoSignature){
       s.autoSignature=autoSignature;
       s.openGroups.clear();
       if(s.query.trim())for(const key of byGroup.keys())s.openGroups.add(key);
-      s.groupPages.clear();
+      s.groupPages.clear();s.expandedProgress=null;
     }
     const groupKeys=[...byGroup.keys()].sort(compareGroup);
-    return '<p class="p2d-help">'+label(c,'Jämför registrerade prestationer per övning. Procenten visar förändring i prestationsindex, inte uppmätt styrka. För kroppsvikt/assistans jämförs reps vid samma belastning.','Compare recorded performance per exercise. Percentages show change in the performance index, not measured strength. For bodyweight/assistance, reps are compared at the same load.')+'</p>'+
+    const available=rows.filter(r=>r.latest).length;
+    const periodOptions=[['week',c.t('Denna vecka','This week')],['1',c.t('1 mån','1 mo')],['3',c.t('3 mån','3 mo')],['6',c.t('6 mån','6 mo')],['12',c.t('12 mån','12 mo')],['all',c.t('Alla','All')]];
+    if(c.progressPeriod==='custom')periodOptions.push(['custom',c.t('Anpassad','Custom')]);
+    const period=c.changeProgressPeriod?select(c,'progressPeriod',c.t('Period','Period'),periodOptions,c.progressPeriod):'';
+    const setOptions=[['best',c.t('Bästa set','Best set')],...Array.from({length:Math.max(maxSet,Number(s.progressSet)||1)},(_,i)=>[i+1,'Set '+(i+1)])];
+    return '<div class="p2d-progress-filters">'+period+
+      select(c,'progressSet',c.t('Seturval','Set selection'),setOptions,s.progressSet||'best')+
       '<label class="p2d-field"><span>'+label(c,'Sök övning','Search exercise')+'</span><input type="search" data-p2-field="query" value="'+esc(s.query)+'" placeholder="'+label(c,'Sök…','Search…')+'"></label>'+
-      select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template)+
-      '<div class="p2d-count">'+num(c,rows.length,0)+' '+label(c,'övningar','exercises')+' · '+num(c,byGroup.size,0)+' '+label(c,byGroup.size===1?'muskelgrupp':'muskelgrupper',byGroup.size===1?'muscle group':'muscle groups')+'</div>'+
+      select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template)+'</div>'+
+      '<div class="p2d-progress-count"><span>'+num(c,available,0)+' / '+num(c,rows.length,0)+' '+label(c,'övningar med data','exercises with data')+'</span><button type="button" class="ghost p2d-progress-info" data-p2-progress-info aria-expanded="'+!!s.progressInfo+'">'+label(c,'Så jämförs set','How sets are compared')+'</button></div>'+
+      '<p class="p2d-help p2d-progress-help"'+(s.progressInfo?'':' hidden')+'>'+label(c,'Raderna visar ändring mot förra jämförbara loggningen; den kan ligga utanför vald period. Trendens start och slut ligger i perioden. Samma passmall (eller utan mall), belastningstyp och valt seturval jämförs. För kroppsvikt/assistans jämförs reps vid samma belastning. Procent för extern vikt är prestationsindex, inte uppmätt styrka. RIR visas när det loggats och justerar inte värdet.','Rows compare with the previous comparable log, which may be outside the selected period. Trend endpoints lie in the period. Comparisons use the same template (or no template), load type and set selection. For bodyweight/assistance, reps are compared at the same recorded load. External-load percentages refer to the performance index, not measured strength. RIR is shown when recorded and does not adjust the value.')+'</p>'+
       (rows.length?'<div class="p2d-groups">'+groupKeys.map(key=>progressionGroup(c,s,key,byGroup.get(key))).join('')+'</div>':empty(c));
   }
   function ensureExercise(c,s){const e=exercises(c);if(!e.some(([id])=>id===s.exerciseId))s.exerciseId=e[0]?.[0]||'';return e;}
@@ -151,9 +188,31 @@
       if(field){const fresh=[...host.querySelectorAll('[data-p2-field]')].find(x=>x.dataset.p2Field===field);if(fresh&&active?.type==='search'){fresh.focus({preventScroll:true});try{fresh.setSelectionRange(ss,se);}catch(_){}}}
     };
     if(!s.bound){s.bound=true;
-      host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;state[f]=el.value;state.page=0;if(state.key==='progress')state.groupPages?.clear();if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
+      host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;if(f==='progressPeriod'){state.expandedProgress=null;state.groupPages?.clear();state.ctx.changeProgressPeriod?.(el.value);return;}state[f]=el.value;state.page=0;if(state.key==='progress'){state.groupPages?.clear();state.expandedProgress=null;}if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
       host.addEventListener('input',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(f==='query'){state.query=el.value;state.page=0;clearTimeout(state.timer);state.timer=setTimeout(()=>{if(host.isConnected&&host.getClientRects().length)state.rerender();},150);}if(f==='point'){state.point=Number(el.value);const p=host.querySelector('.p2d-point');if(p)p.innerHTML=pointText(state.ctx,state.chartPoints[state.point]);}});
       host.addEventListener('click',ev=>{const state=states.get(host),group=ev.target.closest?.('[data-p2-group]'),groupPage=ev.target.closest?.('[data-p2-group-page]');
+        if(state.key==='progress'){
+          const info=ev.target.closest?.('[data-p2-progress-info]');
+          if(info){state.progressInfo=!state.progressInfo;info.setAttribute('aria-expanded',String(state.progressInfo));host.querySelector('.p2d-progress-help').hidden=!state.progressInfo;return;}
+          const row=ev.target.closest?.('[data-p2-progress-row]');
+          if(row){
+            const id=row.dataset.p2ProgressRow,expanded=state.expandedProgress===id;
+            for(const other of host.querySelectorAll('[data-p2-progress-row][aria-expanded="true"]')){
+              other.setAttribute('aria-expanded','false');
+              const panel=other.nextElementSibling;panel.hidden=true;panel.replaceChildren();
+            }
+            state.expandedProgress=expanded?null:id;
+            if(!expanded){
+              const data=state.progressCache?.rowById.get(id);
+              if(data){
+                row.setAttribute('aria-expanded','true');
+                const panel=row.nextElementSibling;panel.innerHTML=progressDetail(state.ctx,data);panel.hidden=false;
+                const rect=row.getBoundingClientRect();if(rect.top<0||rect.bottom>window.innerHeight-80)row.scrollIntoView({block:'nearest'});
+              }
+            }
+            return;
+          }
+        }
         if(group&&state.key==='progress'){
           const key=group.dataset.p2Group;
           if(state.openGroups.has(key))state.openGroups.delete(key);else state.openGroups.add(key);

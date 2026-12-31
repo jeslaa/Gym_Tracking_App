@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='137';
+  const APP_VERSION='138';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -3262,6 +3262,13 @@
     if(!def)return;
     $('analysisDetailHeading').textContent=t(def[1],def[2]);
     const ctx=phase2Context(),range=ctx.range;
+    if(analysisDetailKey==='progress'){
+      ctx.progressPeriod=phase2State.period;
+      ctx.changeProgressPeriod=period=>{
+        if(!['week','1','3','6','12','all'].includes(period))return;
+        phase2State.period=period;renderAnalysisDetailPage();
+      };
+    }
     $('analysisDetailRange').textContent=analysisRangeLabel(range);
     for(const host of $('analysisDetailContent').querySelectorAll('[data-analysis-detail]')){
       host.hidden=host.dataset.analysisDetail!==analysisDetailKey;

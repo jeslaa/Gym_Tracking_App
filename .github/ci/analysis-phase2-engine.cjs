@@ -61,3 +61,25 @@ const start=performance.now();rows=A.progressionRows({data:big});const progressM
 assert.equal(rows.length,60);assert.ok(rows.every(row=>row.trend.length<=30&&row.observationCount>30));assert.ok(rows.every(row=>row.trend[0].date===row.first.date&&row.trend.at(-1).date===row.latest.date));
 const rStart=performance.now();r=A.records({data:big});const recordsMs=performance.now()-rStart;assert.ok(r.totalCount>0);assert.ok(recordsMs<10000,`Records slow: ${recordsMs}ms`);assert.ok(progressMs<10000,`Progress slow: ${progressMs}ms`);
 console.log(`PASS phase 2: inclusive rates, 6 search/sort cases, historical snapshot+load type, same-weight rep comparisons, explicit rest/RIR, period compare, PR baseline; 10y ${big.workouts.length} exercise entries (${big.workouts.length*3} sets): progression ${progressMs.toFixed(1)}ms, records ${recordsMs.toFixed(1)}ms`);
+
+// Scoped progression: latest selected set, same stable template ID, same
+// recorded assistance/bodyweight, and a previous comparable entry outside range.
+rows=A.progressionRows({data,sameTemplate:true,from:'2026-01-15',to:'2026-01-15',set:2,templateId:'upper'});
+assert.equal(by('bench').latest.setIndex,2);assert.equal(by('bench').latest.rir,1);
+assert.equal(by('bench').previous.workoutId,'b2');assert.equal(by('bench').previous.rir,0);
+assert.equal(by('bench').previousInRange,false);assert.equal(by('bench').observationCount,1);assert.equal(by('bench').changePct,null);
+assert.equal(by('lat').previous.workoutId,'l1');assert.equal(by('lat').previous.weight,30);assert.equal(by('lat').previousInRange,false);
+rows=A.progressionRows({data,sameTemplate:true,from:'2026-01-01',to:'2026-01-31'});
+assert.equal(by('bench').latest.workoutId,'b5');assert.equal(by('bench').previous,null);assert.equal(by('bench').observationCount,1);
+assert.equal(by('lat').observationCount,2);close(by('lat').changePct,25);assert.equal(by('unused').loggedCount,0);
+rows=A.progressionRows({data,sameTemplate:true,templateId:'upper',set:3});
+assert.equal(by('bench').latest.workoutId,'b1');assert.equal(by('lat').latest,null);assert.equal(by('lat').loggedCount,3);
+const added={...data,exercises:[...data.exercises,{id:'bw',name:'Chins',loadType:'bodyweight'},{id:'u',name:'Unknown',loadType:'unknown'}],workouts:[...data.workouts,
+ W('bw1','bw','2026-01-01',[S(0,6,0)],{templateId:'upper'}),W('bw2','bw','2026-01-08',[S(5,6,1)],{templateId:'upper'}),W('bw3','bw','2026-01-15',[S(0,9,0)],{templateId:'upper'}),
+ W('u1','u','2026-01-01',[S(25,8)]),W('u2','u','2026-01-08',[S(30,8)])]};
+rows=A.progressionRows({data:added,sameTemplate:true});assert.equal(by('bw').previous.workoutId,'bw1');close(by('bw').changePct,50);
+assert.equal(by('u').latest.weight,30);assert.equal(by('u').previous,null);assert.equal(by('u').changePct,null);
+assert.equal(JSON.stringify(data),before);
+rows=A.progressionRows({data:big,sameTemplate:true,set:2});
+assert.ok(rows.every(row=>row.trend.length<=30&&row.latest.setIndex===2&&row.observationCount>30));
+console.log('PASS scoped progression: exact set, same template/load, outside-range prior, RIR zero, bodyweight/assistance, unknown load, empty set, large history');

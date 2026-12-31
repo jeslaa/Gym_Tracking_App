@@ -53,3 +53,43 @@
 :is(#analysisContent,#analysisDetailContent) .p2d .p2d-exercise{grid-template-columns:minmax(0,1fr) 18px;column-gap:8px;align-items:center}
 :is(#analysisContent,#analysisDetailContent) .p2d .p2d-exercise>.p2d-line,:is(#analysisContent,#analysisDetailContent) .p2d .p2d-exercise>small{grid-column:1;min-width:0}
 :is(#analysisContent,#analysisDetailContent) .p2d .p2d-row-chevron{grid-column:2;grid-row:1/4;align-self:center;justify-self:end;color:#a2a79c}
+
+/* Progression overview: one lightweight disclosure per exercise, one expanded
+ * comparison at a time; original exercise-detail chart and history untouched. */
+.p2d .p2d-progress-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0}
+.p2d .p2d-progress-count{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#a3a99b;font-size:.81rem}
+.p2d .p2d-progress-info{min-height:44px;padding:8px 10px;font-size:.76rem;flex-shrink:0}
+.p2d .p2d-progress-help{padding:10px;border:1px solid #30372b;border-radius:10px}
+.p2d .p2d-progress-help[hidden],.p2d .p2d-progress-detail[hidden]{display:none!important}
+.p2d .p2d-progress-entry{min-width:0;border-bottom:1px solid #282e24}
+.p2d .p2d-progress-entry:last-child{border-bottom:0}
+.p2d .p2d-progress-toggle{width:100%;min-height:64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,auto) 18px;gap:8px;align-items:center;text-align:left;background:transparent;color:inherit;border:0;border-radius:0;padding:9px 0}
+.p2d .p2d-progress-main,.p2d .p2d-progress-change{display:flex;flex-direction:column;gap:4px;min-width:0}
+.p2d .p2d-progress-main>strong{font-size:.92rem;line-height:1.28;overflow-wrap:anywhere}
+.p2d .p2d-progress-main>span{font-size:.84rem;color:#cdd3c5;font-weight:600;overflow-wrap:anywhere}
+.p2d .p2d-progress-change{align-items:flex-end;text-align:right;max-width:126px;color:#a3a99b}
+.p2d .p2d-progress-change>strong{font-size:.74rem;line-height:1.25;overflow-wrap:anywhere}
+.p2d .p2d-progress-change .p2d-mini{height:20px;width:62px;min-width:0;color:#b7ef45}
+.p2d :is(.p2d-progress-change,.p2d-delta).positive{color:#b7ef45}.p2d :is(.p2d-progress-change,.p2d-delta).negative{color:#ff9d8a}
+.p2d .p2d-progress-chevron{display:grid;place-items:center;justify-self:end;width:18px;height:18px;color:#a3a99b}
+.p2d .p2d-progress-toggle[aria-expanded=true] .p2d-progress-chevron{color:#b7ef45;transform:rotate(180deg)}
+.p2d .p2d-progress-detail{display:grid;gap:10px;padding:12px 10px;margin:0 0 10px;background:#1a1e17;border:1px solid #30372b;border-radius:11px;min-width:0}
+.p2d .p2d-comparison-context{margin:0;color:#a3a99b;font-size:.78rem;line-height:1.4;overflow-wrap:anywhere}
+.p2d .p2d-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.p2d .p2d-compare-cell{display:grid;gap:4px;align-content:start;min-width:0}
+.p2d .p2d-compare-cell+div{padding-left:9px;border-left:1px solid #343a2e}
+.p2d .p2d-compare-cell small{font-size:.75rem;line-height:1.35;overflow-wrap:anywhere}
+.p2d .p2d-compare-cell strong{font-size:.98rem;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.p2d .p2d-delta{font-size:.85rem;font-weight:650;line-height:1.35}
+.p2d .p2d-context-note{font-size:.76rem;color:#a3a99b;line-height:1.4}
+.p2d .p2d-trend-detail{min-width:0;border-top:1px solid #343a2e;padding-top:10px;display:grid;gap:7px}
+.p2d .p2d-trend-heading{display:flex;justify-content:space-between;gap:8px;align-items:start;font-size:.77rem}
+.p2d .p2d-trend-heading span{color:#a3a99b;text-align:right;font-size:.74rem}
+.p2d .p2d-trend-content{display:grid;grid-template-columns:minmax(0,1fr) 65px;gap:8px;align-items:center}
+.p2d .p2d-trend-content>div{display:grid;gap:4px;min-width:0}
+.p2d .p2d-trend-content strong{font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}
+.p2d .p2d-trend-content small{font-size:.75rem;line-height:1.4}
+.p2d .p2d-trend-content .p2d-mini{width:65px;min-width:0}
+.p2d .p2d-full-analysis{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;min-height:44px;width:100%;font-size:.82rem}
+
+.p2d .p2d-compare-label{min-height:2.7em;display:flex;align-items:end}
