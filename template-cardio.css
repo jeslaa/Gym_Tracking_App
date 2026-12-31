@@ -1,0 +1,37 @@
+/* Optional cardio plans in the template editor, isolated from other controls. */
+body #templateCardio{border:1px solid #343a30;border-radius:12px;background:#191c16;min-width:0;min-height:min-content;overflow:visible;align-self:stretch}
+body #templateCardio>summary,body #templateCardioSettings>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;gap:8px;cursor:pointer;list-style:none;padding:10px 12px;color:#f5f7f3}
+body #templateCardio>summary::-webkit-details-marker,body #templateCardioSettings>summary::-webkit-details-marker{display:none}
+body #templateCardio>summary::marker,body #templateCardioSettings>summary::marker{content:''}
+body #templateCardio>summary>span:first-child{display:grid;min-width:0;gap:2px}
+body #templateCardio>summary strong{font-size:14px;font-weight:700}
+body #templateCardio>summary small{font-size:12px;color:#a8afa1}
+body #templateCardio .template-cardio-chevron,body #templateCardioSettings>summary svg{display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;color:#a8afa1}
+body #templateCardio .template-cardio-chevron svg{display:block;width:20px;height:20px}
+body #templateCardio[open]>summary .template-cardio-chevron,body #templateCardioSettings[open]>summary svg{transform:rotate(180deg)}
+body #templateCardio summary:focus-visible{outline:2px solid #b7ef45;outline-offset:-3px}
+body #templateCardio .template-cardio-body{display:grid;gap:8px;padding:10px 12px;border-top:1px solid #343a30;min-width:0}
+body #templateCardio .template-cardio-note{margin:0;color:#a8afa1;font-size:12px;line-height:1.4}
+body #templateCardioList{display:grid;gap:5px;max-height:300px;overflow:auto;min-width:0}
+body #templateCardio .template-cardio-plan{display:flex;align-items:center;min-height:48px;gap:10px;background:#10130f;border:1px solid #343a30;border-radius:9px;padding:8px;min-width:0;cursor:pointer}
+body #templateCardio .template-cardio-plan input{width:20px;height:20px;margin:0;flex:0 0 20px;accent-color:#b7ef45}
+body #templateCardio .template-cardio-plan span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+body #templateCardio .template-cardio-plan strong{font-size:14px;color:#f5f7f3}
+body #templateCardio .template-cardio-plan small{font-size:12px;color:#a8afa1}
+body #templateCardio button{min-height:44px;font-size:14px}
+body #templateCardioNew{display:grid;gap:8px;min-width:0}
+body #templateCardioNew[hidden],body #templateCardioAdd[hidden],body #templateCardioNew [hidden]{display:none!important}
+body #templateCardioNew label{display:grid;gap:4px;min-width:0;font-size:13px;color:#a8afa1}
+body #templateCardioNew input,body #templateCardioNew select{width:100%;min-width:0;min-height:44px;font-size:16px}
+body #templateCardioSettings{border:1px solid #343a30;border-radius:9px}
+body #templateCardioSettings>summary{font-size:13px}
+body #templateCardioSettings .template-cardio-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px}
+body #templateCardio .template-cardio-new-actions{display:grid;grid-template-columns:1fr 1.5fr;gap:6px;min-width:0}
+body #templateCardioError{margin:0;color:#ff9d8a;font-size:13px}
+body #templateCardioError:empty{display:none}
+/* Chromium's native details element can report a 2px intrinsic grid track
+   even though its summary is visible. Vertical flow avoids overlapping rows
+   in the already scrolling editor; the existing sticky footer stays intact. */
+body #templateEditorForm{display:flex;flex-direction:column}
+body #templateEditorForm>*{flex:0 0 auto;min-width:0}
+body #templateEditorForm #templateEditorDelete{align-self:flex-start}

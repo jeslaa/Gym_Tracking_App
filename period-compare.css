@@ -1,59 +1,72 @@
 /* Scoped period comparison; no changes to other analysis panels. */
-#analysisContent .pc{display:grid;gap:10px;min-width:0;color:#f3f5ef;font-size:13px}
-#analysisContent .pc :is(.pc-muted,.pc-effective,.pc-phase-description){margin:0;color:#a3a99b;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
-#analysisContent .pc .pc-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
-#analysisContent .pc .pc-period{display:grid;align-content:start;gap:8px;min-width:0;border:1px solid #343a2e;background:#111510;border-radius:10px;padding:8px;margin:0}
-#analysisContent .pc legend{font-size:13px;font-weight:700;padding:0 4px}
-#analysisContent .pc-a{color:#90b7ff}
-#analysisContent .pc-b{color:#b7ef45}
-#analysisContent .pc .pc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
-#analysisContent .pc .pc-period .pc-fields{grid-template-columns:minmax(0,1fr)}
-#analysisContent .pc .pc-field{display:flex;flex-direction:column;gap:4px;min-width:0;margin:0;font-size:12px;color:#a3a99b}
-#analysisContent .pc .pc-field :is(input,select){min-width:0;width:100%;max-width:100%;min-height:44px!important;height:auto!important;padding:8px!important;background:#1a1e17;border:1px solid #343a2e;border-radius:9px;color:#f3f5ef;font-size:13px!important;line-height:1.25}
-#analysisContent .pc .pc-field input[type=date]{-webkit-min-logical-width:0;min-inline-size:0}
-#analysisContent .pc .pc-panel{margin:0;min-width:0;overflow:hidden;border:1px solid #343a2e;background:#111510;border-radius:10px}
-#analysisContent .pc .pc-panel>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px;min-height:54px;cursor:pointer}
-#analysisContent .pc .pc-panel>summary::-webkit-details-marker{display:none}
-#analysisContent .pc .pc-panel>summary::marker{content:''}
-#analysisContent .pc .pc-panel>summary>span:first-child{min-width:0;display:grid;gap:4px}
-#analysisContent .pc .pc-panel>summary strong{font-size:14px;color:#f3f5ef;font-weight:700;overflow-wrap:anywhere}
-#analysisContent .pc .pc-panel>summary small{font-size:12px;color:#a3a99b;line-height:1.35;overflow-wrap:anywhere}
-#analysisContent .pc .pc-panel-chevron{flex:0 0 18px;width:18px;height:18px;display:grid;place-items:center;color:#a3a99b}
-#analysisContent .pc .pc-panel[open]>summary .pc-panel-chevron{transform:rotate(180deg);color:#b7ef45}
-#analysisContent .pc .pc-panel-body{display:grid;gap:9px;min-width:0;border-top:1px solid #30362a;padding:10px}
-#analysisContent .pc .pc-panel:not([open]) .pc-panel-body{display:none}
-#analysisContent .pc .pc-perf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#analysisContent .pc .pc-perf-card{display:grid;gap:5px;min-width:0;align-content:start;background:#1b1e16;border:1px solid #2b3026;border-radius:9px;padding:9px}
-#analysisContent .pc .pc-perf-card span,#analysisContent .pc .pc-perf-card small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}
-#analysisContent .pc .pc-perf-card strong{font-size:17px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#analysisContent .pc .pc-perf-card small{color:#a3a99b}
-#analysisContent .pc .pc-change{display:flex;align-items:center;gap:8px;min-width:0;background:#1b1e16;padding:8px;border-radius:9px;border:1px solid #30362a}
-#analysisContent .pc .pc-change strong{font-size:18px;color:#f3f5ef;white-space:nowrap;flex-shrink:0}
-#analysisContent .pc .pc-change span{font-size:12px;line-height:1.35;color:#a3a99b;overflow-wrap:anywhere}
-#analysisContent .pc .pc-chart{min-width:0;border:1px solid #30362a;border-radius:9px;padding:7px;background:#10130e}
-#analysisContent .pc .pc-chart-title{margin:0 0 4px;color:#a3a99b;font-size:12px;overflow-wrap:anywhere}
-#analysisContent .pc .pc-chart svg{display:block;width:100%;height:auto;overflow:visible}
-#analysisContent .pc .pc-chart svg text{font-size:13px;fill:#a3a99b}
-#analysisContent .pc .pc-line-a{color:#90b7ff}
-#analysisContent .pc .pc-line-b{color:#b7ef45}
-#analysisContent .pc .pc-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 0;color:#a3a99b;font-size:11px}
-#analysisContent .pc .pc-legend span{display:inline-flex;align-items:center;gap:4px}
-#analysisContent .pc .pc-legend i{width:17px;border-top:2px solid currentColor}
-#analysisContent .pc .pc-legend .pc-a i{border-top-style:dashed}
-#analysisContent .pc .pc-table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:12px}
-#analysisContent .pc .pc-table :is(th,td){padding:8px 3px;text-align:right;vertical-align:top;overflow-wrap:anywhere;line-height:1.35;border-bottom:1px solid #2b3026;font-weight:500}
-#analysisContent .pc .pc-table th:first-child{width:43%;text-align:left;color:#a3a99b}
-#analysisContent .pc .pc-table td{font-variant-numeric:tabular-nums}
-#analysisContent .pc h4{margin:5px 0 0;font-size:13px;font-weight:700;overflow-wrap:anywhere}
-#analysisContent .pc .pc-comments{display:grid;gap:7px}
-#analysisContent .pc .pc-comments article{background:#1b1e16;border:1px solid #30362a;border-radius:8px;padding:9px;min-width:0;display:grid;gap:4px}
-#analysisContent .pc .pc-comments article small{font-size:11px;overflow-wrap:anywhere}
-#analysisContent .pc .pc-comments article strong{font-size:13px;overflow-wrap:anywhere}
-#analysisContent .pc .pc-comments article p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
-#analysisContent .pc .pc-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#a3a99b}
-#analysisContent .pc .pc-pager button{display:grid;place-items:center;min-height:44px!important;min-width:44px!important;padding:0!important;background:#1b1e16!important;border:1px solid #343a2e!important;border-radius:9px!important;color:#b7ef45!important}
-#analysisContent .pc .pc-pager button:disabled{opacity:.4}
-#analysisContent .pc :is(button,input,select,summary):focus-visible{outline:2px solid #b7ef45;outline-offset:-2px}
-@media(max-width:370px){#analysisContent .pc .pc-period{padding:7px}#analysisContent .pc .pc-panel-body{padding:8px}#analysisContent .pc .pc-perf-card{padding:7px}#analysisContent .pc .pc-perf-card strong{font-size:15px}}
-#analysisContent .pc [data-pc-panel="advanced"]>summary{min-height:44px;padding:8px 10px}
-#analysisContent .pc [data-pc-panel="advanced"]>summary strong{font-size:12px}
+:is(#analysisContent,#periodCompareView) .pc{display:grid;gap:10px;min-width:0;color:#f3f5ef;font-size:13px}
+:is(#analysisContent,#periodCompareView) .pc :is(.pc-muted,.pc-effective,.pc-phase-description){margin:0;color:#a3a99b;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-period{display:grid;align-content:start;gap:8px;min-width:0;border:1px solid #343a2e;background:#111510;border-radius:10px;padding:8px;margin:0}
+:is(#analysisContent,#periodCompareView) .pc legend{font-size:13px;font-weight:700;padding:0 4px}
+:is(#analysisContent,#periodCompareView) .pc-a{color:#90b7ff}
+:is(#analysisContent,#periodCompareView) .pc-b{color:#b7ef45}
+:is(#analysisContent,#periodCompareView) .pc .pc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-period .pc-fields{grid-template-columns:minmax(0,1fr)}
+:is(#analysisContent,#periodCompareView) .pc .pc-field{display:flex;flex-direction:column;gap:4px;min-width:0;margin:0;font-size:12px;color:#a3a99b}
+:is(#analysisContent,#periodCompareView) .pc .pc-field :is(input,select){min-width:0;width:100%;max-width:100%;min-height:44px!important;height:auto!important;padding:8px!important;background:#1a1e17;border:1px solid #343a2e;border-radius:9px;color:#f3f5ef;font-size:13px!important;line-height:1.25}
+:is(#analysisContent,#periodCompareView) .pc .pc-field input[type=date]{-webkit-min-logical-width:0;min-inline-size:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel{margin:0;min-width:0;overflow:hidden;border:1px solid #343a2e;background:#111510;border-radius:10px}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px;min-height:54px;cursor:pointer}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel>summary::-webkit-details-marker{display:none}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel>summary::marker{content:''}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel>summary>span:first-child{min-width:0;display:grid;gap:4px}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel>summary strong{font-size:14px;color:#f3f5ef;font-weight:700;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel>summary small{font-size:12px;color:#a3a99b;line-height:1.35;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel-chevron{flex:0 0 18px;width:18px;height:18px;display:grid;place-items:center;color:#a3a99b}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel[open]>summary .pc-panel-chevron{transform:rotate(180deg);color:#b7ef45}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel-body{display:grid;gap:9px;min-width:0;border-top:1px solid #30362a;padding:10px}
+:is(#analysisContent,#periodCompareView) .pc .pc-panel:not([open]) .pc-panel-body{display:none}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card{display:grid;gap:5px;min-width:0;align-content:start;background:#1b1e16;border:1px solid #2b3026;border-radius:9px;padding:9px}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card span,:is(#analysisContent,#periodCompareView) .pc .pc-perf-card small{font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card strong{font-size:17px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card small{color:#a3a99b}
+:is(#analysisContent,#periodCompareView) .pc .pc-change{display:flex;align-items:center;gap:8px;min-width:0;background:#1b1e16;padding:8px;border-radius:9px;border:1px solid #30362a}
+:is(#analysisContent,#periodCompareView) .pc .pc-change strong{font-size:18px;color:#f3f5ef;white-space:nowrap;flex-shrink:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-change span{font-size:12px;line-height:1.35;color:#a3a99b;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-chart{min-width:0;border:1px solid #30362a;border-radius:9px;padding:7px;background:#10130e}
+:is(#analysisContent,#periodCompareView) .pc .pc-chart-title{margin:0 0 4px;color:#a3a99b;font-size:12px;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-chart svg{display:block;width:100%;height:auto;overflow:visible}
+:is(#analysisContent,#periodCompareView) .pc .pc-chart svg text{font-size:13px;fill:#a3a99b}
+:is(#analysisContent,#periodCompareView) .pc .pc-line-a{color:#90b7ff}
+:is(#analysisContent,#periodCompareView) .pc .pc-line-b{color:#b7ef45}
+:is(#analysisContent,#periodCompareView) .pc .pc-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 0;color:#a3a99b;font-size:11px}
+:is(#analysisContent,#periodCompareView) .pc .pc-legend span{display:inline-flex;align-items:center;gap:4px}
+:is(#analysisContent,#periodCompareView) .pc .pc-legend i{width:17px;border-top:2px solid currentColor}
+:is(#analysisContent,#periodCompareView) .pc .pc-legend .pc-a i{border-top-style:dashed}
+:is(#analysisContent,#periodCompareView) .pc .pc-table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:12px}
+:is(#analysisContent,#periodCompareView) .pc .pc-table :is(th,td){padding:8px 3px;text-align:right;vertical-align:top;overflow-wrap:anywhere;line-height:1.35;border-bottom:1px solid #2b3026;font-weight:500}
+:is(#analysisContent,#periodCompareView) .pc .pc-table th:first-child{width:43%;text-align:left;color:#a3a99b}
+:is(#analysisContent,#periodCompareView) .pc .pc-table td{font-variant-numeric:tabular-nums}
+:is(#analysisContent,#periodCompareView) .pc h4{margin:5px 0 0;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-comments{display:grid;gap:7px}
+:is(#analysisContent,#periodCompareView) .pc .pc-comments article{background:#1b1e16;border:1px solid #30362a;border-radius:8px;padding:9px;min-width:0;display:grid;gap:4px}
+:is(#analysisContent,#periodCompareView) .pc .pc-comments article small{font-size:11px;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-comments article strong{font-size:13px;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-comments article p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
+:is(#analysisContent,#periodCompareView) .pc .pc-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#a3a99b}
+:is(#analysisContent,#periodCompareView) .pc .pc-pager button{display:grid;place-items:center;min-height:44px!important;min-width:44px!important;padding:0!important;background:#1b1e16!important;border:1px solid #343a2e!important;border-radius:9px!important;color:#b7ef45!important}
+:is(#analysisContent,#periodCompareView) .pc .pc-pager button:disabled{opacity:.4}
+:is(#analysisContent,#periodCompareView) .pc :is(button,input,select,summary):focus-visible{outline:2px solid #b7ef45;outline-offset:-2px}
+@media(max-width:370px){:is(#analysisContent,#periodCompareView) .pc .pc-period{padding:7px}:is(#analysisContent,#periodCompareView) .pc .pc-panel-body{padding:8px}:is(#analysisContent,#periodCompareView) .pc .pc-perf-card{padding:7px}:is(#analysisContent,#periodCompareView) .pc .pc-perf-card strong{font-size:15px}}
+:is(#analysisContent,#periodCompareView) .pc [data-pc-panel="advanced"]>summary{min-height:44px;padding:8px 10px}
+:is(#analysisContent,#periodCompareView) .pc [data-pc-panel="advanced"]>summary strong{font-size:12px}
+
+
+/* Full-screen comparison, with no inherited nested analysis-card padding. */
+#periodCompareView .period-compare-page{display:grid;gap:12px;min-width:0;width:100%;padding:0}
+#periodCompareView .period-compare-back{display:inline-flex;align-items:center;gap:5px;width:max-content;max-width:100%;min-height:44px;color:#a2a79c!important;text-decoration:none;font-size:14px;font-weight:650}
+#periodCompareView .period-compare-back>svg{display:block;width:18px!important;height:18px!important;flex:0 0 18px!important;fill:none;stroke:currentColor}
+#periodCompareView #periodCompareHeading{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
+#periodCompareView #periodCompareContent{min-width:0;width:100%}
+#periodCompareView .phase2-chevron-svg{display:block!important;width:18px!important;height:18px!important;flex:0 0 18px!important;margin:0!important;padding:0!important;transform:none!important;fill:none;stroke:currentColor}
+#periodCompareView .pc select{background-position:right 12px center!important;padding-right:32px!important}
+#analysisContent>.phase2-section-link{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:67px;padding:12px;cursor:pointer;min-width:0;text-align:left;text-decoration:none!important;color:inherit!important}
+#analysisContent>.phase2-section-link:focus-visible,#periodCompareView .period-compare-back:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px}
+@media(max-width:340px){#analysisContent>.phase2-section-link{padding:10px;gap:7px}}

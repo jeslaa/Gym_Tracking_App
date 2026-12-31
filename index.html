@@ -14,27 +14,31 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=131">
-  <link rel="stylesheet" href="mobile.css?v=131">
-  <link rel="stylesheet" href="auth.css?v=131">
-  <link rel="stylesheet" href="language.css?v=131">
-  <script src="i18n.js?v=131" defer></script>
-  <script src="analysis-engine.js?v=131" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=131">
-  <link rel="stylesheet" href="phase2-details.css?v=131">
-  <link rel="stylesheet" href="phase2-volume.css?v=131">
-  <script src="analysis-phase2-engine.js?v=131" defer></script>
-  <script src="phase2-details.js?v=131" defer></script>
-  <script src="phase2-volume.js?v=131" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=131">
-  <link rel="stylesheet" href="training-phases.css?v=131">
-  <script src="training-phases.js?v=131" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=131">
-  <link rel="stylesheet" href="period-compare.css?v=131">
-  <script src="training-period-engine.js?v=131" defer></script>
-  <script src="period-compare.js?v=131" defer></script>
-  <script src="cardio.js?v=131" defer></script>
-  <script src="app.js?v=131" defer></script>
+  <link rel="stylesheet" href="styles.css?v=132">
+  <link rel="stylesheet" href="mobile.css?v=132">
+  <link rel="stylesheet" href="auth.css?v=132">
+  <link rel="stylesheet" href="language.css?v=132">
+  <script src="i18n.js?v=132" defer></script>
+  <script src="analysis-engine.js?v=132" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=132">
+  <link rel="stylesheet" href="phase2-details.css?v=132">
+  <link rel="stylesheet" href="phase2-volume.css?v=132">
+  <script src="analysis-phase2-engine.js?v=132" defer></script>
+  <script src="phase2-details.js?v=132" defer></script>
+  <script src="phase2-volume.js?v=132" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=132">
+  <link rel="stylesheet" href="training-phases.css?v=132">
+  <script src="training-phases.js?v=132" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=132">
+  <link rel="stylesheet" href="period-compare.css?v=132">
+  <script src="training-period-engine.js?v=132" defer></script>
+  <script src="period-compare.js?v=132" defer></script>
+  <script src="cardio.js?v=132" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=132">
+  <script src="template-cardio.js?v=132" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=132">
+  <script src="cardio-plans.js?v=132" defer></script>
+  <script src="app.js?v=132" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -247,6 +251,7 @@
       </section>
     </div>
 
+    <div id="cardioPlansView" class="view cardio-plans-view" hidden><section id="cardioPlansScreen"></section></div>
     <div id="cardioView" class="view cardio-view" hidden><section id="cardioScreen"></section></div>
     <dialog id="cardioDialog" aria-labelledby="cardioDialogTitle"><div id="cardioDialogContent"></div></dialog>
     <div id="templateRunView" class="view template-run-view" hidden>
@@ -267,6 +272,7 @@
           </span>
         </div>
         <div id="templateRunList" class="template-run-list"></div>
+        <section id="templateRunCardio" aria-label="Cardio" hidden></section>
         <button id="templateAddSwapExerciseBtn" class="template-add-swap-btn" type="button" data-template-add-swap-exercise aria-haspopup="dialog">
           <span class="template-add-swap-icon" aria-hidden="true">+</span>
           <span><!--i18n:New / replace exercise-->Ny / byt övning</span>
@@ -308,6 +314,16 @@
           <h2 id="analysisHeading" tabindex="-1"><!--i18n:Analysis-->Analys</h2>
         </div>
         <div id="analysisContent" class="analysis-content phase2-dashboard"></div>
+      </section>
+    </div>
+
+    <div id="periodCompareView" class="view period-compare-view" hidden>
+      <section class="period-compare-page" aria-labelledby="periodCompareHeading">
+        <a class="period-compare-back" href="#/analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6 9 12 15 18"/></svg><!--i18n:Analysis-->Analys</a>
+        <div class="section-heading">
+          <h2 id="periodCompareHeading" tabindex="-1"><!--i18n:Period comparison-->Periodjämförelse</h2>
+        </div>
+        <div id="periodCompareContent"></div>
       </section>
     </div>
 
@@ -907,6 +923,7 @@
           <p class="template-set-help"><!--i18n:Optional: choose the number of sets. Auto uses the last workout (otherwise 3 sets). Stored per device.-->Valfritt: välj antal set. Auto använder senaste passet (annars 3 set). Sätts per enhet.</p>
           <div id="templateSelectedList" class="template-selected-list"></div>
         </div>
+        <details id="templateCardio" class="template-cardio"></details>
         <div class="template-picker-wrap">
           <h3><!--i18n:Choose exercises-->Välj övningar</h3>
           <div id="templateExercisePicker" class="template-exercise-picker"></div>

@@ -1,0 +1,65 @@
+/* Recurring cardio plans, isolated from the strength and cardio log views. */
+#cardioPlansScreen .cp-screen{display:grid;gap:12px;min-width:0;color:#f5f7f3}
+#cardioPlansScreen .cp-screen svg.cp-chevron{width:20px!important;height:20px!important;display:block!important;min-width:20px!important;max-width:20px!important;flex:0 0 20px!important;padding:0!important;margin:0!important;align-self:center;fill:none;stroke:currentColor}
+#cardioPlansScreen .cp-back{display:flex;align-items:center;gap:6px;min-height:44px;width:max-content;color:#b7ef45!important;font-size:13px;font-weight:700;text-decoration:none}
+#cardioPlansScreen .cp-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#cardioPlansScreen .cp-heading h2{margin:0!important;font-size:25px;min-width:0;overflow-wrap:anywhere}
+#cardioPlansScreen .cp-heading button{flex:none}
+#cardioPlansScreen button{min-height:44px;max-width:100%;font-size:14px;box-sizing:border-box}
+#cardioPlansScreen .cp-help,#cardioPlansScreen .cp-empty,#cardioPlansScreen .cp-message{margin:0;color:#a8afa1;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#cardioPlansScreen .cp-message:empty{display:none}
+#cardioPlansScreen .cp-list{display:grid;gap:6px;min-width:0}
+#cardioPlansScreen .cp-row{display:flex;align-items:center;gap:9px;min-width:0;min-height:66px;width:100%;padding:11px 12px;text-align:left;background:#171a15;border:1px solid #333a30;border-radius:12px;color:#f5f7f3}
+#cardioPlansScreen .cp-row-main{flex:1;min-width:0;overflow-wrap:anywhere;display:grid;gap:4px}
+#cardioPlansScreen .cp-row-main span,#cardioPlansScreen .cp-row-main small{color:#a8afa1;font-size:12px}
+#cardioPlansScreen .cp-row b{white-space:nowrap;color:#b7ef45;font-size:13px}
+#cardioPlansScreen .cp-row>svg{color:#a8afa1}
+#cardioPlansScreen .cp-form{display:grid;gap:12px;min-width:0;margin:0;padding:13px;border:1px solid #333a30;border-radius:12px;background:#141613}
+#cardioPlansScreen .cp-form label{display:grid;gap:5px;color:#a8afa1;font-size:13px;min-width:0}
+#cardioPlansScreen .cp-form label[hidden]{display:none!important}
+#cardioPlansScreen .cp-form :is(input:not([type=checkbox]),select){width:100%;max-width:100%;min-width:0;min-height:44px;box-sizing:border-box;font-size:16px!important;padding:9px;background:#1a1e17;border:1px solid #343a2e;border-radius:10px;color:#f5f7f3}
+#cardioPlansScreen .cp-form select{padding-right:36px!important;background-position:right 12px center!important}
+#cardioPlansScreen .cp-settings{min-width:0;border:1px solid #333a30;border-radius:10px;padding:0}
+#cardioPlansScreen .cp-settings summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;list-style:none;cursor:pointer;font-size:13px;color:#d4dacf}
+#cardioPlansScreen .cp-settings summary::-webkit-details-marker{display:none}
+#cardioPlansScreen .cp-settings summary::marker{content:''}
+#cardioPlansScreen .cp-settings[open] summary svg{rotate:180deg}
+#cardioPlansScreen .cp-settings:not([open]) .cp-grid{display:none}
+#cardioPlansScreen .cp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 10px 10px}
+#cardioPlansScreen fieldset{margin:0;padding:0;border:0;min-width:0}
+#cardioPlansScreen legend{padding:0;margin-bottom:8px;font-size:13px;color:#d4dacf;font-weight:650}
+#cardioPlansScreen .cp-days{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0}
+#cardioPlansScreen .cp-day{display:grid;position:relative;place-items:center;min-height:44px;margin:0;cursor:pointer}
+#cardioPlansScreen .cp-day input{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;margin:0;opacity:0;cursor:pointer}
+#cardioPlansScreen .cp-day span{width:100%;height:100%;display:grid;place-items:center;box-sizing:border-box;border:1px solid #343a2e;border-radius:9px;font-weight:650;background:#1a1e17;color:#e3e7dd}
+#cardioPlansScreen .cp-day input:checked+span{background:#26331a;color:#b7ef45;border-color:#53692f}
+#cardioPlansScreen .cp-day input:focus-visible+span{outline:2px solid #b7ef45;outline-offset:2px}
+#cardioPlansScreen .cp-templates{display:grid;gap:6px;max-height:236px;overflow:auto;min-width:0}
+#cardioPlansScreen .cp-template{display:flex!important;align-items:center;gap:10px;min-height:44px;padding:7px 10px;background:#1a1e17;border:1px solid #343a2e;border-radius:9px;cursor:pointer}
+#cardioPlansScreen .cp-template input{appearance:auto!important;accent-color:#b7ef45;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0!important;padding:0!important;flex:none}
+#cardioPlansScreen .cp-template span{font-size:13px;color:#e3e7dd;overflow-wrap:anywhere}
+#cardioPlansScreen .cp-template small{display:block;color:#a8afa1;font-size:11px;margin-top:3px}
+#cardioPlansScreen .cp-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#cardioPlansScreen .cp-error{font-size:13px;color:#ff9d8a;margin:0}
+#cardioPlansScreen .cp-error:empty{display:none}
+#cardioPlansScreen .cp-danger{color:var(--danger,#ff9d8a)!important;border-color:#603d34!important;margin-top:5px}
+#cardioPlansScreen .cp-undo,#cardioPlansScreen .cp-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-size:12px}
+#cardioPlansScreen .cp-undo{padding:8px 10px;background:#20251a;border:1px solid #333a30;border-radius:10px}
+#cardioPlansScreen :is(button,input,select,summary,a):focus-visible{outline:2px solid #b7ef45;outline-offset:2px}
+@media(max-width:360px){#cardioPlansScreen .cp-heading h2{font-size:22px}#cardioPlansScreen .cp-form{padding:11px}#cardioPlansScreen .cp-row{gap:7px}}
+#cardioPlansScreen .cp-list-card{display:flex;align-items:center;gap:6px;min-width:0;padding:0 8px 0 0;background:#171a15;border:1px solid #333a30;border-radius:12px}
+#cardioPlansScreen .cp-list-card .cp-row{flex:1;background:transparent;border:0;padding:11px 8px 11px 12px}
+#cardioPlansScreen .cp-list-card .cp-log{flex:none;padding:7px 10px;font-size:12px!important;color:#b7ef45!important}
+#cardioPlansScreen .cp-list-card:not(:has(.cp-log)){padding-right:0}
+
+/* Suggestions only: one row per matching plan, actual logs remain manual. */
+body .cardio-plan-suggestions{display:grid;min-width:0;gap:6px;border-top:1px solid #30362a;padding-top:8px;margin-top:3px}
+body #templateRunCardio .cardio-plan-suggestions{border:1px solid #30362a;border-radius:12px;background:#1a1e16;padding:10px;margin:6px 0}
+body .cardio-plan-suggestions h3{margin:0;color:#a2a79c;font-size:12px;font-weight:650}
+body .cardio-plan-suggestion-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+body .cardio-plan-suggestion-row>span:first-child{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere;flex:1}
+body .cardio-plan-suggestion-row strong{font-size:14px;color:#f3f5ef;font-weight:650}
+body .cardio-plan-suggestion-row small{font-size:12px;color:#a2a79c}
+body .cardio-plan-suggestion-row button,body .cardio-plan-more{min-height:44px!important;min-width:44px!important;border-radius:10px!important}
+body .cardio-plan-suggestion-row button{color:#b7ef45!important;flex-shrink:0}
+body .cardio-plan-suggestion-row .cardio-plan-done{color:#b7ef45;font-size:12px;font-weight:650;white-space:nowrap;flex-shrink:0}

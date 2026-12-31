@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='131';
+  const APP_VERSION='132';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -743,6 +743,7 @@
 
   const MAX_TRAINING_PHASES = 500;
   const MAX_CARDIO_ENTRIES = 20000;
+  const MAX_CARDIO_PLANS = 500;
   const CARDIO_ACTIVITY_IDS = Object.freeze(['treadmill_walk','treadmill_run','bike','stair_climber','elliptical','rower','outdoor_walk','outdoor_run','other']);
   const CARDIO_NUMERIC_FIELDS = Object.freeze({speedKmh:[0,100], inclinePercent:[-30,100], level:[0,1000], distanceKm:[0,1000]});
 
@@ -805,9 +806,46 @@
       ids.add(item.id);
       entries.push({id:item.id,date:item.date,activity:item.activity,
         ...(item.customName?.trim() ? {customName:item.customName.trim()} : {}),durationMinutes:item.durationMinutes,
-        ...fields,...(item.note?.trim() ? {note:item.note.trim()} : {}),createdAt:item.createdAt,updatedAt:item.updatedAt});
+        ...fields,...(item.note?.trim() ? {note:item.note.trim()} : {}),...cardioEntryLinks(item),createdAt:item.createdAt,updatedAt:item.updatedAt});
     }
     return entries;
+  }
+
+  function cardioEntryLinks(item) {
+    const planId=validRecordId(item?.planId) ? item.planId : null;
+    const templateId=validRecordId(item?.templateId) ? item.templateId : null;
+    const templateName=templateId && typeof item?.templateName==='string' && item.templateName.length<=80 ? item.templateName.trim() : '';
+    return {...(planId ? {planId} : {}),...(templateId ? {templateId} : {}),...(templateName ? {templateName} : {})};
+  }
+  function sanitizeCardioPlans(raw) {
+    const plans=[], ids=new Set();
+    if (!Array.isArray(raw)) return plans;
+    for (const item of raw) {
+      if (plans.length>=MAX_CARDIO_PLANS) break;
+      if (!isPlainObject(item) || !validRecordId(item.id) || ids.has(item.id)
+          || !CARDIO_ACTIVITY_IDS.includes(item.activity)
+          || (item.customName !== undefined && (item.activity !== 'other' || !validOptionalRecordText(item.customName,80)))
+          || (item.durationMinutes !== undefined && (!Number.isInteger(item.durationMinutes) || item.durationMinutes<1 || item.durationMinutes>1440))
+          || !Array.isArray(item.weekdays) || item.weekdays.length>7 || new Set(item.weekdays).size!==item.weekdays.length
+          || !item.weekdays.every(day=>Number.isInteger(day)&&day>=0&&day<=6)
+          || !Array.isArray(item.templateIds) || item.templateIds.length>500 || new Set(item.templateIds).size!==item.templateIds.length
+          || !item.templateIds.every(validRecordId)
+          || !validRecordTimestamp(item.createdAt) || !validRecordTimestamp(item.updatedAt)) continue;
+      const fields={}; let invalid=false;
+      for (const [field,[min,max]] of Object.entries(CARDIO_NUMERIC_FIELDS)) {
+        if (item[field]===undefined) continue;
+        if (!Number.isFinite(item[field]) || item[field]<min || item[field]>max) { invalid=true; break; }
+        fields[field]=item[field];
+      }
+      if (invalid) continue;
+      ids.add(item.id);
+      plans.push({id:item.id,activity:item.activity,
+        ...(item.customName?.trim()?{customName:item.customName.trim()}:{}),
+        ...(item.durationMinutes!==undefined?{durationMinutes:item.durationMinutes}:{}),
+        ...fields,weekdays:[...item.weekdays],templateIds:[...item.templateIds],
+        createdAt:item.createdAt,updatedAt:item.updatedAt});
+    }
+    return plans;
   }
 
   function sanitizeData(raw) {
@@ -956,7 +994,7 @@
       : (exercises[0]?.id ?? null);
 
     return { exercises, workouts: mergedWorkouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights,
-      trainingPhases: sanitizeTrainingPhases(raw.trainingPhases), cardioEntries: sanitizeCardioEntries(raw.cardioEntries) };
+      trainingPhases: sanitizeTrainingPhases(raw.trainingPhases), cardioEntries: sanitizeCardioEntries(raw.cardioEntries), cardioPlans: sanitizeCardioPlans(raw.cardioPlans) };
   }
 
   let homeTemplateId = null;
@@ -986,7 +1024,7 @@
     }
     return { list: today.concat(other), today };
   }
-  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [] };
+  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [], cardioPlans: [] };
 
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
@@ -1044,7 +1082,7 @@
   }
 
   function compactBodyWeight(entry) { return { i: entry.id, d: entry.date, w: entry.weight }; }
-  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null, bodyWeights = [], trainingPhases = [], cardioEntries = []) {
+  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null, bodyWeights = [], trainingPhases = [], cardioEntries = [], cardioPlans = []) {
     return sanitizeData({
       exercises: exercises.map((item) => ({
         id: item.i,
@@ -1080,7 +1118,7 @@
       selectedExerciseId,
       bodyWeights: (Array.isArray(bodyWeights) ? bodyWeights : []).map((item) =>
         isPlainObject(item) && item.i ? { id: item.i, date: item.d, weight: item.w } : item),
-      trainingPhases, cardioEntries,
+      trainingPhases, cardioEntries, cardioPlans,
     });
   }
 
@@ -1097,7 +1135,7 @@
           localStorage.removeItem(STORAGE_KEY);
         } catch { /* backup is best effort */ }
       }
-      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [] };
+      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [], cardioPlans: [] };
     }
   }
 
@@ -1142,12 +1180,56 @@
   const METADATA_DB_NAME = profileKey('gymlogg-metadata-db');
   const METADATA_FALLBACK_KEY = profileKey('gymlogg-metadata-v1');
   const METADATA_MARKER_KEY = profileKey('gymlogg-metadata-revision-v1');
+  const PLANNING_KEY = 'planning-v6';
+  const PLANNING_FALLBACK_KEY = profileKey('gymlogg-cardio-planning-v6');
+  const PLANNING_MARKER_KEY = profileKey('gymlogg-cardio-planning-revision-v6');
   let metadataDb = null, metadataState = null, metadataUnavailable = false;
 
-  function metadataRecord(value, revision = 0) {
+  function metadataRecord(value, revision = 0, planningRevision = value?.planningRevision ?? 0) {
     return {k:'data', revision:Number.isSafeInteger(revision) && revision >= 0 ? revision : 0,
+      planningRevision:Number.isSafeInteger(planningRevision) && planningRevision >= 0 ? planningRevision : 0,
       trainingPhases:sanitizeTrainingPhases(value?.trainingPhases),
-      cardioEntries:sanitizeCardioEntries(value?.cardioEntries)};
+      cardioEntries:sanitizeCardioEntries(value?.cardioEntries),cardioPlans:sanitizeCardioPlans(value?.cardioPlans)};
+  }
+  // Old v130/131 clients write only the 'data' record. A separate v6 key
+  // therefore keeps reusable plans and links safe without changing DB version.
+  function planningRecord(value,revision=0) {
+    return {k:PLANNING_KEY,revision:Number.isSafeInteger(revision)&&revision>=0?revision:0,
+      cardioPlans:sanitizeCardioPlans(value?.cardioPlans),
+      links:sanitizeCardioEntries(value?.cardioEntries).flatMap(entry=>{
+        const links=cardioEntryLinks(entry);
+        return Object.keys(links).length?[{id:entry.id,date:entry.date,...links}]:[];
+      })};
+  }
+  function validPlanningRecord(row) {
+    return isPlainObject(row) && Number.isSafeInteger(row.revision) && row.revision>=0
+      && Array.isArray(row.cardioPlans) && Array.isArray(row.links);
+  }
+  function sanitizePlanningRecord(row) {
+    const links=[], seen=new Set();
+    for (const item of row.links) {
+      if (links.length>=MAX_CARDIO_ENTRIES) break;
+      if (!isPlainObject(item) || !validRecordId(item.id) || !validRecordDate(item.date) || seen.has(item.id)) continue;
+      const fields=cardioEntryLinks(item);
+      if (!Object.keys(fields).length) continue;
+      seen.add(item.id); links.push({id:item.id,date:item.date,...fields});
+    }
+    return {k:PLANNING_KEY,revision:row.revision,cardioPlans:sanitizeCardioPlans(row.cardioPlans),links};
+  }
+  function planningMirror(record) {
+    return record?.planningRevision>0 ? planningRecord(record,record.planningRevision) : null;
+  }
+  function applyPlanning(record,planning) {
+    const links=new Map(planning.links.map(link=>[link.id,link]));
+    // Never resurrect entries, never copy a link onto an entry that a legacy
+    // client moved to a different date. Empty planning record clears all links.
+    record.cardioEntries=record.cardioEntries.map(entry=>{
+      const {planId,templateId,templateName,...base}=entry;
+      const old=links.get(entry.id);
+      return old?.date===entry.date?{...base,...cardioEntryLinks(old)}:base;
+    });
+    record.cardioPlans=sanitizeCardioPlans(planning.cardioPlans);
+    record.planningRevision=planning.revision;
   }
   function validMetadataRecord(value) {
     return isPlainObject(value) && Number.isSafeInteger(value.revision) && value.revision >= 0
@@ -1171,9 +1253,15 @@
       return validMetadataRecord(row) ? metadataRecord(row,row.revision) : null;
     } catch { return null; }
   }
-  function metadataMarker() {
+  function planningLocalFallback() {
     try {
-      const revision = Number(localStorage.getItem(METADATA_MARKER_KEY) || 0);
+      const row=JSON.parse(localStorage.getItem(PLANNING_FALLBACK_KEY)||'null');
+      return validPlanningRecord(row)?sanitizePlanningRecord(row):null;
+    } catch { return null; }
+  }
+  function metadataMarker(key=METADATA_MARKER_KEY) {
+    try {
+      const revision = Number(localStorage.getItem(key) || 0);
       return Number.isSafeInteger(revision) && revision > 0 ? revision : 0;
     } catch { return 0; }
   }
@@ -1184,48 +1272,73 @@
       await new Promise((resolve,reject) => {
         const tx = metadataDb.transaction('records','readwrite');
         tx.objectStore('records').put(record);
+        tx.objectStore('records').put(planningRecord(record,record.planningRevision));
         tx.oncomplete = resolve;
         tx.onerror = tx.onabort = () => reject(tx.error || new Error('Metadata write failed'));
       });
       // A stale local fallback must never win over the current revision.
-      try { localStorage.removeItem(METADATA_FALLBACK_KEY); } catch { /* revision wins */ }
+      try { localStorage.removeItem(METADATA_FALLBACK_KEY); localStorage.removeItem(PLANNING_FALLBACK_KEY); } catch { /* revision wins */ }
     } else {
-      localStorage.setItem(METADATA_FALLBACK_KEY,JSON.stringify(record));
+      const old=localStorage.getItem(METADATA_FALLBACK_KEY), oldPlanning=localStorage.getItem(PLANNING_FALLBACK_KEY);
+      try {
+        localStorage.setItem(METADATA_FALLBACK_KEY,JSON.stringify(record));
+        localStorage.setItem(PLANNING_FALLBACK_KEY,JSON.stringify(planningRecord(record,record.planningRevision)));
+      } catch (error) {
+        if (old===null) localStorage.removeItem(METADATA_FALLBACK_KEY); else localStorage.setItem(METADATA_FALLBACK_KEY,old);
+        if (oldPlanning===null) localStorage.removeItem(PLANNING_FALLBACK_KEY); else localStorage.setItem(PLANNING_FALLBACK_KEY,oldPlanning);
+        throw error;
+      }
     }
-    try { localStorage.setItem(METADATA_MARKER_KEY,String(record.revision)); } catch { /* authoritative record already saved */ }
+    try { localStorage.setItem(METADATA_MARKER_KEY,String(record.revision)); localStorage.setItem(PLANNING_MARKER_KEY,String(record.planningRevision)); } catch { /* authoritative record already saved */ }
   }
   async function initMetadata(mirror) {
-    const fallback = metadataLocalFallback();
-    let sidecar = null;
+    const fallback=metadataLocalFallback(), planningFallback=planningLocalFallback();
+    let sidecar=null, planningSidecar=null;
     try {
-      metadataDb = await openMetadataDatabase();
-      const row = await idbRequest(metadataDb.transaction('records','readonly').objectStore('records').get('data'));
-      if (validMetadataRecord(row)) sidecar = metadataRecord(row,row.revision);
+      metadataDb=await openMetadataDatabase();
+      const store=metadataDb.transaction('records','readonly').objectStore('records');
+      const [row,planning]=await Promise.all([idbRequest(store.get('data')),idbRequest(store.get(PLANNING_KEY))]);
+      if (validMetadataRecord(row)) sidecar=metadataRecord(row,row.revision);
+      if (validPlanningRecord(planning)) planningSidecar=sanitizePlanningRecord(planning);
     } catch {
       try { metadataDb?.close(); } catch { /* unavailable */ }
-      metadataDb = null;
+      metadataDb=null;
     }
-    // Highest committed/recoverable revision wins, with sidecar preferred
-    // over a mirror on ties. The marker detects an unavailable newer copy.
-    const candidates = [sidecar,fallback,mirror].filter(validMetadataRecord);
+    // Base and v6 revisions are separate: an old client's more recent cardio
+    // save is authoritative for entries, but cannot supersede the planning key.
+    const candidates=[sidecar,fallback,mirror].filter(validMetadataRecord);
     candidates.sort((a,b)=>b.revision-a.revision);
-    const latest = candidates[0] || metadataRecord(data);
-    metadataState = metadataRecord(latest,latest.revision);
-    if (metadataMarker() > metadataState.revision) {
-      metadataUnavailable = true;
-      showToast(t('Träningsfaser och kondition kunde inte läsas. Ladda om innan du sparar eller synkar.', 'Training phases and cardio could not be loaded. Reload before saving or syncing.'));
+    const latest=candidates[0] || metadataRecord(data);
+    metadataState=metadataRecord(latest,latest.revision);
+    const planningCandidates=[planningSidecar,planningFallback,planningMirror(sidecar),planningMirror(fallback),planningMirror(mirror)].filter(validPlanningRecord);
+    planningCandidates.sort((a,b)=>b.revision-a.revision);
+    let planning=planningCandidates[0];
+    if (!planning) {
+      // Before v6 there are no links. A legacy JSON migration may nevertheless
+      // already include a v6 export; preserve its explicitly supplied metadata.
+      planning=planningRecord(latest,0);
+    }
+    if (metadataMarker()>metadataState.revision || metadataMarker(PLANNING_MARKER_KEY)>planning.revision) {
+      metadataUnavailable=true;
+      showToast(t('Träningsfaser och kondition kunde inte läsas. Ladda om innan du sparar eller synkar.','Training phases and cardio could not be loaded. Reload before saving or syncing.'));
       return;
     }
-    if (metadataState.revision === 0) metadataState.revision = Math.max(1,Date.now());
-    if (!sidecar || sidecar.revision < metadataState.revision || (!metadataDb && !fallback)) {
-      // Migrate the current mirror/fallback without inventing phase or cardio
-      // rows. If neither storage is writable, block changes rather than
-      // treating incomplete local data as the user's intentional deletion.
+    if (metadataState.revision===0) metadataState.revision=Math.max(1,Date.now());
+    if (planning.revision===0) planning.revision=Math.max(1,Date.now());
+    applyPlanning(metadataState,planning);
+    // Prune stale links to deleted/moved entries before migrating, so a later
+    // write cannot resurrect old associations from a detached record.
+    const pruned=planningRecord(metadataState,planning.revision);
+    const planningChanged=JSON.stringify(pruned.links)!==JSON.stringify(planning.links);
+    if (planningChanged) metadataState.planningRevision=Math.max(Date.now(),planning.revision+1);
+    if (!sidecar || sidecar.revision<metadataState.revision || !planningSidecar
+        || planningSidecar.revision<metadataState.planningRevision || (!metadataDb&&(!fallback||!planningFallback))) {
       try { await writeMetadataRecord(metadataState); }
-      catch { metadataUnavailable = true; }
+      catch { metadataUnavailable=true; }
     }
-    data.trainingPhases = sanitizeTrainingPhases(metadataState.trainingPhases);
-    data.cardioEntries = sanitizeCardioEntries(metadataState.cardioEntries);
+    data.trainingPhases=sanitizeTrainingPhases(metadataState.trainingPhases);
+    data.cardioEntries=sanitizeCardioEntries(metadataState.cardioEntries);
+    data.cardioPlans=sanitizeCardioPlans(metadataState.cardioPlans);
   }
 
   async function backupMainDatabase() {
@@ -1245,7 +1358,7 @@
 
   async function readDatabase() {
     const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
-    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision] = await Promise.all([
+    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision, cardioPlans, planningRevision] = await Promise.all([
       idbRequest(tx.objectStore('exercises').getAll()),
       idbRequest(tx.objectStore('workouts').getAll()),
       idbRequest(tx.objectStore('meta').get('selected')),
@@ -1255,12 +1368,15 @@
       idbRequest(tx.objectStore('meta').get('trainingPhases')),
       idbRequest(tx.objectStore('meta').get('cardioEntries')),
       idbRequest(tx.objectStore('meta').get('metadataRevision')),
+      idbRequest(tx.objectStore('meta').get('cardioPlans')),
+      idbRequest(tx.objectStore('meta').get('planningRevision')),
     ]);
     return {
       exercises, workouts, selectedExerciseId: selected?.v ?? null,
       templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null, bodyWeights: bodyWeights?.v ?? [],
       trainingPhases: trainingPhases?.v ?? [], cardioEntries: cardioEntries?.v ?? [],
-      metadataPresent: Boolean(trainingPhases || cardioEntries || metadataRevision), metadataRevision:metadataRevision?.v ?? 0,
+      cardioPlans:cardioPlans?.v ?? [], planningRevision:planningRevision?.v ?? 0,
+      metadataPresent: Boolean(trainingPhases || cardioEntries || metadataRevision || cardioPlans || planningRevision), metadataRevision:metadataRevision?.v ?? 0,
     };
   }
 
@@ -1282,6 +1398,8 @@
       meta.put({ k: 'trainingPhases', v: metadata.trainingPhases });
       meta.put({ k: 'cardioEntries', v: metadata.cardioEntries });
       meta.put({ k: 'metadataRevision', v: metadata.revision });
+      meta.put({k:'cardioPlans',v:metadata.cardioPlans});
+      meta.put({k:'planningRevision',v:metadata.planningRevision});
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => reject(tx.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
       tx.onabort = () => reject(tx.error || new Error(t('IndexedDB avbruten', 'IndexedDB aborted')));
@@ -1297,7 +1415,7 @@
       a: data.activeTemplateSession || null,
       s: data.selectedExerciseId,
       b: (data.bodyWeights || []).map(compactBodyWeight),
-      p: data.trainingPhases || [], c: data.cardioEntries || [],
+      p: data.trainingPhases || [], c: data.cardioEntries || [], cp:data.cardioPlans || [],
     };
     const bytes = new Blob([JSON.stringify(compact)]).size;
     const kb = bytes / 1024;
@@ -1315,10 +1433,14 @@
     try {
       if (metadataUnavailable) throw new Error('Metadata unavailable');
       const current = metadataState || metadataRecord(data);
-      const next = metadataRecord(data,current.revision);
+      const next = metadataRecord(data,current.revision,current.planningRevision);
       const changed = JSON.stringify(next.trainingPhases) !== JSON.stringify(current.trainingPhases)
-        || JSON.stringify(next.cardioEntries) !== JSON.stringify(current.cardioEntries);
-      if (changed) next.revision = Math.max(Date.now(),current.revision+1);
+        || JSON.stringify(next.cardioEntries) !== JSON.stringify(current.cardioEntries)
+        || JSON.stringify(next.cardioPlans) !== JSON.stringify(current.cardioPlans);
+      if (changed) {
+        next.revision=Math.max(Date.now(),current.revision+1);
+        next.planningRevision=Math.max(next.revision,current.planningRevision+1);
+      }
       // The main DB and sidecar cannot share an IndexedDB transaction. Keep
       // the previous raw local stores only for metadata-changing operations;
       // commit the main mirror, then the authoritative record. On failure
@@ -1326,7 +1448,7 @@
       let backup = null;
       if (changed) backup = usingIndexedDb && db ? await backupMainDatabase() : localStorage.getItem(STORAGE_KEY);
       if (usingIndexedDb && db) await writeDatabase(next);
-      else localStorage.setItem(STORAGE_KEY,JSON.stringify({...sanitizeData(data),metadataRevision:next.revision}));
+      else localStorage.setItem(STORAGE_KEY,JSON.stringify({...sanitizeData(data),metadataRevision:next.revision,planningRevision:next.planningRevision}));
       if (changed) {
         try { await writeMetadataRecord(next); }
         catch (error) {
@@ -1356,20 +1478,23 @@
       if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId
           || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length || stored.metadataPresent) {
         data = expandData(stored.exercises,stored.workouts,stored.selectedExerciseId,
-          stored.templates,stored.activeTemplateSession,stored.bodyWeights,stored.trainingPhases,stored.cardioEntries);
-        if (stored.metadataPresent) mirror = metadataRecord(data,stored.metadataRevision);
+          stored.templates,stored.activeTemplateSession,stored.bodyWeights,stored.trainingPhases,stored.cardioEntries,stored.cardioPlans);
+        if (stored.metadataPresent) mirror = metadataRecord(data,stored.metadataRevision,stored.planningRevision);
       } else {
         const legacy = parseLegacyData();
         if (legacy) { data=legacy; migrateLegacy=true; }
       }
     } catch {
       usingIndexedDb=false; db=null;
-      data=parseLegacyData() || {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[]};
+      data=parseLegacyData() || {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[],cardioPlans:[]};
     }
     if (!mirror) {
-      let revision=0;
-      try { revision=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')?.metadataRevision ?? 0; } catch { /* legacy */ }
-      mirror=metadataRecord(data,revision);
+      let revision=0, planningRevision=0;
+      try {
+        const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
+        revision=raw?.metadataRevision??0; planningRevision=raw?.planningRevision??0;
+      } catch { /* legacy */ }
+      mirror=metadataRecord(data,revision,planningRevision);
     }
     await initMetadata(mirror);
     if (migrateLegacy && !metadataUnavailable) {
@@ -1377,7 +1502,7 @@
         await writeDatabase(metadataState);
         const verified=await readDatabase();
         if (verified.exercises.length !== data.exercises.length || verified.workouts.length !== data.workouts.length
-            || verified.trainingPhases.length !== data.trainingPhases.length || verified.cardioEntries.length !== data.cardioEntries.length) {
+            || verified.trainingPhases.length !== data.trainingPhases.length || verified.cardioEntries.length !== data.cardioEntries.length || verified.cardioPlans.length!==data.cardioPlans.length) {
           throw new Error(t('Migreringen kunde inte verifieras','Could not verify migration'));
         }
         try { localStorage.removeItem(STORAGE_KEY); } catch { /* migrated */ }
@@ -1449,6 +1574,7 @@
     data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
     data.trainingPhases = sanitizeTrainingPhases(data.trainingPhases);
     data.cardioEntries = sanitizeCardioEntries(data.cardioEntries);
+    data.cardioPlans = sanitizeCardioPlans(data.cardioPlans);
     data.activeTemplateSession = data.activeTemplateSession || null;
     historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
     if (!await saveData()) return;
@@ -2930,6 +3056,7 @@
   // Fas 2: dashboard byggs en gång. Endast Översikt beräknas omedelbart;
   // övriga moduler renderas vid öppning, med gemensamt periodfilter.
   const phase2State = {period:'3',from:'',to:''};
+  let analysisPeriodReturnScroll = 0;
   const phase2Sections = [
     ['progress','Övningsprogression','Exercise progress','Prestation över tid','Performance over time','<path d="M4 20V4m0 16h16M8 15l4-5 4 2 4-6"/>'],
     ['volume','Träningsvolym','Training volume','Set, muskelgrupper och frekvens','Sets, muscle groups and frequency','<path d="M5 20V13h4v7m3 0V7h4v13m3 0V3h3"/>'],
@@ -2963,7 +3090,13 @@
       <form id="phase2CustomRange" class="phase2-custom-range" hidden><label>${t('Från','From')}<input id="phase2From" type="date" required></label><label>${t('Till','To')}<input id="phase2To" type="date" required></label><button class="primary" type="submit">${t('Visa period','Apply period')}</button><p id="phase2RangeError" role="alert"></p></form>
       <section class="phase2-overview" aria-labelledby="phase2OverviewHeading"><h3 id="phase2OverviewHeading">${t('Översikt','Overview')}</h3><div id="phase2OverviewGrid" class="phase2-overview-grid"></div><p id="phase2Coverage" class="phase2-note"></p></section>
       <p class="phase2-section-label">${t('Träningsanalys','Training analysis')}</p>
-      ${phase2Sections.map(([key,sv,en,descriptionSv,descriptionEn,path])=>`<details class="phase2-section" data-phase2-key="${key}"><summary><span class="phase2-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${path}</svg></span><span class="phase2-section-title"><strong>${t(sv,en)}</strong><small>${t(descriptionSv,descriptionEn)}</small></span><span class="phase2-section-chevron" aria-hidden="true"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9 12 15 18 9"/></svg></span></summary><div class="phase2-section-body" data-phase2-body="${key}"></div></details>`).join('')}`;
+      ${phase2Sections.map(([key,sv,en,descriptionSv,descriptionEn,path])=>{
+        const icon=`<span class="phase2-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${path}</svg></span>`;
+        const title=`<span class="phase2-section-title"><strong>${t(sv,en)}</strong><small>${t(descriptionSv,descriptionEn)}</small></span>`;
+        const chevron=direction=>`<span class="phase2-section-chevron" aria-hidden="true"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${direction}"/></svg></span>`;
+        if(key==='compare')return `<a class="phase2-section phase2-section-link" href="#/analysis/period" data-phase2-key="compare">${icon}${title}${chevron('M9 6 15 12 9 18')}</a>`;
+        return `<details class="phase2-section" data-phase2-key="${key}"><summary>${icon}${title}${chevron('M6 9 12 15 18 9')}</summary><div class="phase2-section-body" data-phase2-body="${key}"></div></details>`;
+      }).join('')}`;
     root.querySelectorAll('details.phase2-section').forEach(section=>section.addEventListener('toggle',()=>{
       const host=section.querySelector('[data-phase2-body]');
       if(section.open && currentView==='analysis')renderPhase2Section(section.dataset.phase2Key,host,phase2Context());
@@ -3030,6 +3163,14 @@
     if(globalThis.GymloggPhase2Details){globalThis.GymloggPhase2Details.render(key,host,ctx);return;}
     host.textContent=t('Analysen kunde inte laddas. Sök efter en uppdatering under Konto.','Analysis could not load. Check for an update under Account.');
   }
+  function renderPeriodComparePage(){
+    if(currentView!=='periodCompare')return;
+    const host=$('periodCompareContent');
+    if(!host)return;
+    if(globalThis.GymloggPeriodCompare)globalThis.GymloggPeriodCompare.render(host,phase2Context());
+    else host.textContent=t('Periodjämförelsen kunde inte laddas.','Period comparison could not be loaded.');
+  }
+
   function renderPhase2Dashboard(){
     if(currentView!=='analysis')return;
     const root=initPhase2Dashboard();if(!root)return;
@@ -3580,7 +3721,80 @@
       refresh:render,profile:DATA_PROFILE,locked:()=>document.body.classList.contains('account-required'),
       getRecoveryHistory:()=>loadGarminHistory(),getGarminCache:()=>loadGarminCache()};
   }
-  function renderCardioUI() {globalThis.GymloggCardio?.render(cardioContext());}
+  function cardioPlansContext() {
+    return {...cardioContext(),showToast,toast:showToast,confirm:message=>window.confirm(message),
+      openPlanLog:plan=>globalThis.GymloggCardio?.openPlan(plan,{date:localDateString()})};
+  }
+
+  function renderCardioPlansPage() {
+    if(currentView==='cardioPlans')globalThis.GymloggCardioPlans?.render($('cardioPlansScreen'),cardioPlansContext());
+  }
+
+  function cardioSuggestionContext(surface) {
+    if(surface==='run'){
+      const session=data.activeTemplateSession;
+      if(!session||!templateById(session.templateId))return null;
+      return {date:session.date,templateIds:[session.templateId],explicitTemplateId:session.templateId};
+    }
+    const ids=homePasses().today.map(template=>template.id);
+    const session=data.activeTemplateSession;
+    if(session?.date===localDateString()&&templateById(session.templateId)&&!ids.includes(session.templateId))ids.push(session.templateId);
+    return {date:localDateString(),templateIds:ids,explicitTemplateId:null};
+  }
+
+  const cardioSuggestionPages={home:{key:'',count:3},run:{key:'',count:3}};
+  function cardioSuggestions(surface){
+    const api=globalThis.GymloggCardioPlans,context=cardioSuggestionContext(surface);
+    if(!api||!context)return [];
+    return api.matchingPlans(data.cardioPlans||[],context.date,context.templateIds);
+  }
+  function renderCardioSuggestions(){
+    const api=globalThis.GymloggCardioPlans;if(!api)return;
+    for(const surface of ['home','run']){
+      const context=cardioSuggestionContext(surface),host=surface==='home'?$('cardioHome'):$('templateRunCardio');
+      if(!host)continue;
+      host.querySelector(':scope > .cardio-plan-suggestions')?.remove();
+      const plans=cardioSuggestions(surface);
+      if(!context||!plans.length){if(surface==='run')host.hidden=true;continue;}
+      if(surface==='run')host.hidden=false;
+      const state=cardioSuggestionPages[surface],key=context.date+'|'+context.templateIds.join(',');
+      if(state.key!==key){state.key=key;state.count=3;}
+      const done=new Set((data.cardioEntries||[]).filter(row=>row.date===context.date&&row.planId).map(row=>row.planId));
+      const rows=plans.slice().sort((a,b)=>Number(done.has(a.id))-Number(done.has(b.id))).slice(0,state.count);
+      const wrapper=document.createElement('section');wrapper.className='cardio-plan-suggestions';
+      wrapper.innerHTML=`<h3>${surface==='home'?t('Planerad cardio idag','Planned cardio today'):t('Planerad cardio','Planned cardio')}</h3>${rows.map(plan=>{
+        const title=api.activityName(plan,t),settings=api.formatSettings(plan,t,UI_LOCALE);
+        const info=[Number.isInteger(plan.durationMinutes)?plan.durationMinutes+' min':'',settings].filter(Boolean).join(' · ');
+        return `<div class="cardio-plan-suggestion-row"><span><strong>${escapeHtml(title)}</strong>${info?`<small>${escapeHtml(info)}</small>`:''}</span>${done.has(plan.id)?`<span class="cardio-plan-done">${t('Loggad','Logged')} ✓</span>`:`<button type="button" class="ghost" data-cardio-suggest-plan="${escapeHtml(plan.id)}" data-cardio-suggest-surface="${surface}">${t('Logga','Log')}</button>`}</div>`;
+      }).join('')}${plans.length>rows.length?`<button class="ghost cardio-plan-more" type="button" data-cardio-suggest-more="${surface}">${t('Visa fler','Show more')} (${rows.length}/${plans.length})</button>`:''}`;
+      if(surface==='home'){const before=host.querySelector('.cardio-home-add');host.insertBefore(wrapper,before||null);}
+      else host.appendChild(wrapper);
+    }
+  }
+
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-cardio-suggest-plan],[data-cardio-suggest-more]');
+    if(!button||document.body.classList.contains('account-required'))return;
+    if(button.dataset.cardioSuggestMore){
+      const surface=button.dataset.cardioSuggestMore;
+      if(cardioSuggestionPages[surface]){cardioSuggestionPages[surface].count+=5;renderCardioSuggestions();}
+      return;
+    }
+    const surface=button.dataset.cardioSuggestSurface,context=cardioSuggestionContext(surface);
+    const plan=cardioSuggestions(surface).find(p=>p.id===button.dataset.cardioSuggestPlan);
+    if(!plan||!context)return;
+    const matched=(plan.templateIds||[]).filter(id=>context.templateIds.includes(id)&&templateById(id));
+    // Day-only home suggestions do not infer a workout. A single explicitly
+    // linked scheduled template is a proposed association, editable in the log.
+    const templateId=context.explicitTemplateId||(matched.length===1?matched[0]:null);
+    const template=templateId?templateById(templateId):null;
+    globalThis.GymloggCardio?.openPlan(plan,{date:context.date,...(template?{templateId:template.id,templateName:template.name}:{})});
+  });
+
+  function renderCardioUI() {
+    globalThis.GymloggCardio?.render(cardioContext());
+    renderCardioSuggestions();
+  }
 
   function render() {
     makeRenderIndexes();
@@ -3589,7 +3803,7 @@
         if (weekTemplatePreview && !renderWeekTemplatePreview(weekTemplatePreview)) closeTrainingDetail();
         else if (trainingDetailDate && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
       }
-      for (const renderPart of [renderCardioUI, renderHome, renderTrainingPhasesPage, renderWeekView, renderCategories, renderPhase2Dashboard, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
+      for (const renderPart of [renderCardioUI, renderHome, renderCardioPlansPage, renderTrainingPhasesPage, renderWeekView, renderCategories, renderPhase2Dashboard, renderPeriodComparePage, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
         try { renderPart(); } catch { /* keep other views rendering */ }
       }
     } finally { renderWorkoutIndex = renderDateIndex = renderExerciseIndex = renderRecordEventCache = null; }
@@ -3778,7 +3992,8 @@
       if (weekTemplatePreview) closeTrainingDetail();
     }
     if (currentView === 'trainingPhases' && view !== 'trainingPhases') globalThis.GymloggTrainingPhases?.leave($('trainingPhasesContent'));
-    if (currentView === 'cardio' && view !== 'cardio') globalThis.GymloggCardio?.leave();
+    if (view!==currentView&&($('cardioDialog')?.open||currentView==='cardio'))globalThis.GymloggCardio?.leave();
+    if (currentView==='cardioPlans'&&view!=='cardioPlans')globalThis.GymloggCardioPlans?.leave($('cardioPlansScreen'));
     if (view === 'cardio' && currentView !== 'cardio') globalThis.GymloggCardio?.reset();
     if (view === 'overview' && currentView !== view) homeTemplateId = null;
     currentView = view;
@@ -3800,19 +4015,22 @@
     if (trainingPhasesView) trainingPhasesView.hidden = view !== 'trainingPhases';
     const cardioView = $('cardioView');
     if(cardioView)cardioView.hidden=view!=='cardio';
+    const cardioPlansView=$('cardioPlansView');if(cardioPlansView)cardioPlansView.hidden=view!=='cardioPlans';
     const analysisView = els.analysisView || $('analysisView');
     const accountView = els.accountView || $('accountView');
     if (analysisView) analysisView.hidden = view !== 'analysis';
+    const periodCompareView = $('periodCompareView');
+    if (periodCompareView) periodCompareView.hidden = view !== 'periodCompare';
     if (accountView) accountView.hidden = view !== 'account';
     document.querySelectorAll('main .view').forEach((el) => { el.style.setProperty('display', el.hidden ? 'none' : 'grid', 'important'); });
     // v100: Analys bor på navStopwatch (ID oförändrat); Konto har ingen
     // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
     const activeTab = view === 'exercise' ? (returnView === 'analysis' ? 'stopwatch' : returnView === 'templateRun' ? 'templates' : returnView)
-      : view === 'cardio' ? (globalThis.GymloggCardio?.originTab()||'templates')
+      : (view === 'cardio' || view === 'cardioPlans') ? (globalThis.GymloggCardio?.originTab()||'templates')
       : view === 'templateRun' ? 'templates'
       : (view === 'week' || view === 'trainingPhases') ? 'overview'
       : view === 'weight' ? 'garmin'
-      : view === 'analysis' || view === 'stopwatch' ? 'stopwatch'
+      : view === 'analysis' || view === 'periodCompare' || view === 'stopwatch' ? 'stopwatch'
       : view === 'account' ? null
       : view;
     for (const [el, tab] of [[els.navOverview, 'overview'], [els.navCategories, 'categories'], [els.navTemplates || $('navTemplates'), 'templates'], [els.navGarmin || $('navGarmin'), 'garmin'], [els.navStopwatch, 'stopwatch']]) {
@@ -3904,6 +4122,12 @@
       });
       return;
     }
+    if(window.location.hash==='#/cardio/plans'){
+      showView('cardioPlans');render();
+      window.scrollTo({left:0,top:0,behavior:'instant'});
+      $('cardioPlansHeading')?.focus({preventScroll:true});
+      return;
+    }
     if (window.location.hash === '#/cardio' || window.location.hash === '#/cardio/new') {
       const add=window.location.hash.endsWith('/new');
       if(add)window.history.replaceState(null,'','#/cardio');
@@ -3937,11 +4161,22 @@
       });
       return;
     }
+    if (window.location.hash === '#/analysis/period') {
+      if(currentView==='analysis')analysisPeriodReturnScroll=window.scrollY;
+      showView('periodCompare');render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({left:0,top:0,behavior:'instant'});
+        $('periodCompareHeading')?.focus({preventScroll:true});
+      });
+      return;
+    }
     if (window.location.hash === '#/analysis') {
+      const returningFromCompare=currentView==='periodCompare';
       showView('analysis'); render();
       window.requestAnimationFrame(() => {
-        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
-        (els.analysisView || $('analysisView'))?.querySelector('h1, h2, [tabindex="-1"]')?.focus?.({ preventScroll: true });
+        window.scrollTo({ left: 0, top: returningFromCompare?analysisPeriodReturnScroll:0, behavior: 'instant' });
+        if(returningFromCompare)$('analysisContent')?.querySelector('.phase2-section-link[data-phase2-key="compare"]')?.focus({preventScroll:true});
+        else (els.analysisView || $('analysisView'))?.querySelector('h1, h2, [tabindex="-1"]')?.focus?.({ preventScroll: true });
       });
       return;
     }
@@ -5334,6 +5569,7 @@
       `<button type="button" aria-label="${escapeHtml(uiWeekday(name))}" aria-pressed="${days.includes(i)}" data-day="${i}">${escapeHtml(uiWeekday(name).slice(0, 3))}</button>`).join('');
     templateDraftExerciseIds = template ? [...template.exerciseIds] : [];
     templateDraftSetCounts = Object.assign(Object.create(null), templateSetCounts(template?.setCounts, templateDraftExerciseIds));
+    window.GymloggTemplateCardio?.begin(template?.id || null, data.cardioPlans, {t,uid});
     templateEditorReturnFocus = trigger;
     const title = els.templateEditorTitle || $('templateEditorTitle');
     if (title) title.textContent = template ? t("Redigera mall", "Edit template") : t("Ny mall", "New template");
@@ -5352,6 +5588,7 @@
     templateDraftExerciseIds = [];
     templateDraftSetCounts = Object.create(null);
     templateEditorReturnFocus = null;
+    window.GymloggTemplateCardio?.clear();
     closeModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
       els.templateEditorDialog || $('templateEditorDialog'));
     const resume = weekTemplateEditorResume;
@@ -5571,6 +5808,8 @@
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
     if (duplicate) { if (nameInput) markInvalid(nameInput, t("En annan mall har redan det namnet.", "Another template already has that name.")); return; }
     const templateId = editingTemplateId || uid();
+    const preparedCardioPlans = window.GymloggTemplateCardio?.prepare(templateId, data.cardioPlans);
+    if (preparedCardioPlans === null) return;
     const days = Array.from($('templateDays').querySelectorAll('[aria-pressed="true"]'), el => Number(el.dataset.day));
     const snapshot = snapshotData();
     const now = new Date().toISOString();
@@ -5589,6 +5828,7 @@
         setCounts: templateSetCounts(templateDraftSetCounts, templateDraftExerciseIds), createdAt: now, updatedAt: now,
       });
     }
+    if (preparedCardioPlans !== undefined) data.cardioPlans = preparedCardioPlans;
     if (!await saveData()) { data = snapshot; render(); return; }
     let savedDays = true;
     try {
@@ -7124,7 +7364,9 @@
       el.hidden = locked;
     }
     if (locked && !wasLocked) {
+      window.GymloggTemplateCardio?.clear();
       globalThis.GymloggCardio?.leave();
+      globalThis.GymloggCardioPlans?.leave($('cardioPlansScreen'));
       globalThis.GymloggTrainingPhases?.leave($('trainingPhasesContent'));
       invalidateSetUndo();
       phaseCloseFilter(false);
@@ -7170,7 +7412,7 @@
     authOverlay = true;
     renderAccount();
     showLandingMode(mode);
-    if (DATA_PROFILE === 'guest' && (data.exercises.length || data.workouts.length || data.bodyWeights.length || data.templates.length || data.trainingPhases.length || data.cardioEntries.length)) {
+    if (DATA_PROFILE === 'guest' && (data.exercises.length || data.workouts.length || data.bodyWeights.length || data.templates.length || data.trainingPhases.length || data.cardioEntries.length || data.cardioPlans.length)) {
       setAccountStatus(t('Gästhistoriken sparas separat på den här enheten. Du kan exportera den under Konto om du vill flytta den till ett annat konto.', "Guest history is saved separately on this device. Export it under Account if you want to move it to another account."));
     }
   }
@@ -7552,7 +7794,7 @@
       activeTemplateSession: null, // utkast är enhetslokala tills passet sparas
       selectedExerciseId: data.selectedExerciseId || null,
       bodyWeights: data.bodyWeights || [],
-      trainingPhases: data.trainingPhases || [], cardioEntries: data.cardioEntries || [],
+      trainingPhases: data.trainingPhases || [], cardioEntries: data.cardioEntries || [], cardioPlans:data.cardioPlans || [],
     });
     // Server currently accepts only the original template schema, so targets stay local.
     for (const template of payload.templates) delete template.setCounts;
@@ -7562,7 +7804,7 @@
   function isEmptySyncData(value) {
     if (!isPlainObject(value)) return true;
     return !(value.exercises?.length || value.workouts?.length || value.templates?.length
-      || value.bodyWeights?.length || value.trainingPhases?.length || value.cardioEntries?.length || value.activeTemplateSession);
+      || value.bodyWeights?.length || value.trainingPhases?.length || value.cardioEntries?.length || value.cardioPlans?.length || value.activeTemplateSession);
   }
 
   function canonicalSync(value) {
@@ -7695,7 +7937,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 5 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 6 },
         session,
       });
       let { revision } = parseServerSync(payload);
@@ -7777,7 +8019,7 @@
     assertSessionCurrent(session);
     if (useCloud) {
       const cloudData = cloudEmpty
-        ? { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [] }
+        ? { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [], cardioPlans: [] }
         : sanitizeData(server.data);
       await applyServerData(cloudData, server.revision, session, true);
       if (accountSession === session) {
@@ -8119,7 +8361,7 @@
 
   async function wipeCurrentLocalProfile() {
     const snapshot = snapshotData();
-    data = {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[]};
+    data = {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[],cardioPlans:[]};
     if (!await saveData({sync:false})) { data = snapshot; return false; }
     garminHistoryGeneration++;
     try {

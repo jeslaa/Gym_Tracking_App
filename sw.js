@@ -1,5 +1,5 @@
-const CACHE = 'gymlogg-v131';
-const PRECACHE = ['./', 'index.html', 'styles.css?v=131', 'mobile.css?v=131', 'auth.css?v=131', 'language.css?v=131', 'i18n.js?v=131', 'analysis-engine.js?v=131', 'phase2.css?v=131', 'phase2-details.css?v=131', 'phase2-volume.css?v=131', 'analysis-phase2-engine.js?v=131', 'phase2-details.js?v=131', 'phase2-volume.js?v=131', 'destructive.css?v=131', 'training-phases.css?v=131', 'training-phases.js?v=131', 'cardio.css?v=131', 'cardio.js?v=131', 'training-period-engine.js?v=131', 'period-compare.css?v=131', 'period-compare.js?v=131', 'app.js?v=131', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'gymlogg-v132';
+const PRECACHE = ['./', 'index.html', 'styles.css?v=132', 'mobile.css?v=132', 'auth.css?v=132', 'language.css?v=132', 'i18n.js?v=132', 'analysis-engine.js?v=132', 'phase2.css?v=132', 'phase2-details.css?v=132', 'phase2-volume.css?v=132', 'analysis-phase2-engine.js?v=132', 'phase2-details.js?v=132', 'phase2-volume.js?v=132', 'destructive.css?v=132', 'training-phases.css?v=132', 'training-phases.js?v=132', 'cardio.css?v=132', 'cardio.js?v=132', 'training-period-engine.js?v=132', 'period-compare.css?v=132', 'period-compare.js?v=132', 'cardio-plans.js?v=132', 'cardio-plans.css?v=132', 'template-cardio.js?v=132', 'template-cardio.css?v=132', 'app.js?v=132', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // Kontrollerad uppdatering: vänta tills appen ber den nya versionen ta över.
