@@ -6813,7 +6813,8 @@
     const ticks=[];for(let i=0;i<8;i++){const value=high-i*step;if(value<low-1e-8)break;ticks.push(value);}
     const grid=ticks.map(v=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" class="weight-chart-grid"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+escapeHtml(weightNumber(v,Number.isInteger(step)?0:Number.isInteger(step*10)?1:2))+'</text>').join('');
     const span=model.to-model.from,days=[...new Set(Array.from({length:span<14?2:4},(_,i)=>model.from+Math.round(span*i/(span<14?1:3))))];
-    const labels=days.map((d,i)=>'<text x="'+x(d)+'" y="'+(H-5)+'" text-anchor="'+(i===0?'start':i===days.length-1?'end':'middle')+'">'+escapeHtml(formatDayMonth(api.key(d)))+'</text>').join('');
+    const axisDate=d=>span>=365?new Intl.DateTimeFormat(UI_LOCALE,{month:'short',year:'2-digit',timeZone:'UTC'}).format(new Date(d*86400000)):formatDayMonth(api.key(d));
+    const labels=days.map((d,i)=>'<text x="'+x(d)+'" y="'+(H-5)+'" text-anchor="'+(i===0?'start':i===days.length-1?'end':'middle')+'">'+escapeHtml(axisDate(d))+'</text>').join('');
     const path=(points,cls)=>{
       let prior=null;return '<path d="'+api.sample(points).map(p=>{const cmd=prior===p.segment?'L':'M';prior=p.segment;return cmd+x(p.day).toFixed(2)+' '+y(p.value).toFixed(2);}).join(' ')+'" fill="none" class="'+cls+'"/>';
     };

@@ -20,7 +20,7 @@ const server=createServer((req,res)=>{
 
  const E=require(resolve(root,'body-weight-engine.js')),today=E.day('2026-12-31');
  const weights=Array.from({length:62},(_,i)=>({id:'w'+i,date:E.key(today-70+i),weight:60+Math.round(i/7)/10})).filter(x=>x.date<'2026-12-17');
- const latest=[['2026-12-17',60],['2026-12-18',60.5],['2026-12-19',60.5],['2026-12-24',61],['2026-12-25',61.5],['2026-12-30',62],['2026-12-31',62.5]].map(([date,weight],i)=>({id:'latest'+i,date,weight}));weights.push(...latest);
+ const latest=[['2026-12-17',60],['2026-12-18',60.5],['2026-12-19',60.5],['2026-12-24',61],['2026-12-25',61.5],['2026-12-30',62],['2026-12-31',62.5]].map(([date,weight],i)=>({id:'latest'+i,date,weight}));weights.push(...latest,{id:'old',date:'2022-01-03',weight:59});
  const data={exercises:[],workouts:[],templates:[],bodyWeights:weights};
  await context.addInitScript(data=>{if(localStorage.getItem('ci-seed'))return;localStorage.setItem('ci-seed','1');localStorage.setItem('gymlogg-guest-mode-v1','1');localStorage.setItem('gymlogg-language-v1','sv');localStorage.setItem('gymlogg-v1',JSON.stringify(data));},data);
  const page=await context.newPage();await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+01:00'));
@@ -41,7 +41,7 @@ const server=createServer((req,res)=>{
    const colors=await page.locator('#bodyWeightChart .weight-actual-line,#bodyWeightChart .weight-average-line').evaluateAll(els=>els.map(x=>getComputedStyle(x).stroke));assert.deepEqual(colors,['rgb(144, 164, 191)','rgb(183, 239, 69)']);
    assert.match(await $('bodyWeightPointLabel').innerText(),/62[,.]5 kg/);await $('bodyWeightPointPrev').click();assert.match(await $('bodyWeightPointLabel').innerText(),/62 kg/);await $('bodyWeightPointNext').click();
    await page.locator('[data-weight-range="1"]').click();assert.equal(await page.locator('[data-weight-range="1"]').getAttribute('aria-pressed'),'true');assert.match(await $('bodyWeightPeriodSummary').innerText(),/62[,.]5/);
-   await page.locator('[data-weight-range="0"]').click();assert.ok(await page.locator('#bodyWeightChart .weight-log-point').count()<=120);await bounds();
+   await page.locator('[data-weight-range="0"]').click();assert.ok(await page.locator('#bodyWeightChart .weight-log-point').count()<=120);assert.ok((await page.locator('#bodyWeightChart text').allTextContents()).some(t=>t.includes('22')));await bounds();
    await $('bodyWeightInfoBtn').click();assert.ok(await $('bodyWeightMethod').isVisible());await $('bodyWeightInfoBtn').click();assert.equal(await $('bodyWeightMethod').isVisible(),false);await $('bodyWeightLogBtn').click();await view('#bodyWeightDialog');assert.equal(await page.evaluate(()=>document.activeElement.id),'bodyWeightDialogClose');await bounds();await $('bodyWeightDialogClose').click();await dialog.waitFor({state:'hidden'});
    if(await $('bodyWeightHistoryToggle').getAttribute('aria-expanded')==='false')await $('bodyWeightHistoryToggle').click();
    assert.equal(await history.locator('li').count(),15);assert.equal(await $('bodyWeightHistoryPrevBtn').isDisabled(),true);
