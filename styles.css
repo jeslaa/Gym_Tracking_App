@@ -6571,6 +6571,26 @@ body :is(#analysisView,#recentTraining) .training-open-btn .analysis-pass-main{f
 .training-detail-set.heading{color:var(--muted);font-size:10px;text-transform:uppercase;font-weight:650;letter-spacing:.5px}
 .training-detail-note{margin:10px 0 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 
+/* Destructive pass actions are isolated in the explicitly opened history. */
+.training-delete-dialog{color:var(--text);background:#10120f;border:1px solid #333a2c;border-radius:18px;padding:0;width:min(94vw,480px);max-height:88dvh;overflow:hidden}
+.training-delete-dialog[open]{display:flex;flex-direction:column}
+.training-delete-dialog::backdrop{background:rgb(0 0 0/.7)}
+.training-delete-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 16px 12px;border-bottom:1px solid #30362a}
+.training-delete-header h2{margin:0 0 4px;font-size:22px;line-height:1.2;color:var(--text)}
+.training-delete-header p{margin:0;font-size:12px;color:var(--muted)}
+#trainingDeleteClose{min-width:42px;width:42px;min-height:42px;padding:0;font-size:23px}
+#trainingDeleteHint{margin:0;padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.5}
+.training-delete-list{display:grid;align-content:start;gap:8px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 16px}
+.training-delete-item{display:flex;align-items:center;gap:12px;min-width:0;padding:12px;background:#1a1d17;border:1px solid #30362a;border-radius:13px}
+.training-delete-main{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.training-delete-main strong{font-size:14px;line-height:1.3;color:var(--text)}
+.training-delete-main span,.training-delete-main small{font-size:12px;line-height:1.4;color:var(--muted)}
+#trainingDeleteDialog .training-delete-confirm-btn{flex:none;min-height:44px!important;min-width:76px;padding:8px 10px!important;border:1px solid #5b3e39!important;background:#241b18!important;border-radius:10px!important;color:#ff9d8a!important;font-size:13px;font-weight:700;box-shadow:none!important}
+#trainingDeleteMore{width:100%;min-height:44px!important;color:#b7ef45!important;font-size:13px;font-weight:650}
+#trainingDeleteDialog .training-delete-item:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px}
+#trainingDeleteDialog .training-delete-confirm-btn:focus-visible{outline:2px solid #ff9d8a;outline-offset:2px}
+#trainingDeleteDialog #toast{position:static!important;left:auto;bottom:auto;transform:none!important;width:auto!important;max-width:none;margin:0 12px 12px;flex-shrink:0}
+
 /* Optional muscle focus details within the existing weekly comparison. */
 .weekly-region-group{min-width:0;margin:0}
 .weekly-region-group>summary{cursor:pointer;list-style:none;border-bottom:1px solid #2a2e24}

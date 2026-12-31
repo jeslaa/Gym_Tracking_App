@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=122">
-  <link rel="stylesheet" href="mobile.css?v=122">
-  <link rel="stylesheet" href="auth.css?v=122">
-  <script src="app.js?v=122" defer></script>
+  <link rel="stylesheet" href="styles.css?v=123">
+  <link rel="stylesheet" href="mobile.css?v=123">
+  <link rel="stylesheet" href="auth.css?v=123">
+  <script src="app.js?v=123" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -868,7 +868,7 @@
 
   <div id="templateEditorBackdrop" class="modal-backdrop template-editor-backdrop" hidden>
     <div id="templateEditorDialog" class="modal-dialog template-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="templateEditorTitle">
-      <h2 id="templateEditorTitle">Ny mall</h2>
+      <h2 id="templateEditorTitle" tabindex="-1">Ny mall</h2>
       <form id="templateEditorForm" class="template-editor-form">
         <div class="field">
           <label for="templateName">Mallnamn</label>
@@ -900,13 +900,29 @@
   <dialog id="trainingDetailDialog" class="training-detail-dialog" aria-labelledby="trainingDetailTitle">
     <div class="training-detail-header">
       <div>
-        <span class="training-detail-kicker">Sparat pass</span>
+        <span id="trainingDetailKicker" class="training-detail-kicker">Sparat pass</span>
         <h2 id="trainingDetailTitle" tabindex="-1"></h2>
         <p id="trainingDetailMeta"></p>
+        <div id="trainingDetailTemplateActions" class="training-detail-template-actions" hidden></div>
       </div>
-      <button id="trainingDetailClose" class="ghost" type="button" aria-label="Stäng passdetaljer">×</button>
+      <div class="training-detail-header-actions">
+        <button id="trainingDetailEdit" class="ghost" type="button" aria-label="Ändra passmall" hidden>Ändra</button>
+        <button id="trainingDetailClose" class="ghost" type="button" aria-label="Stäng passdetaljer">×</button>
+      </div>
     </div>
     <div id="trainingDetailList" class="training-detail-list"></div>
+  </dialog>
+
+  <dialog id="trainingDeleteDialog" class="training-delete-dialog" aria-labelledby="trainingDeleteTitle" aria-describedby="trainingDeleteHint">
+    <header class="training-delete-header">
+      <div>
+        <h2 id="trainingDeleteTitle" tabindex="-1">Radera pass</h2>
+        <p id="trainingDeleteCount" aria-live="polite"></p>
+      </div>
+      <button id="trainingDeleteClose" class="ghost" type="button" aria-label="Stäng raderingshistorik">×</button>
+    </header>
+    <p id="trainingDeleteHint">Välj ett pass för att radera det från historik och progression. Du får bekräfta först. Passmallar påverkas inte.</p>
+    <div id="trainingDeleteList" class="training-delete-list"></div>
   </dialog>
 
   <dialog id="accountDeleteDialog" class="account-delete-dialog" aria-labelledby="accountDeleteHeading">

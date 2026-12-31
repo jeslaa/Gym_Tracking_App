@@ -9,7 +9,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='122';
+  const APP_VERSION='123';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2737,10 +2737,15 @@
     return extra;
   }
 
-  let passHistoryExpanded = false;
+  const PASS_HISTORY_INITIAL = 5;
+  const PASS_HISTORY_BATCH = 20;
+  let passHistoryVisibleCount = PASS_HISTORY_INITIAL;
+  let trainingDeleteVisibleCount = PASS_HISTORY_BATCH;
   let deletingTrainingDate = false;
   let trainingDetailDate = null;
   let trainingDetailTrigger = null;
+  let weekTemplatePreview = null;
+  let weekTemplateEditorResume = null;
 
   async function deleteTrainingDate(date) {
     if (deletingTrainingDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
@@ -2778,7 +2783,19 @@
     if (!workouts.length) return false;
     const setTotal = workouts.reduce((sum, workout) => sum + workout.sets.length, 0);
     const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
+    $('trainingDetailKicker').textContent = 'Sparat pass';
+    $('trainingDetailEdit').hidden = true;
     $('trainingDetailTitle').textContent = formatDate(date);
+    const actions = $('trainingDetailTemplateActions');
+    const templateIds = currentView === 'week' ? [...new Set(workouts.map(w=>w.templateId).filter(id=>templateById(id)))] : [];
+    // Äldre loggar saknar mall-ID. Erbjud bara den entydigt matchade
+    // återkommande mallen, utan att påstå att historiken innehåller den.
+    if (currentView === 'week' && !templateIds.length && workouts.every(w=>!w.templateId)) {
+      const matches = selectedWeek().plan.filter(p=>p.date===date && p.done);
+      if (matches.length===1) templateIds.push(matches[0].template.id);
+    }
+    actions.innerHTML = templateIds.map(id=>`<button class="ghost" type="button" data-view-logged-template="${escapeHtml(id)}">${templateIds.length===1?'Visa mall':escapeHtml('Visa mall: '+templateById(id).name)}</button>`).join('');
+    actions.hidden = !templateIds.length;
     const templateNames=[...new Set(workouts.map(w=>w.templateName).filter(Boolean))];
     $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${setTotal} arbetsset · ${formatKg(volume)}${templateNames.length===1?' · '+templateNames[0]:''}`;
     $('trainingDetailList').innerHTML = workouts.map(workout => {
@@ -2799,6 +2816,7 @@
 
   function openTrainingDetail(date, trigger) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !renderTrainingDetail(date)) return;
+    weekTemplatePreview = null;
     trainingDetailDate = date;
     trainingDetailTrigger = trigger;
     const dialog = $('trainingDetailDialog');
@@ -2806,27 +2824,169 @@
     $('trainingDetailTitle').focus({preventScroll:true});
   }
 
+  function weekPreviewTrigger(context) {
+    const selector = context.logDate
+      ? `#weekView [data-open-training-date="${CSS.escape(context.logDate)}"]`
+      : `#weekView [data-week-template="${CSS.escape(context.templateId)}"][data-week-date="${CSS.escape(context.date)}"]`;
+    return document.querySelector(selector) || document.querySelector(`#weekView [data-week-template="${CSS.escape(context.templateId)}"]`) || $('weekHeading');
+  }
+
+  function renderWeekTemplatePreview(context) {
+    const template = templateById(context.templateId);
+    if (!template) return false;
+    const exercises = template.exerciseIds.map(id=>data.exercises.find(exercise=>exercise.id===id)).filter(Boolean);
+    const entries = exercises.map(exercise=>{
+      const explicit = plannedSets(template,exercise.id);
+      return {exercise, explicit, count: explicit || latestWorkout(exercise.id)?.sets.length || 3};
+    });
+    const total = entries.reduce((sum,item)=>sum+item.count,0);
+    $('trainingDetailKicker').textContent = 'Passmall';
+    $('trainingDetailTitle').textContent = template.name;
+    $('trainingDetailMeta').textContent = `${entries.length} ${entries.length===1?'övning':'övningar'} · ${total} planerade set`;
+    $('trainingDetailEdit').hidden = false;
+    const actions = $('trainingDetailTemplateActions');
+    actions.innerHTML = context.logDate ? '<button type="button" class="ghost" data-return-training-log>Visa sparad logg</button>' : '';
+    actions.hidden = !context.logDate;
+    const days = trainingDays(template.id);
+    $('trainingDetailList').innerHTML = `<p class="week-template-days">${days.length ? escapeHtml(days.map(i=>weekdays[i]).join(' · ')) : 'Inga träningsdagar valda'}</p>` +
+      (entries.length ? entries.map(({exercise,explicit,count},i)=>`<article class="week-template-exercise"><span class="week-template-index">${i+1}.</span><div class="week-template-name"><h3>${escapeHtml(exercise.name)}</h3><span>${escapeHtml(normalizeMuscle(exercise.muscle,exercise.name))}${exercise.muscleRegion?' · '+escapeHtml(exercise.muscleRegion):''}</span></div><div class="week-template-sets"><strong>${count} set</strong>${explicit?'':'<small>Auto</small>'}</div></article>`).join('') : '<p class="week-template-days">Inga övningar i mallen.</p>') +
+      '<p class="week-template-note">Ändringar gäller mallen och framtida pass. Redan sparad träningshistorik påverkas inte.</p>';
+    return true;
+  }
+
+  function openWeekTemplatePreview(context) {
+    if (currentView !== 'week' || document.body.classList.contains('account-required') || !renderWeekTemplatePreview(context)) return false;
+    weekTemplatePreview = context;
+    trainingDetailDate = null;
+    trainingDetailTrigger = weekPreviewTrigger(context);
+    const dialog = $('trainingDetailDialog');
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    $('trainingDetailTitle').focus({preventScroll:true});
+    return true;
+  }
+
+  $('weekPlannedList')?.addEventListener('click', event => {
+    const row = event.target.closest('[data-week-template]');
+    if (row) openWeekTemplatePreview({templateId:row.dataset.weekTemplate,date:row.dataset.weekDate});
+  });
+  $('trainingDetailTemplateActions')?.addEventListener('click', event=>{
+    const button = event.target.closest('[data-view-logged-template]');
+    if (button && trainingDetailDate) {
+      openWeekTemplatePreview({templateId:button.dataset.viewLoggedTemplate,date:trainingDetailDate,logDate:trainingDetailDate});
+    } else if (event.target.closest('[data-return-training-log]') && weekTemplatePreview?.logDate) {
+      const context=weekTemplatePreview;
+      openTrainingDetail(context.logDate,weekPreviewTrigger(context));
+      $('trainingDetailDialog').scrollTop=0;
+    }
+  });
+  $('trainingDetailEdit')?.addEventListener('click', ()=>{
+    if (!weekTemplatePreview || !templateById(weekTemplatePreview.templateId)) return;
+    weekTemplateEditorResume = {...weekTemplatePreview};
+    closeTrainingDetail();
+  });
+
   $('trainingDetailClose')?.addEventListener('click', closeTrainingDetail);
   $('trainingDetailDialog')?.addEventListener('close', () => {
-    const trigger = trainingDetailTrigger, date = trainingDetailDate;
+    const trigger = trainingDetailTrigger, date = trainingDetailDate, preview = weekTemplatePreview;
     trainingDetailDate = null;
     trainingDetailTrigger = null;
+    weekTemplatePreview = null;
     $('trainingDetailTitle').textContent = '';
     $('trainingDetailMeta').textContent = '';
     $('trainingDetailList').innerHTML = '';
-    if (!document.body.classList.contains('account-required')) focusReturn(trigger, date ? `[data-open-training-date="${CSS.escape(date)}"]` : null);
+    $('trainingDetailTemplateActions').hidden = true;
+    $('trainingDetailTemplateActions').innerHTML = '';
+    $('trainingDetailEdit').hidden = true;
+    if (document.body.classList.contains('account-required')) { weekTemplateEditorResume=null; return; }
+    if (weekTemplateEditorResume && currentView==='week' && templateById(weekTemplateEditorResume.templateId)) {
+      openTemplateEditor(weekTemplateEditorResume.templateId,weekPreviewTrigger(weekTemplateEditorResume));
+      return;
+    }
+    weekTemplateEditorResume=null;
+    if (preview) { weekPreviewTrigger(preview)?.focus({preventScroll:true}); return; }
+    focusReturn(trigger, date ? `[data-open-training-date="${CSS.escape(date)}"]` : null);
   });
 
   document.addEventListener('click', event => {
-    const button = event.target.closest('#recentTraining [data-delete-training-date], #analysisExtra [data-delete-training-date], #analysisView [data-delete-training-date]');
-    if (button) { deleteTrainingDate(button.dataset.deleteTrainingDate); return; }
+    if (event.target.closest('#recentTraining [data-open-training-delete]')) { openTrainingDeleteDialog(); return; }
+    const button = event.target.closest('#trainingDeleteList [data-delete-training-date]');
+    if (button && $('trainingDeleteDialog')?.open) { deleteTrainingDate(button.dataset.deleteTrainingDate); return; }
     const open = event.target.closest('[data-open-training-date]');
     if (open) { openTrainingDetail(open.dataset.openTrainingDate,open); return; }
-    if (event.target.closest('[data-toggle-training-history]')) {
-      passHistoryExpanded = !passHistoryExpanded;
+    const historyToggle = event.target.closest('[data-toggle-training-history]');
+    if (historyToggle) {
+      const container = historyToggle.closest('#recentTraining, #analysisExtra');
+      const previousCount = passHistoryVisibleCount;
+      const collapse = historyToggle.dataset.toggleTrainingHistory === 'collapse';
+      passHistoryVisibleCount = collapse ? PASS_HISTORY_INITIAL : passHistoryVisibleCount + PASS_HISTORY_BATCH;
       renderAnalysisExtra();
+      const next = collapse ? container?.querySelector('[data-toggle-training-history="more"]') : container?.querySelectorAll('[data-open-training-date]')[previousCount];
+      next?.focus({ preventScroll: true });
+    }
+    if (event.target.closest('#trainingDeleteMore') && $('trainingDeleteDialog')?.open) {
+      const previousCount = trainingDeleteVisibleCount;
+      trainingDeleteVisibleCount += PASS_HISTORY_BATCH;
+      renderAnalysisExtra();
+      $('trainingDeleteList')?.querySelectorAll('.training-delete-item')[previousCount]?.focus({ preventScroll: true });
     }
   });
+
+  // Radering har en egen historikdialog. De vanliga passlistorna är läsbara
+  // utan destruktiva kontroller, och varje vald radering bekräftas separat.
+  function openTrainingDeleteDialog() {
+    const dialog = $('trainingDeleteDialog');
+    if (!dialog || dialog.open || document.body.classList.contains('account-required')) return;
+    trainingDeleteVisibleCount = PASS_HISTORY_BATCH;
+    dialog.showModal();
+    // Native dialog ligger över sidan. Flytta den befintliga ångra-toasten
+    // till dialogen så att den fortfarande går att använda efter radering.
+    if (els.toast) dialog.appendChild(els.toast);
+    renderAnalysisExtra();
+    $('trainingDeleteList')?.scrollTo(0, 0);
+    $('trainingDeleteTitle')?.focus({ preventScroll: true });
+  }
+  function closeTrainingDeleteDialog() {
+    const dialog = $('trainingDeleteDialog');
+    if (dialog?.open) dialog.close();
+    if (els.toast && dialog?.contains(els.toast)) document.body.appendChild(els.toast);
+  }
+  $('trainingDeleteClose')?.addEventListener('click', closeTrainingDeleteDialog);
+  $('trainingDeleteDialog')?.addEventListener('close', () => {
+    if (els.toast && $('trainingDeleteDialog')?.contains(els.toast)) document.body.appendChild(els.toast);
+    if (!document.body.classList.contains('account-required')) {
+      ($('recentTraining')?.querySelector('[data-open-training-delete]') || $('templatesHeading'))?.focus({ preventScroll: true });
+    }
+  });
+
+  function renderTrainingDeleteHistory(allPasses) {
+    if (!$('trainingDeleteDialog')?.open) return;
+    const list = $('trainingDeleteList');
+    if (!list) return;
+    const focused = document.activeElement?.closest?.('#trainingDeleteList [data-delete-training-date]');
+    const oldIndex = focused ? [...list.querySelectorAll('[data-delete-training-date]')].indexOf(focused) : -1;
+    const previousDate = focused?.dataset.deleteTrainingDate;
+    const visiblePasses = allPasses.slice(0, trainingDeleteVisibleCount);
+    $('trainingDeleteCount').textContent = allPasses.length > visiblePasses.length
+      ? `Visar ${visiblePasses.length} av ${allPasses.length} sparade pass`
+      : `${allPasses.length} ${allPasses.length === 1 ? 'sparat pass' : 'sparade pass'}`;
+    list.innerHTML = allPasses.length ? visiblePasses.map(([date, workouts]) => {
+      const workingSets = workouts.reduce((sum, workout) => sum + workout.sets.length, 0);
+      return `<article class="training-delete-item" tabindex="-1">
+        <div class="training-delete-main">
+          <strong>${escapeHtml(weekPassTitle(workouts))}</strong>
+          <span>${escapeHtml(formatDate(date))}</span>
+          <small>${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset</small>
+        </div>
+        <button type="button" class="ghost training-delete-confirm-btn" data-delete-training-date="${escapeHtml(date)}" aria-label="Radera passet ${escapeHtml(formatDate(date))}">Radera</button>
+      </article>`;
+    }).join('') : '<p class="empty">Inga sparade pass att radera.</p>';
+    if (allPasses.length > visiblePasses.length) list.insertAdjacentHTML('beforeend', `<button type="button" class="ghost" id="trainingDeleteMore">Visa fler (${visiblePasses.length} av ${allPasses.length})</button>`);
+    if (focused) {
+      const buttons = [...list.querySelectorAll('[data-delete-training-date]')];
+      (buttons.find(button => button.dataset.deleteTrainingDate === previousDate) || buttons[Math.min(oldIndex, buttons.length - 1)] || $('trainingDeleteTitle'))?.focus({ preventScroll: true });
+    }
+  }
 
   function renderAnalysisExtra() {
     const extra = ensureAnalysisExtraSections();
@@ -2845,10 +3005,13 @@
       byDate.get(workout.date).push(workout);
     }
     const allPasses = [...byDate.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-    const latestPasses = passHistoryExpanded ? allPasses : allPasses.slice(0, 5);
-    const historyToggle = allPasses.length > 5
-      ? `<button type="button" class="ghost training-history-toggle" data-toggle-training-history aria-expanded="${passHistoryExpanded}">${passHistoryExpanded ? 'Visa senaste 5' : 'Visa alla pass (' + allPasses.length + ')'}</button>`
-      : '';
+    renderTrainingDeleteHistory(allPasses);
+    const latestPasses = allPasses.slice(0, passHistoryVisibleCount);
+    const historyToggle = allPasses.length > PASS_HISTORY_INITIAL
+      ? `<div class="training-history-actions">
+        ${latestPasses.length < allPasses.length ? `<button type="button" class="ghost training-history-toggle" data-toggle-training-history="more">Visa fler (${latestPasses.length} av ${allPasses.length})</button>` : ''}
+        ${passHistoryVisibleCount > PASS_HISTORY_INITIAL ? '<button type="button" class="ghost training-history-toggle" data-toggle-training-history="collapse">Visa senaste 5</button>' : ''}
+      </div>` : '';
     const passesHtml = latestPasses.length
       ? latestPasses.map(([date, workouts]) => {
         const names = [...new Set(workouts.map(
@@ -2865,11 +3028,10 @@
           </span>
           ${circleChevron('training-detail-chevron')}
           </button>
-          <button type="button" class="ghost training-delete-btn" data-delete-training-date="${escapeHtml(date)}" aria-label="Ta bort passet ${escapeHtml(formatDate(date))}" title="Ta bort pass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button>
         </article>`;
       }).join('')
       : '<p class="empty analysis-pass-empty">Logga ett pass så visas dina senaste pass här.</p>';
-    $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">Senaste pass</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}` : '';
+    $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">Senaste pass</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}<button type="button" class="ghost training-delete-open" data-open-training-delete aria-haspopup="dialog">Radera pass <span aria-hidden="true">›</span></button>` : '';
     extra.innerHTML = `<div class="analysis-section-heading section-heading">
         <h2 class="analysis-section-title">Övningsprogression</h2>
       </div>
@@ -3070,7 +3232,7 @@
       const day = dates.indexOf(date);
       return `<button type="button" class="week-pass-row" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="Visa ${escapeHtml(title)}, ${formatDate(date)}"><span class="week-pass-date"><span>${weekShortDays[day]}</span><strong>${Number(date.slice(-2))}</strong><span>${escapeHtml(new Intl.DateTimeFormat('sv-SE',{month:'short'}).format(new Date(date+'T00:00:00')))}</span></span><span class="week-pass-main"><strong>${escapeHtml(title)}</strong><small>${workouts.length} ${workouts.length===1?'övning':'övningar'} · ${count} set</small></span><span class="week-pass-tick">${tick}</span>${circleChevron('week-pass-chevron')}</button>`;
     }).join('') : '<p class="week-empty">Inga sparade pass den här veckan.</p>';
-    $('weekPlannedList').innerHTML = pending.length ? pending.map(item=>`<div class="week-planned-row"><div class="week-pass-main"><strong>${escapeHtml(item.template.name)}</strong><small>${weekShortDays[item.day]} ${escapeHtml(formatShortDate(item.date))}</small></div><span class="week-plan-badge${item.date<today?' overdue':''}">${item.date<today?(groups.get(item.date).length?'Ej matchat':'Ej loggat'):'Planerat'}</span></div>`).join('') : `<p class="week-empty">${plan.length?'Alla planerade pass är genomförda.':'Inga planerade pass. Koppla träningsdagar till dina passmallar.'}</p>`;
+    $('weekPlannedList').innerHTML = pending.length ? pending.map(item=>`<button type="button" class="week-planned-row" data-week-template="${escapeHtml(item.template.id)}" data-week-date="${escapeHtml(item.date)}" aria-haspopup="dialog" aria-label="Visa mall ${escapeHtml(item.template.name)}, ${escapeHtml(formatDate(item.date))}"><span class="week-pass-main"><strong>${escapeHtml(item.template.name)}</strong><small>${weekShortDays[item.day]} ${escapeHtml(formatShortDate(item.date))}</small></span><span class="week-plan-badge${item.date<today?' overdue':''}">${item.date<today?(groups.get(item.date).length?'Ej matchat':'Ej loggat'):'Planerat'}</span>${circleChevron('week-pass-chevron')}</button>`).join('') : `<p class="week-empty">${plan.length?'Alla planerade pass är genomförda.':'Inga planerade pass. Koppla träningsdagar till dina passmallar.'}</p>`;
     $('weekPlanNote').textContent = plan.length ? 'Planen utgår från ditt nuvarande veckoschema. Flera loggar på samma datum visas som en träningsdag.' : 'Träningsdagar hämtas från sparade övningsloggar.';
   }
 
@@ -3095,7 +3257,10 @@
   }
 
   function render() {
-    if (trainingDetailDate && $('trainingDetailDialog')?.open && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
+    if ($('trainingDetailDialog')?.open) {
+      if (weekTemplatePreview && !renderWeekTemplatePreview(weekTemplatePreview)) closeTrainingDetail();
+      else if (trainingDetailDate && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
+    }
     for (const renderPart of [renderHome, renderWeekView, renderCategories, renderWeeklySummary, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
       try { renderPart(); } catch { /* keep other views rendering */ }
     }
@@ -3261,6 +3426,14 @@
   }
 
   function showView(view) {
+    if (view !== 'templates' && $('trainingDeleteDialog')?.open) closeTrainingDeleteDialog();
+    if (currentView === 'week' && view !== 'week') {
+      if (weekTemplateEditorResume) {
+        weekTemplateEditorResume = null;
+        if (!$('templateEditorBackdrop').hidden) closeTemplateEditor();
+      }
+      if (weekTemplatePreview) closeTrainingDetail();
+    }
     if (view === 'overview' && currentView !== view) homeTemplateId = null;
     currentView = view;
     if (els.overviewView) { els.overviewView.hidden = view !== 'overview'; els.overviewView.style.setProperty('display', view !== 'overview' ? 'none' : 'grid', 'important'); }
@@ -4661,7 +4834,8 @@
     renderTemplatePicker();
     openModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
       els.templateEditorDialog || $('templateEditorDialog'));
-    window.requestAnimationFrame(() => nameInput?.focus({ preventScroll: true }));
+    // Redigering från veckans pass öppnar ingen tangentbordspanel automatiskt.
+    window.requestAnimationFrame(() => (weekTemplateEditorResume ? title : nameInput)?.focus({ preventScroll: true }));
   }
 
   function closeTemplateEditor() {
@@ -4672,6 +4846,15 @@
     templateEditorReturnFocus = null;
     closeModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
       els.templateEditorDialog || $('templateEditorDialog'));
+    const resume = weekTemplateEditorResume;
+    weekTemplateEditorResume = null;
+    if (resume && currentView==='week' && !document.body.classList.contains('account-required')) {
+      if (!openWeekTemplatePreview(resume)) {
+        if (resume.logDate) openTrainingDetail(resume.logDate,weekPreviewTrigger(resume));
+        else weekPreviewTrigger(resume)?.focus({preventScroll:true});
+      }
+      return;
+    }
     focusReturn(trigger, '#newTemplateBtn');
   }
 
@@ -5055,7 +5238,7 @@
     if (event.key !== 'Escape' || document.body.classList.contains('account-required')) return;
     const sessionBackdrop = $('templateSessionExerciseBackdrop');
     if (sessionBackdrop && !sessionBackdrop.hidden) closeTemplateSessionEditor();
-    else if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) closeTemplateEditor();
+    else if (els.templateEditorBackdrop && !els.templateEditorBackdrop.hidden) { if (weekTemplateEditorResume) event.preventDefault(); closeTemplateEditor(); }
     else if (editWorkoutId) closeEditWorkout();
     else if (editExerciseReturnFocus || (els.editExerciseBackdrop && !els.editExerciseBackdrop.hidden)) closeEditExercise();
     else if (quickLogExerciseId) closeQuickLog();
@@ -6177,7 +6360,9 @@
       el.hidden = locked;
     }
     if (locked && !wasLocked) {
+      weekTemplateEditorResume = null;
       closeTrainingDetail();
+      closeTrainingDeleteDialog();
       document.querySelectorAll('.modal-backdrop').forEach(el => { el.hidden = true; });
       document.body.classList.remove('modal-open');
       hideToast();
