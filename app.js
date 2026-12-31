@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='138';
+  const APP_VERSION='139';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -1765,18 +1765,6 @@
     const label=analysisLoadType(workout)==='assisted'?t(" assistans"," assistance"):analysisLoadType(workout)==='bodyweight'?t(" extra"," added"):'';
     return `${formatKg(set.weight)}${label} × ${set.reps}${rir!==null?' · '+formatRir(rir):legacy!==null?' · '+formatRir(legacy)+t(" (pass)"," (workout)"):''}`;
   }
-  function compareSetScore(current,previous,currentWorkout,previousWorkout) {
-    if (!current||!previous||!currentWorkout||!previousWorkout) return null;
-    const type=analysisLoadType(currentWorkout);
-    if (type!==analysisLoadType(previousWorkout)) return null;
-    // Kroppsvikt/assistans jämförs på samma loggade belastning. Aldrig
-    // tolka mer assistans som ökad styrka eller använd RIR implicit.
-    if (type==='bodyweight'||type==='assisted') {
-      if (current.weight!==previous.weight) return null;
-      return {delta:current.reps-previous.reps,rirComparable:false};
-    }
-    return {delta:progressionScore(current.weight,current.reps)-progressionScore(previous.weight,previous.reps),rirComparable:false};
-  }
   function workoutForDate(exerciseId, date) {
     if (renderDateIndex) return renderDateIndex.get(exerciseId)?.get(date)||null;
     return data.workouts.find((workout) => workout.exerciseId === exerciseId && workout.date === date) || null;
@@ -2380,58 +2368,83 @@
     return path;
   }
 
+  function setProgressDelta(current,previous,type) {
+    if(!current||!previous||type==='unknown')return {text:'–',tone:''};
+    if(['bodyweight','assisted'].includes(type)&&current.weight!==previous.weight)return {text:t('Olika belastning','Different load'),tone:''};
+    const weight=Number((current.weight-previous.weight).toFixed(6)),reps=current.reps-previous.reps;
+    const sign=n=>n>0?'+':n<0?'−':'';
+    const wt=sign(weight)+formatKg(Math.abs(weight));
+    const rt=sign(reps)+String(Math.abs(reps))+' '+t(Math.abs(reps)===1?'rep':'reps',Math.abs(reps)===1?'rep':'reps');
+    const text=weight&&reps?wt+' / '+rt:weight?wt:reps?rt:t('Samma','Same');
+    const a=normalizeRir(current.rir),b=normalizeRir(previous.rir);
+    const tone=a!==null&&b!==null&&a===b?(weight>=0&&reps>=0&&(weight||reps)?'positive':weight<=0&&reps<=0&&(weight||reps)?'negative':''):'';
+    return {text,tone};
+  }
+
+  const analysisDisclosureChevron='<svg class="exercise-analysis-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9 12 15 18 9"/></svg>';
+
+  function setProgressRaw(set,type) {
+    if(!set)return '–';
+    if(type==='bodyweight'&&set.weight===0)return set.reps+' reps · '+t('KV','BW');
+    const suffix=type==='assisted'?t(' assistans',' assistance'):type==='bodyweight'?t(' extra',' added'):'';
+    return formatKg(set.weight)+suffix+' × '+set.reps;
+  }
+
   function renderIndividualSetProgress(exercise) {
-    const section=$('setProgressComparison'), content=$('setProgressContent');
+    const section=$('setProgressComparison'),content=$('setProgressContent');
     if(!section||!content)return;
-    const latest=exercise?latestWorkout(exercise.id):null;
+    const all=exercise?exerciseWorkouts(exercise.id):[],latest=all[0];
     section.hidden=!latest;
-    if(!latest){content.innerHTML='';return;}
-    const reference=comparableWorkout(exercise.id,latest.date,latest.templateId);
-    const previous=reference.workout;
-    const currentLabel=latest.templateName? ' · '+latest.templateName:'';
-    const oldName=previous?.templateName?' · '+previous.templateName:'';
-    const context=reference.sameTemplate?t("Jämför med samma passmall","Compare with the same template"):latest.templateId?t("Ingen tidigare logg i samma mall – jämför senaste övningspasset","No earlier record in this template – comparing last exercise workout"):t("Jämför senaste två övningspassen","Compare the last two exercise workouts");
+    if(!latest){content.replaceChildren();return;}
+    const type=analysisLoadType(latest),templateId=latest.templateId||null;
+    // Never silently substitute a different template or load type. The
+    // graph's date filter is independent: these are the latest two logs in
+    // this actual context, even when they lie outside the chart period.
+    const history=all.filter(w=>(w.templateId||null)===templateId&&analysisLoadType(w)===type);
+    const previous=history[1]||null;
+    const templateName=latest.templateName||data.templates.find(x=>x.id===templateId)?.name|| (templateId?t('Tidigare passmall','Historical template'):t('Utan mall','No template'));
     const count=Math.max(latest.sets.length,previous?.sets.length||0);
-    const rows=Array.from({length:count},(_,index)=>{
-      const now=latest.sets[index],before=previous?.sets[index];
-      const cmp=compareSetScore(now,before,latest,previous);
-      const direction=cmp&&Math.abs(cmp.delta)>.00001?(cmp.delta>0?'up':'down'):'flat';
-      const arrow=direction==='up'?'↑':direction==='down'?'↓':'–';
-      return `<div class="set-progress-row" data-set-progress-index="${index+1}">
-        <span class="set-progress-index">${index+1}</span>
-        <span class="set-progress-before">${escapeHtml(setResultText(before,previous))}</span>
-        <strong class="set-progress-after">${escapeHtml(setResultText(now,latest))}</strong>
-        <span class="set-progress-direction ${direction}" aria-label="${direction==='up'?'Progression':direction==='down'?t("Lägre prestation","Lower performance"):t("Oförändrat eller ej jämförbart","Unchanged or not comparable")}">${arrow}</span>
-      </div>`;
-    }).join('');
-    const all=exerciseWorkouts(exercise.id);
-    // Keep comparisons within the selected workout type when there is a known
-    // template history; use all sessions for legacy logs.
-    const history=latest.templateId ? all.filter(w=>w.templateId===latest.templateId) : all;
-    const historyCount=Math.max(1,...history.map(w=>w.sets.length));
+    const historyCount=history.reduce((n,w)=>Math.max(n,w.sets.length),count);
     const previousState=content.dataset.exercise===exercise.id;
-    const expanded=previousState&&content.querySelector('.set-history-details')?.open;
-    const selected=previousState?Number(content.querySelector('.set-history-select')?.value)||0:0;
-    const historyIndex=Math.min(selected,historyCount-1);
+    const oldOpen=previousState?Number(content.querySelector('.set-progress-item[open]')?.dataset.setProgressIndex)||0:0;
+    const olderOpen=previousState&&content.querySelector('.set-older-history')?.open;
     content.dataset.exercise=exercise.id;
     if(!previousState)section.open=false;
-    content.innerHTML=`<p class="set-progress-context">${escapeHtml(previous?context:t("Logga ett pass till för att jämföra.","Log another workout to compare."))}</p>
-      <div class="set-progress-row set-progress-head"><span>Set</span><span>${previous?escapeHtml(formatDayMonth(previous.date)+oldName):t("Förra","Previous")}</span><span>${escapeHtml(formatDayMonth(latest.date)+currentLabel)}</span><span></span></div>${rows}
-      <p class="set-progress-help">${t("Set jämförs i ordning utifrån utförd vikt och reps. RIR visas separat.","Sets are compared in order by actual weight and reps. RIR is shown separately.")}</p>
-      <details class="set-history-details" ${expanded?'open':''}>
-        <summary>${t("Historik per set","History by set")}</summary>
-        <label class="set-history-label">${t("Välj set","Choose set")} <select class="set-history-select" aria-label="${t("Välj set för historik","Choose set for history")}">${Array.from({length:historyCount},(_,i)=>`<option value="${i}" ${i===historyIndex?'selected':''}>Set ${i+1}</option>`).join('')}</select></label>
-        <p class="set-progress-help">${latest.templateId?t("Samma passmall","Same workout template"):t("Alla pass","All workouts")} · ${t("senaste 5 med detta set","latest 5 with this set")}</p>
-        <div class="set-history-list"></div>
-      </details>`;
-    const select=content.querySelector('.set-history-select'), list=content.querySelector('.set-history-list');
-    const renderHistoryRows=()=>{
-      const index=Number(select.value);
-      const points=history.filter(w=>w.sets[index]).slice(0,5);
-      list.innerHTML=points.map(w=>`<div class="set-history-row"><span>${escapeHtml(formatDate(w.date))}</span><strong>${escapeHtml(setResultText(w.sets[index],w))}</strong></div>`).join('') || t("<p class=\"muted\">Inga set loggade ännu.</p>","<p class=\"muted\">No sets logged yet.</p>");
+    const cell=(set,cls)=>{
+      const rir=normalizeRir(set?.rir);
+      return '<span class="'+cls+'"><strong>'+escapeHtml(setProgressRaw(set,type))+'</strong>'+(rir!==null?'<small>'+escapeHtml(formatRir(rir))+'</small>':'')+'</span>';
     };
-    select.addEventListener('change',renderHistoryRows);
-    renderHistoryRows();
+    const row=(index,historicalOnly=false)=>{
+      const now=latest.sets[index],before=previous?.sets[index],d=setProgressDelta(now,before,type);
+      return '<details class="set-progress-item" data-set-progress-index="'+(index+1)+'"'+(oldOpen===index+1?' open':'')+'><summary class="set-progress-row"><span class="set-progress-index">'+(index+1)+'</span>'+cell(before,'set-progress-before')+cell(now,'set-progress-after')+
+        '<span class="set-progress-delta '+d.tone+'">'+escapeHtml(historicalOnly?t('Historik','History'):d.text)+'</span><span class="set-progress-chevron">'+analysisDisclosureChevron+'</span></summary><div class="set-history-list"></div></details>';
+    };
+    const legacyRir=(workout)=>workout&&workout.sets.every(set=>normalizeRir(set.rir)===null)?normalizeRir(workout.rir):null;
+    const oldRir=legacyRir(previous),newRir=legacyRir(latest);
+    const legacyNote=oldRir!==null||newRir!==null?'<p class="set-progress-help">'+t('Pass-RIR (inte individuell):','Workout RIR (not individual):')+' '+escapeHtml(oldRir===null?'–':String(oldRir))+' → '+escapeHtml(newRir===null?'–':String(newRir))+'</p>':'';
+    const typeLabel=({external:t('Extern vikt','External weight'),bodyweight:t('Kroppsvikt','Bodyweight'),assisted:t('Assistans','Assistance'),unknown:t('Belastningstyp saknas','Unspecified load type')})[type];
+    const context=templateName+' · '+typeLabel;
+    content.innerHTML='<p class="set-progress-context">'+escapeHtml(context)+'</p>'+
+      '<div class="set-progress-row set-progress-head"><span>Set</span><span>'+t('Förra','Previous')+(previous?'<small>'+escapeHtml(formatDayMonth(previous.date))+'</small>':'')+'</span><span>'+t('Senast','Latest')+'<small>'+escapeHtml(formatDayMonth(latest.date))+'</small></span><span>'+t('Skillnad','Change')+'</span><span></span></div>'+
+      Array.from({length:count},(_,i)=>row(i)).join('')+
+      (!previous?'<p class="set-progress-help">'+t('Inget tidigare pass med samma mall och belastningstyp.','No earlier workout with the same template and load type.')+'</p>':'')+
+      (type==='unknown'?'<p class="set-progress-help">'+t('Ingen automatisk jämförelse utan angiven belastningstyp.','No automatic comparison without a specified load type.')+'</p>':'')+
+      legacyNote+
+      (historyCount>count?'<details class="set-older-history"'+(olderOpen?' open':'')+'><summary class="exercise-analysis-more">'+t('Äldre set','Older sets')+' ('+(historyCount-count)+')'+analysisDisclosureChevron+'</summary>'+Array.from({length:historyCount-count},(_,i)=>row(count+i,true)).join('')+'</details>':'')+
+      '<p class="set-progress-help">'+t('Tryck på ett set för de senaste fem loggningarna.','Tap a set for its last five logs.')+'</p>';
+    const fill=detail=>{
+      const index=Number(detail.dataset.setProgressIndex)-1,list=detail.querySelector('.set-history-list');
+      const points=[];for(const w of history){if(w.sets[index])points.push(w);if(points.length===5)break;}
+      list.innerHTML='<p class="set-progress-help">'+t('Senaste loggningarna · Set ','Latest logs · Set ')+(index+1)+'</p>'+
+        (points.map(w=>'<div class="set-history-row"><span>'+escapeHtml(formatDate(w.date))+'</span><strong>'+escapeHtml(setResultText(w.sets[index],w))+'</strong></div>').join('')||t('<p class="muted">Inga loggningar.</p>','<p class="muted">No logs.</p>'));
+    };
+    for(const detail of content.querySelectorAll('.set-progress-item')){
+      if(detail.open)fill(detail);
+      detail.addEventListener('toggle',()=>{
+        if(detail.open){for(const other of content.querySelectorAll('.set-progress-item[open]'))if(other!==detail)other.open=false;fill(detail);}
+        else detail.querySelector('.set-history-list').replaceChildren();
+      });
+    }
   }
 
   // Phase 1 exercise analysis: calculations live in analysis-engine.js, this
@@ -2763,43 +2776,56 @@
 
   function phaseRecordRow(category) {
     const record=category.record;
-    return '<details class="phase-record-row" data-phase-record="'+escapeHtml(category.key)+'"><summary><span>'+escapeHtml(category.label)+(category.key==='e1rm'?t("<small>Uppskattat · Epley</small>","<small>Estimated · Epley</small>"):'')+'</span><span class="phase-record-value"><strong>'+escapeHtml(phaseRecordValue(category,record))+'</strong><small>'+escapeHtml(record?.date?formatDate(record.date):'–')+'</small></span><span class="phase-record-chevron" aria-hidden="true">⌄</span></summary><div class="phase-record-history"></div></details>';
+    // The main actual-weight record shows the set that achieved it, not
+    // just the weight alone; per-rep rows already specify the rep count.
+    const value=category.key==='weight'&&record?phasePointRaw(record):phaseRecordValue(category,record);
+    return '<details class="phase-record-row" data-phase-record="'+escapeHtml(category.key)+'"><summary><span class="phase-record-label">'+escapeHtml(category.label)+(category.key==='e1rm'?t("<small>Uppskattat · Epley</small>","<small>Estimated · Epley</small>"):'')+'</span><span class="phase-record-value"><strong>'+escapeHtml(value)+'</strong><small>'+escapeHtml(record?.date?formatDate(record.date):'–')+'</small></span><span class="phase-record-chevron" aria-hidden="true">'+analysisDisclosureChevron+'</span></summary><div class="phase-record-history"></div></details>';
   }
 
   function phaseRecordHistory(details,category) {
-    const host=details.querySelector('.phase-record-history'), events=(category.history||category.events||[]).slice().reverse();
-    const n=events.length, pages=Math.max(1,Math.ceil(n/15)),page=Math.min(pages-1,phaseRecordPages.get(category.key)||0);
-    let html='<p class="phase-muted">'+(category.count??n)+t(' nya rekord i perioden · Snitt ',' new records in period · Avg. ')+escapeHtml(phaseFormat(category.avgDays,t(" dagar"," days")))+t(' mellan rekord.</p>',' between records.</p>');
-    html+=events.slice(page*15,page*15+15).map(point=>phaseStatRow(formatDate(point.date)+(point.baseline?t(" · Första notering"," · First entry"):''),phaseRecordValue(category,point),point.weight===null&&point.reps===null?'':phasePointRaw(point))).join('') || t("<p class=\"phase-muted\">Inga nya rekord under perioden. Första noteringen är utgångsvärdet.</p>","<p class=\"phase-muted\">No new records during this period. The first entry is the baseline.</p>");
-    if(pages>1) html+='<div class="phase-record-nav"><button type="button" class="ghost" data-pr-page="-1" '+(!page?'disabled':'')+'>'+t('Nyare','Newer')+'</button><small>'+(page+1)+' / '+pages+'</small><button type="button" class="ghost" data-pr-page="1" '+(page+1>=pages?'disabled':'')+'>'+t('Äldre','Older')+'</button></div>';
+    const host=details.querySelector('.phase-record-history'),events=(category.history||category.events||[]).slice().reverse();
+    const n=events.length,pages=Math.max(1,Math.ceil(n/15)),page=Math.min(pages-1,phaseRecordPages.get(category.key)||0);
+    // Frequency remains accessible in the unchanged Statistics / Record type
+    // selector. Keep this history focused on the actual recorded milestones.
+    let html='<p class="phase-muted">'+(category.count??n)+t(' nya rekord i perioden',' new records in period')+'</p>';
+    html+=events.slice(page*15,page*15+15).map(point=>{
+      const actual=Number.isFinite(point.weight)&&Number.isFinite(point.reps),value=actual&&category.key==='weight'?phasePointRaw(point):phaseRecordValue(category,point);
+      return phaseStatRow(formatDate(point.date)+(point.baseline?t(" · Första notering"," · First entry"):''),value,actual&&category.key==='e1rm'?phasePointRaw(point):'');
+    }).join('') || t("<p class=\"phase-muted\">Inga nya rekord under perioden. Första noteringen är utgångsvärdet.</p>","<p class=\"phase-muted\">No new records during this period. The first entry is the baseline.</p>");
+    if(pages>1)html+='<div class="phase-record-nav"><button type="button" class="ghost" data-pr-page="-1" '+(!page?'disabled':'')+'>'+t('Nyare','Newer')+'</button><small>'+(page+1)+' / '+pages+'</small><button type="button" class="ghost" data-pr-page="1" '+(page+1>=pages?'disabled':'')+'>'+t('Äldre','Older')+'</button></div>';
     host.innerHTML=html;
   }
 
   function phaseRenderRecords(result) {
     if(!$('phaseRecords').open)return;
-    const record=result.records||{}, categories=record.categories||[];
-    const major=categories.filter(c=>!c.key.startsWith('rep:'));
-    const reps=categories.filter(c=>c.key.startsWith('rep:'));
-    // Keep the requested 5/6/8 reps prominent. Every other logged count
-    // remains reachable through the separate bounded list.
-    const preferred=[5,6,8].map(n=>reps.find(c=>c.key==='rep:'+n)).filter(Boolean);
-    const remaining=reps.filter(c=>!preferred.includes(c));
-    const pages=Math.max(1,Math.ceil(remaining.length/15));
-    phaseRepPage=Math.min(phaseRepPage,pages-1);
-    const host=$('phaseRecordsBody');
-    const open=new Set([...host.querySelectorAll('[data-phase-record][open]')].map(el=>el.dataset.phaseRecord));
-    const weight=record.weight;
-    host.innerHTML=t('<p class="phase-muted">Vald belastningstyp · fram till periodens slut. Nya rekord jämförs med tidigare jämförbar historik.','<p class="phase-muted">Selected load type · through the end of the period. New records are compared with earlier comparable history.')+(Number.isFinite(weight)?t(" · Repsrekord vid "," · Rep record at ")+phaseFormat(weight,' kg')+'.':'')+'</p>'+
-      (major.length?major.map(phaseRecordRow).join(''):t("<p class=\"phase-muted\">Inga jämförbara rekord i urvalet.</p>","<p class=\"phase-muted\">No comparable records in this selection.</p>"))+
-      t("<h4>Rekord per repsantal</h4>","<h4>Records by rep count</h4>")+(preferred.map(phaseRecordRow).join('')||t("<p class=\"phase-muted\">Inga loggade rekord vid 5, 6 eller 8 reps.</p>","<p class=\"phase-muted\">No recorded PRs at 5, 6 or 8 reps.</p>"))+
-      (remaining.length?'<details id="phaseMoreRepRecords"><summary>'+t('Fler repsantal','More rep counts')+' ('+remaining.length+')</summary><div id="phaseRepPage">'+remaining.slice(phaseRepPage*15,phaseRepPage*15+15).map(phaseRecordRow).join('')+'</div>'+(pages>1?'<div class="phase-record-nav"><button type="button" class="ghost" id="phaseRepPrev" '+(!phaseRepPage?'disabled':'')+'>'+t('Förra','Previous')+'</button><small>'+(phaseRepPage+1)+' / '+pages+'</small><button type="button" class="ghost" id="phaseRepNext" '+(phaseRepPage+1>=pages?'disabled':'')+'>'+t('Nästa','Next')+'</button></div>':'')+'</details>':'');
-    for(const detail of host.querySelectorAll('[data-phase-record]')) {
-      const category=categories.find(c=>c.key===detail.dataset.phaseRecord);
+    const record=result.records||{},categories=(record.categories||[]).filter(c=>c.record);
+    const actual=categories.filter(c=>c.key==='weight'||c.key==='repsAtWeight');
+    const extra=categories.filter(c=>!c.key.startsWith('rep:')&&!actual.includes(c));
+    const reps=categories.filter(c=>c.key.startsWith('rep:')).sort((a,b)=>Number(a.key.slice(4))-Number(b.key.slice(4)));
+    // Keep 5/6/8 when actually recorded; otherwise surface useful recorded
+    // rep counts instead of empty cards. Every other count remains reachable.
+    const primary=[5,6,8].map(n=>reps.find(c=>c.key==='rep:'+n)).filter(Boolean);
+    const recent=reps.filter(c=>!primary.includes(c)).sort((a,b)=>b.record.date.localeCompare(a.record.date)||Number(a.key.slice(4))-Number(b.key.slice(4)));
+    primary.push(...recent.slice(0,Math.max(0,3-primary.length)));
+    primary.sort((a,b)=>Number(a.key.slice(4))-Number(b.key.slice(4)));
+    const remaining=reps.filter(c=>!primary.includes(c));
+    const pages=Math.max(1,Math.ceil(remaining.length/15));phaseRepPage=Math.min(phaseRepPage,pages-1);
+    const host=$('phaseRecordsBody'),open=new Set([...host.querySelectorAll('[data-phase-record][open]')].map(el=>el.dataset.phaseRecord));
+    const extraOpen=host.querySelector('#phaseExtraRecords')?.open===true;
+    const moreOpen=host.dataset.moreReps==='true';
+    const valueLabel=record.loadType==='assisted'?t('Lägsta assistans','Lowest assistance'):record.loadType==='bodyweight'?t('Extra vikt','Added weight'):t('Vikt','Weight');
+    host.innerHTML='<p class="phase-muted">'+t('Rekord fram till vald periods slut, med aktiva filter.','Records through the selected period end, using active filters.')+'</p>'+
+      (actual.length?'<div class="phase-record-actual">'+actual.map(phaseRecordRow).join('')+'</div>':t("<p class=\"phase-muted\">Inga jämförbara rekord i urvalet.</p>","<p class=\"phase-muted\">No comparable records in this selection.</p>"))+
+      (primary.length?'<h4>'+t('Rekord per repsantal','Records by rep count')+'</h4><div class="phase-rep-table"><div class="phase-rep-head"><span>Reps</span><span>'+escapeHtml(valueLabel)+'</span><span></span></div>'+primary.map(phaseRecordRow).join('')+'</div>':'')+
+      (remaining.length?'<details id="phaseMoreRepRecords"'+(moreOpen?' open':'')+'><summary class="exercise-analysis-more">'+t('Fler repsantal','More rep counts')+' ('+remaining.length+')'+analysisDisclosureChevron+'</summary><div id="phaseRepPage" class="phase-rep-table">'+remaining.slice(phaseRepPage*15,phaseRepPage*15+15).map(phaseRecordRow).join('')+'</div>'+(pages>1?'<div class="phase-record-nav"><button type="button" class="ghost" id="phaseRepPrev" '+(!phaseRepPage?'disabled':'')+'>'+t('Förra','Previous')+'</button><small>'+(phaseRepPage+1)+' / '+pages+'</small><button type="button" class="ghost" id="phaseRepNext" '+(phaseRepPage+1>=pages?'disabled':'')+'>'+t('Nästa','Next')+'</button></div>':'')+'</details>':'')+
+      (extra.length?'<details id="phaseExtraRecords"'+(extraOpen?' open':'')+'><summary class="exercise-analysis-more">'+t('Fler rekord','More records')+' ('+extra.length+')'+analysisDisclosureChevron+'</summary>'+extra.map(phaseRecordRow).join('')+'</details>':'');
+    const byKey=new Map(categories.map(c=>[c.key,c]));
+    for(const detail of host.querySelectorAll('[data-phase-record]')){
+      const category=byKey.get(detail.dataset.phaseRecord);
       if(open.has(category.key)){detail.open=true;phaseRecordHistory(detail,category);}
       detail.addEventListener('toggle',()=>{if(detail.open)phaseRecordHistory(detail,category);else detail.querySelector('.phase-record-history').replaceChildren();});
       detail.addEventListener('click',event=>{const button=event.target.closest('[data-pr-page]');if(!button)return;phaseRecordPages.set(category.key,Math.max(0,(phaseRecordPages.get(category.key)||0)+Number(button.dataset.prPage)));phaseRecordHistory(detail,category);});
     }
-    if(host.dataset.moreReps==='true' && $('phaseMoreRepRecords'))$('phaseMoreRepRecords').open=true;
     $('phaseMoreRepRecords')?.addEventListener('toggle',event=>{host.dataset.moreReps=String(event.target.open);});
     $('phaseRepPrev')?.addEventListener('click',()=>{phaseRepPage--;phaseRenderRecords(result);});
     $('phaseRepNext')?.addEventListener('click',()=>{phaseRepPage++;phaseRenderRecords(result);});
