@@ -3,7 +3,8 @@
 body :is(button.remove-set-btn,button.delete-exercise-btn,button.delete-exercise-detail-btn,
   button.delete-workout-btn,button.body-weight-delete,button[data-delete-id],
   button[data-template-remove-id],button[data-delete-training-date],button[data-open-training-delete],
-  button#templateEditorDelete,button#deleteExerciseBtn) {color:#ff9d8a!important}
+  button#templateEditorDelete,button#deleteExerciseBtn,button#garminClearSettings,
+  button#accountDeleteBtn,button#accountDeleteConfirm) {color:var(--danger)!important}
 /* Override earlier component-specific and mobile color rules as well. */
 body #quickLogDialog #quickLogSets .set-row button.remove-set-btn,
 body #historyList .exercise-history-actions button.delete-workout-btn,
@@ -12,11 +13,16 @@ body #templateSelectedList button[data-template-remove-id],
 body #recentTraining button.training-delete-open,
 body #recentTraining button.training-delete-open:hover,
 body #bodyWeightView #bodyWeightHistory button.body-weight-delete,
-body #trainingDeleteDialog button.training-delete-confirm-btn {color:#ff9d8a!important}
+body #trainingDeleteDialog button.training-delete-confirm-btn,
+body #viewGarmin #garminClearSettings,
+body #accountView #accountDeleteBtn,
+body #accountView #accountDeleteBtn .account-row-icon,
+body #accountDeleteDialog #accountDeleteConfirm {color:var(--danger)!important}
 body :is(button.remove-set-btn,button.delete-exercise-btn,button.delete-exercise-detail-btn,
   button.delete-workout-btn,button.body-weight-delete,button[data-delete-id],button[data-template-remove-id],
   button[data-delete-training-date],button[data-open-training-delete],button#templateEditorDelete,
-  button#deleteExerciseBtn):focus-visible{outline:2px solid #ff9d8a;outline-offset:2px}
+  button#deleteExerciseBtn,button#garminClearSettings,button#accountDeleteBtn,
+  button#accountDeleteConfirm):focus-visible{outline:2px solid var(--danger);outline-offset:2px}
 /* The shared undo toast lives above the buttons in the existing sticky
    action row only while providing feedback for that active sheet. */
 body :is(#quickLogForm,#editWorkoutForm) .modal-actions>#toast[data-set-undo-modal="true"]{
@@ -32,3 +38,13 @@ body :is(#quickLogForm,#editWorkoutForm) .modal-actions>#toast[data-set-undo-mod
   margin:0!important;min-width:0!important;min-height:44px!important;max-width:48%;white-space:nowrap!important;padding:5px 9px!important;
 }
 body button#deleteExerciseBtn{min-height:44px!important}
+
+/* The single destructive-action color is --danger (#ff9d8a).
+   Account deletion remains visually prominent but shares the same palette.
+   Search clearing, favorite toggles and Cancel are not data deletion actions. */
+body #accountView #accountDeleteBtn{border-color:var(--danger-line)!important}
+body #accountDeleteDialog #accountDeleteConfirm{
+  background:rgb(255 157 138/.10)!important;
+  color:var(--danger)!important;
+  border:1px solid var(--danger-line)!important;
+}
