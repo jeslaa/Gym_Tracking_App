@@ -84,6 +84,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
+  'X-Gymlogg-Data-Schema': '2',
 };
 
 function corsHeaders(request) {
@@ -368,6 +369,20 @@ function validIdList(value) {
     && value.every(validId);
 }
 
+const MUSCLE_REGIONS = Object.freeze({
+  'Bröst':['Övre bröst','Mellersta bröst','Nedre bröst'],
+  'Rygg':['Lats','Övre rygg','Nedre rygg'],
+  'Ben':['Framsida lår','Baksida lår','Säte','Vader','Adduktorer'],
+  'Axlar':['Främre axel','Sida axel','Bakre axel'],
+  'Biceps':['Biceps','Brachialis','Brachioradialis'],
+  'Triceps':['Långa huvudet','Laterala huvudet','Mediala huvudet'],
+  'Mage':['Framsida bål','Sida bål'],
+  'Övrigt':['Underarmar','Höftböjare','Nacke'],
+});
+function validMuscleRegion(group,value) {
+  return typeof value==='string' && Object.hasOwn(MUSCLE_REGIONS,group) && MUSCLE_REGIONS[group].includes(value);
+}
+
 // Returns a rebuilt, whitelisted copy of the sync data, or null if invalid.
 function validateSyncData(data) {
   if (!isPlainObject(data)) return null;
@@ -383,10 +398,11 @@ function validateSyncData(data) {
   const exerciseIds = new Set();
   for (const item of data.exercises) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'favorite', 'order', 'createdAt', 'note'])
+      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'favorite', 'order', 'createdAt', 'note'])
       || !validId(item.id) || exerciseIds.has(item.id)
       || typeof item.name !== 'string' || !item.name.trim() || item.name.length > LIMITS.nameLength
       || (item.muscle !== undefined && (typeof item.muscle !== 'string' || item.muscle.length > LIMITS.muscleLength))
+      || (item.muscleRegion !== undefined && !validMuscleRegion(item.muscle,item.muscleRegion))
       || (item.favorite !== undefined && typeof item.favorite !== 'boolean')
       || (item.order !== undefined && item.order !== null && !Number.isFinite(item.order))
       || (item.createdAt !== undefined && !validTimestamp(item.createdAt))
@@ -403,6 +419,7 @@ function validateSyncData(data) {
       createdAt: item.createdAt || new Date().toISOString(),
     };
     if (item.note) exercise.note = item.note;
+    if (item.muscleRegion) exercise.muscleRegion = item.muscleRegion;
     exercises.push(exercise);
   }
 
@@ -410,10 +427,12 @@ function validateSyncData(data) {
   const workoutIds = new Set();
   for (const item of data.workouts) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir'])
+      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName'])
       || !validId(item.id) || workoutIds.has(item.id)
       || !validId(item.exerciseId)
       || !validDateString(item.date)
+      || (item.templateId !== undefined && !validId(item.templateId))
+      || (item.templateName !== undefined && (!item.templateId || typeof item.templateName !== 'string' || !item.templateName.trim() || item.templateName.length > LIMITS.templateNameLength))
       || !Array.isArray(item.sets) || item.sets.length < 1 || item.sets.length > LIMITS.setsPerWorkout
       || (item.note !== undefined && (typeof item.note !== 'string' || item.note.length > LIMITS.noteLength))
       || (item.rir !== undefined && item.rir !== null
@@ -423,17 +442,20 @@ function validateSyncData(data) {
     const sets = [];
     for (const set of item.sets) {
       if (!isPlainObject(set)
-        || !hasOnlyKeys(set, ['reps', 'weight'])
+        || !hasOnlyKeys(set, ['reps', 'weight', 'rir'])
         || !Number.isInteger(set.reps) || set.reps < 1 || set.reps > 1000
-        || !Number.isFinite(set.weight) || set.weight < 0 || set.weight > 2000) {
+        || !Number.isFinite(set.weight) || set.weight < 0 || set.weight > 2000
+        || (set.rir !== undefined && set.rir !== null && (!Number.isFinite(set.rir) || set.rir < 0 || set.rir > 10))) {
         return null;
       }
-      sets.push({ reps: set.reps, weight: set.weight });
+      sets.push({ reps: set.reps, weight: set.weight, ...(set.rir !== undefined && set.rir !== null ? {rir:set.rir} : {}) });
     }
     workoutIds.add(item.id);
     const workout = { id: item.id, exerciseId: item.exerciseId, date: item.date, sets };
     if (item.note) workout.note = item.note;
     if (item.rir !== undefined && item.rir !== null) workout.rir = item.rir;
+    if (item.templateId) workout.templateId = item.templateId;
+    if (item.templateName) workout.templateName = item.templateName;
     workouts.push(workout);
   }
 
@@ -962,17 +984,56 @@ async function conflictResponse(request, db, userId) {
   });
 }
 
+// Old installed clients do not know the newly added optional data fields.
+// Preserve them on unchanged records from the same revision; never revive a
+// deleted exercise/workout or carry RIR over to a changed set.
+function retainNewFieldsOnLegacyWrite(incoming, previous) {
+  const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
+  for (const exercise of incoming.exercises) {
+    const old = priorExercises.get(exercise.id);
+    if (!exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
+  }
+  const priorWorkouts = new Map((previous.workouts || []).map(item=>[item.id,item]));
+  for (const workout of incoming.workouts) {
+    const old = priorWorkouts.get(workout.id);
+    if (!old || old.exerciseId !== workout.exerciseId || old.date !== workout.date) continue;
+    if (!workout.templateId && old.templateId) {
+      workout.templateId = old.templateId;
+      if (old.templateName) workout.templateName = old.templateName;
+    }
+    const previousSets=old.sets||[];
+    const same=(a,b)=>a && b && a.reps===b.reps && a.weight===b.weight;
+    // A changed length with a nonmatching prefix may be a removal/reorder;
+    // in that case, don't assign RIR to potentially different sets.
+    if (previousSets.length !== workout.sets.length && !workout.sets.slice(0,Math.min(previousSets.length,workout.sets.length)).every((set,i)=>same(set,previousSets[i]))) continue;
+    workout.sets.forEach((set,index)=>{
+      const before=previousSets[index];
+      if (same(set,before) && set.rir===undefined && before.rir!==undefined) set.rir=before.rir;
+    });
+  }
+  return incoming;
+}
+
 async function handlePutSync(request, db, userId) {
   const body = await readJsonBody(request);
   const invalid = bodyError(request, body);
   if (invalid) return invalid;
-  const { data, baseRevision } = body.value;
+  const { data, baseRevision, dataSchemaVersion } = body.value;
   if (data === undefined) return error(request, 400, 'missing_data');
   if (!Number.isInteger(baseRevision) || baseRevision < 0) {
     return error(request, 400, 'invalid_base_revision');
   }
-  const validated = validateSyncData(data);
+  let validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
+  if (baseRevision > 0 && dataSchemaVersion !== 2) {
+    const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
+    if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
+    const previous = parseStoredSyncData(row.data);
+    if (previous) {
+      validated=validateSyncData(retainNewFieldsOnLegacyWrite(validated,previous));
+      if (!validated) return error(request,400,'invalid_data');
+    }
+  }
   const serialized = JSON.stringify(validated);
   if (encoder.encode(serialized).length > MAX_BODY_BYTES) {
     return error(request, 413, 'payload_too_large');
