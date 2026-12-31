@@ -9,6 +9,7 @@ assert.deepEqual([r.current.from,r.current.to,r.current.count],['2026-12-25','20
 assert.deepEqual([r.previous.from,r.previous.to,r.previous.count],['2026-12-18','2026-12-24',3]);close(r.previous.value,(60.5+60.5+61)/3);
 close(r.change,62-(60.5+60.5+61)/3);close(r.changePct,r.change/r.previous.value*100);
 assert.equal(r.periodChange,2.5);assert.equal(r.latest.id,'g');
+const week=E.summarize(rows,'2026-12-31','week');assert.equal(week.fromDate,'2026-12-25');assert.equal(week.toDate,'2026-12-31');assert.deepEqual(week.rows.map(x=>x.date),['2026-12-25','2026-12-30','2026-12-31']);close(week.current.value,r.current.value);
 assert.equal(r.trend.find(x=>x.date==='2026-12-19').count,3);
 assert.ok(!r.trend.some(x=>x.date==='2026-12-17'||x.date==='2026-12-18'));
 r=E.summarize(rows,'2027-01-08',3);assert.equal(r.current.count,0);assert.equal(r.current.value,null);assert.equal(r.change,null);assert.equal(r.latest.id,'g');

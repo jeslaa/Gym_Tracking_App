@@ -28,7 +28,7 @@
         distinct.set(d,{id:entry.id,date:entry.date,day:d,weight:entry.weight});
     }
     const all=[...distinct.values()].sort((a,b)=>a.day-b.day);
-    const firstDay=months===0?all[0]?.day??today:monthStart(today,[1,3,6].includes(months)?months:1);
+    const firstDay=months==='week'?today-6:months===0?all[0]?.day??today:monthStart(today,[1,3,6].includes(months)?months:1);
     const rows=all.filter(r=>r.day>=firstDay);
     function average(end){
       let sum=0,count=0;
