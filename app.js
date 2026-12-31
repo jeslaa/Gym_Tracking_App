@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='136';
+  const APP_VERSION='137';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -4189,6 +4189,7 @@
   }
 
   function showView(view) {
+    if(currentView==='account'&&view!=='account'&&!backupRestoreBusy)resetBackupSecurity();
     if (view !== currentView) invalidateSetUndo();
     if (view !== 'exercise') phaseCloseFilter(false);
     if (view !== 'templates' && $('trainingDeleteDialog')?.open) closeTrainingDeleteDialog();
@@ -7484,6 +7485,7 @@
     if (session?.token) {
       if (session.emailVerified === false) { text = t('E-post ej verifierad', "Email not verified"); state = 'waiting'; }
       else if (session.emailVerified !== true) { text = t('Kontrollerar konto', "Checking account"); state = 'waiting'; }
+      else if (pendingBackupRestores(session).length) { text = t('Synk pausad', "Sync paused"); state = 'waiting'; }
       else if (accountSyncing) { text = t('Synkar…', "Syncing…"); state = 'waiting'; }
       else if (!navigator.onLine) { text = 'Offline'; state = 'waiting'; }
       else if (accountCooldownMs() > 0) { text = t('Synk pausad', "Sync paused"); state = 'waiting'; }
@@ -7515,6 +7517,344 @@
   let verificationToken = '';
   let verificationBusy = false;
   let verificationRetryUntil = 0;
+
+  // Account backups: server snapshots only. Local, profile-scoped recovery
+  // markers contain no backup data or credentials and prevent an uncertain
+  // restore being undone by the existing automatic sync after a reload.
+  const BACKUP_RESTORE_PREFIX=profileKey('gymlogg-backup-restore-pending-v1')+':';
+  const BACKUP_PAGE_SIZE=20;
+  let backupListState=null, backupListGeneration=0, backupRestoreState=null, backupRestoreBusy=false;
+  const eligibleForBackups=session=>Boolean(session?.token&&session.emailVerified===true);
+  const backupPendingMessage=()=>t('Synken är pausad eftersom återställningen inte kunde bekräftas på enheten. Tryck Synka nu för att kontrollera molndatan.','Sync is paused because the restore could not be confirmed on this device. Tap Sync now to check cloud data.');
+  const backupLocalChangedMessage=()=>t('Datan på enheten är inte helt synkad. Exportera dina ändringar och synka på vanligt sätt innan du återställer.','This device is not fully synced. Export your changes and sync normally before restoring.');
+
+  function pendingBackupRestores(session=accountSession) {
+    if(!session)return [];
+    try{
+      const out=[];
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(!key?.startsWith(BACKUP_RESTORE_PREFIX))continue;
+        let marker;try{marker=JSON.parse(localStorage.getItem(key));}catch{continue;}
+        if(isPlainObject(marker)&&ownerMatchesSession(marker,session))out.push({key,working:marker.working===true,startedAt:Number(marker.startedAt)||0});
+      }
+      return out;
+    }catch{return [];}
+  }
+  function markBackupRestore(session,sourceRevision,baseRevision){
+    const id=String(session?.userId||''),email=id?'':normalizeAccountEmail(session?.email);
+    if(!id&&!email)return null;
+    const key=BACKUP_RESTORE_PREFIX+uid();
+    try{
+      localStorage.setItem(key,JSON.stringify({id,email,sourceRevision,baseRevision,startedAt:Date.now(),working:true}));
+      return key;
+    }catch{return null;}
+  }
+  function markBackupUncertain(key){
+    if(!key)return;
+    try{const marker=JSON.parse(localStorage.getItem(key));if(isPlainObject(marker))localStorage.setItem(key,JSON.stringify({...marker,working:false}));}catch{}
+  }
+  function clearBackupMarker(key){if(key)try{localStorage.removeItem(key);}catch{}}
+  function clearAccountBackupMarkers(session){for(const marker of pendingBackupRestores(session))clearBackupMarker(marker.key);}
+
+  function backupLocalBlockReason(session,{allowPending=false}={}){
+    if(!eligibleForBackups(session)||accountSession!==session)return t('Logga in med verifierad e-post först.','Log in with a verified email first.');
+    if(metadataUnavailable)return t('Lokal data kunde inte läsas helt. Ladda om innan återställning.','Local data could not be fully read. Reload before restoring.');
+    if(data.activeTemplateSession)return t('Spara eller avbryt ditt pågående pass innan återställning.','Save or cancel your active workout before restoring.');
+    if(localDataOwnerMismatch(session))return t('Byt till rätt lokal profil innan återställning.','Switch to the correct local profile before restoring.');
+    if(!allowPending&&(pendingBackupRestores(session).length||accountSyncResult(session).pending))return pendingBackupRestores(session).length?backupPendingMessage():backupLocalChangedMessage();
+    return '';
+  }
+  function backupDataFingerprint(value){
+    const normalized={...value};
+    // IndexedDB getAll orders records by primary key, not by their insertion
+    // order in the visible model. Stable record ids define equality here;
+    // ordered nested arrays (sets, template exercise order) stay untouched.
+    for(const key of ['exercises','workouts','templates','bodyWeights','trainingPhases','cardioEntries','cardioPlans']){
+      if(Array.isArray(normalized[key]))normalized[key]=[...normalized[key]].sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+    }
+    return canonicalSync(normalized);
+  }
+  function backupLocalFingerprint(){return backupDataFingerprint(syncPayload());}
+  // A second tab or an interrupted write may have changed IndexedDB without
+  // updating this tab's in-memory data. Be conservative before replacing it.
+  async function checkBackupLocal(session,fingerprint,{allowPending=false}={}){
+    const reason=backupLocalBlockReason(session,{allowPending});
+    if(reason)throw new Error(reason);
+    if(backupLocalFingerprint()!==fingerprint)throw new Error(backupLocalChangedMessage());
+    let saved;
+    try{
+      if(usingIndexedDb&&db){
+        const r=await readDatabase();
+        saved=expandData(r.exercises,r.workouts,r.selectedExerciseId,r.templates,r.activeTemplateSession,r.bodyWeights,r.trainingPhases,r.cardioEntries,r.cardioPlans);
+      }else{
+        const raw=localStorage.getItem(STORAGE_KEY);
+        saved=sanitizeData(raw?JSON.parse(raw):{exercises:[],workouts:[]});
+      }
+    }catch{throw new Error(t('Kunde inte kontrollera lokal lagring. Ingen lokal data skrevs över.','Could not check local storage. No local data was overwritten.'));}
+    assertSessionCurrent(session);
+    const after=backupLocalBlockReason(session,{allowPending});
+    if(after||saved.activeTemplateSession||backupDataFingerprint(saved)!==fingerprint||backupLocalFingerprint()!==fingerprint)
+      throw new Error(after||backupLocalChangedMessage());
+  }
+  async function readBackupCloud(session){
+    const result=await accountFetch('/sync',{session});
+    assertSessionCurrent(session);
+    if(!isPlainObject(result)||!Object.hasOwn(result,'data')||!Number.isSafeInteger(result.revision)||result.revision<0||(result.data===null&&result.revision!==0))
+      throw new Error(t('Molndatan kunde inte bekräftas.','Cloud data could not be confirmed.'));
+    return {revision:result.revision,data:sanitizeData(result.data===null?{exercises:[],workouts:[]}:result.data)};
+  }
+
+  // Read-only, lazy listing. Accept only numeric revisions and dates; never
+  // display raw server payloads or include backup contents in the DOM.
+  function backupDay(value){
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+    const parsed=new Date(value+'T00:00:00Z');
+    return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value?value:null;
+  }
+  function normalizeBackupItems(result){
+    if(!isPlainObject(result)||!Number.isSafeInteger(result.currentRevision)||result.currentRevision<0||!Array.isArray(result.items))
+      throw new Error('Invalid backup response');
+    const byRevision=new Map();
+    for(const entry of result.items){
+      if(!isPlainObject(entry)||!Number.isSafeInteger(entry.revision)||entry.revision<1||entry.revision>result.currentRevision)continue;
+      const date=typeof entry.updatedAt==='string'&&entry.updatedAt.length<=64?Date.parse(entry.updatedAt):NaN;
+      const days=Array.isArray(entry.days)?entry.days.map(backupDay).filter(Boolean):[];
+      if(!Number.isFinite(date)&&!days.length)continue;
+      const prior=byRevision.get(entry.revision);
+      byRevision.set(entry.revision,{revision:entry.revision,updatedMs:Math.max(Number.isFinite(date)?date:0,prior?.updatedMs||0),days:[...new Set([...(prior?.days||[]),...days])].sort().reverse()});
+    }
+    return {currentRevision:result.currentRevision,items:[...byRevision.values()].sort((a,b)=>b.revision-a.revision)};
+  }
+  function backupDateText(item){
+    if(item.updatedMs>0)return new Intl.DateTimeFormat(UI_LOCALE,{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.updatedMs));
+    return item.days.length?formatDate(item.days[0]):'—';
+  }
+  function backupDayText(item){
+    return item.days.length?formatDate(item.days[0])+(item.days.length>1?t(` · +${item.days.length-1} dagar`,` · +${item.days.length-1} days`):''):'';
+  }
+  function backupListMessage(message){const status=accountEl('accountBackupStatus');if(status)status.textContent=message||'';}
+  function resetBackupList(){
+    backupListGeneration++;backupListState=null;
+    const list=accountEl('accountBackupList');if(list)list.replaceChildren();
+    const pages=accountEl('accountBackupPages');if(pages)pages.hidden=true;
+    backupListMessage('');
+  }
+  function closeBackupRestoreDialog(){
+    const dialog=accountEl('accountRestoreDialog');
+    if(dialog?.open)dialog.close();
+    backupRestoreState=null;
+    const input=accountEl('accountRestorePassword');if(input)input.value='';
+    const understand=accountEl('accountRestoreUnderstand');if(understand)understand.checked=false;
+  }
+  function resetBackupSecurity(){
+    closeBackupRestoreDialog();
+    const details=accountEl('accountBackupDetails');if(details)details.open=false;
+    resetBackupList();
+  }
+  function updateBackupControls(){
+    const details=accountEl('accountBackupDetails');if(!details)return;
+    const eligible=eligibleForBackups(accountSession);
+    details.hidden=!eligible;
+    if(!eligible||backupListState&&backupListState.session!==accountSession){resetBackupSecurity();return;}
+    const blocked=accountBusy||accountSyncing||accountCooldownMs()>0||backupRestoreBusy;
+    const listBlocked=blocked||backupListState?.loading;
+    const restoreBlocked=listBlocked||pendingBackupRestores(accountSession).length>0;
+    const refresh=accountEl('accountBackupRefresh');if(refresh)refresh.disabled=Boolean(listBlocked);
+    for(const btn of details.querySelectorAll('[data-backup-revision]'))btn.disabled=Boolean(restoreBlocked);
+    const previous=accountEl('accountBackupPrev'),next=accountEl('accountBackupNext');
+    if(previous)previous.disabled=Boolean(listBlocked||!backupListState||backupListState.page===0);
+    if(next)next.disabled=Boolean(listBlocked||!backupListState||(backupListState.page+1)*BACKUP_PAGE_SIZE>=backupListState.items.length);
+    for(const id of ['accountRestoreConfirm','accountRestoreCancel','accountRestoreUnderstand','accountRestorePassword']){
+      const el=accountEl(id);if(el)el.disabled=backupRestoreBusy;
+    }
+  }
+  function renderBackupList(){
+    const list=accountEl('accountBackupList'),pages=accountEl('accountBackupPages'),state=backupListState;
+    if(!list||!pages||!state||state.session!==accountSession)return;
+    list.replaceChildren();
+    for(const item of state.items.slice(state.page*BACKUP_PAGE_SIZE,(state.page+1)*BACKUP_PAGE_SIZE)){
+      const row=document.createElement('div');row.className='account-backup-row';
+      const text=document.createElement('div'),date=document.createElement('strong'),meta=document.createElement('small');
+      date.textContent=backupDateText(item);
+      const revision=t(`Revision ${item.revision}`,`Revision ${item.revision}`);
+      const days=backupDayText(item);meta.textContent=revision+(days?' · '+days:'');
+      text.append(date,meta);row.append(text);
+      if(item.revision===state.currentRevision){
+        const current=document.createElement('span');current.className='account-backup-current';current.textContent=t('Nuvarande','Current');row.append(current);
+      }else{
+        const action=document.createElement('button');action.type='button';action.className='ghost btn-ghost';action.dataset.backupRevision=String(item.revision);
+        action.textContent=t('Återställ','Restore');action.setAttribute('aria-label',t(`Återställ revision ${item.revision}`,`Restore revision ${item.revision}`));row.append(action);
+      }
+      list.append(row);
+    }
+    const count=Math.max(1,Math.ceil(state.items.length/BACKUP_PAGE_SIZE));pages.hidden=count<=1;
+    accountEl('accountBackupPage').textContent=(state.page+1)+' / '+count;
+    updateBackupControls();
+  }
+  async function refreshBackupList(notice=''){
+    const session=accountSession,details=accountEl('accountBackupDetails');
+    if(!eligibleForBackups(session)||!details?.open||backupRestoreBusy)return;
+    if(accountBusy||accountSyncing||accountCooldownMs()>0){
+      backupListMessage(t('Vänta tills synken är klar och uppdatera listan.','Wait for sync to finish and refresh the list.'));
+      return;
+    }
+    const generation=++backupListGeneration;
+    backupListState={session,loading:true,currentRevision:null,items:[],page:0};
+    renderBackupList();backupListMessage(t('Hämtar säkerhetskopior…','Loading backups…'));
+    try{
+      const result=await accountFetch('/sync/backups',{session});
+      if(generation!==backupListGeneration||accountSession!==session||!details.open||!eligibleForBackups(session))return;
+      backupListState={session,loading:false,page:0,...normalizeBackupItems(result)};
+      renderBackupList();
+      backupListMessage(notice||(backupListState.items.length?'':t('Inga säkerhetskopior finns ännu.','No backups are available yet.')));
+    }catch(error){
+      if(generation!==backupListGeneration||accountSession!==session||!details.open)return;
+      backupListState={session,loading:false,currentRevision:null,items:[],page:0};renderBackupList();
+      backupListMessage(notice|| (error?.status===404?t('Säkerhetskopior är inte tillgängliga ännu.','Backups are not available yet.'):t('Kunde inte hämta säkerhetskopior. Försök igen.','Could not load backups. Try again.')));
+    }
+  }
+
+  function openBackupRestore(sourceRevision){
+    const state=backupListState,session=accountSession;
+    if(!state||state.session!==session||state.loading||accountBusy||accountSyncing||accountCooldownMs()>0||backupRestoreBusy)return;
+    const item=state.items.find(row=>row.revision===sourceRevision);
+    if(!item||item.revision===state.currentRevision||!Number.isSafeInteger(state.currentRevision))return;
+    const reason=backupLocalBlockReason(session);
+    if(reason){backupListMessage(reason);return;}
+    backupRestoreState={session,sourceRevision,baseRevision:state.currentRevision};
+    accountEl('accountRestoreSource').textContent=backupDateText(item)+' · '+t(`Revision ${sourceRevision}`,`Revision ${sourceRevision}`);
+    accountEl('accountRestoreStatus').textContent='';
+    accountEl('accountRestorePassword').value='';
+    accountEl('accountRestoreUnderstand').checked=false;
+    accountEl('accountRestoreDialog').showModal();
+    accountEl('accountRestoreHeading').focus({preventScroll:true});
+  }
+  async function restoreBackupConfirmed(event){
+    event.preventDefault();
+    const state=backupRestoreState,session=state?.session;
+    let currentPassword=accountEl('accountRestorePassword').value;
+    const confirmed=accountEl('accountRestoreUnderstand').checked;
+    accountEl('accountRestorePassword').value='';accountEl('accountRestoreUnderstand').checked=false;
+    const status=accountEl('accountRestoreStatus');
+    if(!state||session!==accountSession||backupRestoreBusy)return;
+    if(!currentPassword||currentPassword.length>256||!confirmed){status.textContent=t('Ange lösenordet och bekräfta återställningen.','Enter your password and confirm the restore.');return;}
+    const reason=backupLocalBlockReason(session);
+    if(reason){status.textContent=reason;return;}
+    if(beginAccountMaintenance()!==session){status.textContent=t('Vänta tills kontot är ledigt och försök igen.','Wait for the account to become available and try again.');return;}
+    backupRestoreBusy=true;resumeAccountSync=false;updateBackupControls();status.textContent=t('Kontrollerar synkstatus…','Checking sync status…');
+    let marker=null, attempted=false, confirmedCloud=false, refreshNotice='';
+    try{
+      const fingerprint=backupLocalFingerprint();
+      await checkBackupLocal(session,fingerprint);
+      const before=await readBackupCloud(session);
+      if(before.revision!==state.baseRevision){
+        refreshNotice=t('Molndatan har ändrats. Kontrollera listan och välj kopia igen.','Cloud data has changed. Check the list and choose a backup again.');
+        closeBackupRestoreDialog();return;
+      }
+      if(backupDataFingerprint(before.data)!==fingerprint)throw new Error(backupLocalChangedMessage());
+      await checkBackupLocal(session,fingerprint);
+      // Persist protection before the one potentially destructive POST.
+      marker=markBackupRestore(session,state.sourceRevision,state.baseRevision);
+      if(!marker)throw new Error(t('Kunde inte säkra lokal återställningsstatus. Ingen återställning gjordes.','Could not save local restore status. No restore was performed.'));
+      accountSyncResult(session).confirmed=false;updateAccountSyncState();
+      status.textContent=t('Återställer molndata…','Restoring cloud data…');
+      attempted=true;
+      const result=await accountFetch('/sync/restore',{method:'POST',body:{sourceRevision:state.sourceRevision,baseRevision:state.baseRevision,currentPassword,confirm:true},session});
+      currentPassword='';
+      assertSessionCurrent(session);
+      if(result?.ok!==true||!Number.isSafeInteger(result.revision)||result.revision<=state.baseRevision)throw new Error('Unconfirmed restore response');
+      confirmedCloud=true;
+      const restored=await readBackupCloud(session);
+      if(restored.revision!==result.revision)throw new Error('Cloud revision changed after restore');
+      await checkBackupLocal(session,fingerprint,{allowPending:true});
+      // Exact returned cloud revision, same session and still unchanged local
+      // data. The password-confirmed dialog already authorized replacement.
+      accountSyncResult(session).pending=false;
+      await applyServerData(restored.data,restored.revision,session,false,true);
+      assertSessionCurrent(session);
+      clearBackupMarker(marker);marker=null;
+      closeBackupRestoreDialog();
+      refreshNotice=t('Säkerhetskopian är återställd i molnet och på den här enheten.','The backup has been restored in the cloud and on this device.');
+      setAccountStatus(refreshNotice);
+    }catch(error){
+      if(marker&&attempted&&!confirmedCloud&&[400,401,403,404,409,413,429].includes(error?.status)){
+        clearBackupMarker(marker);marker=null;
+        if(error.status===409||error.status===404){
+          closeBackupRestoreDialog();
+          refreshNotice=t('Kopian eller molnrevisionen har ändrats. Välj en kopia från den nya listan.','The backup or cloud revision has changed. Choose a backup from the refreshed list.');
+        }else if(accountSession===session){
+          status.textContent=error.status===403?t('Kunde inte godkänna återställningen. Kontrollera lösenord och verifiering.','Could not authorize the restore. Check password and verification.'):t('Återställningen nekades. Ingen lokal data skrevs över.','Restore was rejected. No local data was overwritten.');
+        }
+      }else if(marker&&attempted){
+        markBackupUncertain(marker);
+        if(accountSession===session){
+          closeBackupRestoreDialog();
+          const msg=backupPendingMessage();
+          backupListMessage(msg);setAccountStatus(msg);
+        }
+      }else if(accountSession===session){
+        // Preflight failed: nothing was sent to the restore endpoint.
+        status.textContent=error?.message||t('Återställningen kunde inte påbörjas. Lokal data finns kvar.','Restore could not be started. Local data is still available.');
+      }
+    }finally{
+      currentPassword='';backupRestoreBusy=false;resumeAccountSync=false;finishAccountMaintenance();updateBackupControls();
+      if(refreshNotice&&accountSession===session)refreshBackupList(refreshNotice);
+    }
+  }
+
+  // A restore may have committed even if the request timed out or the
+  // local save failed. Never blindly push local data in this state, even
+  // after reloading. The manual Sync now action may explicitly download
+  // the current cloud revision; Cancel always leaves both copies untouched.
+  async function resolvePendingBackupSync(session){
+    const markers=pendingBackupRestores(session);
+    if(!markers.length)return false;
+    if(markers.some(marker=>marker.working&&Date.now()-marker.startedAt<60000)){
+      setAccountStatus(t('Återställningen kan fortfarande pågå. Vänta en minut och synka igen.','Restore may still be in progress. Wait a minute and sync again.'));return false;
+    }
+    const reason=backupLocalBlockReason(session,{allowPending:true});
+    if(reason){setAccountStatus(reason);return false;}
+    if(beginAccountMaintenance()!==session)return false;
+    resumeAccountSync=false;
+    try{
+      const fingerprint=backupLocalFingerprint();
+      await checkBackupLocal(session,fingerprint,{allowPending:true});
+      const cloud=await readBackupCloud(session);
+      await checkBackupLocal(session,fingerprint,{allowPending:true});
+      if(backupDataFingerprint(cloud.data)!==fingerprint){
+        if(!window.confirm(t('Molnets data kan ha ändrats. Vill du hämta molnets nuvarande träningsdata? Det ersätter den lokala träningsdatan, inklusive osynkade ändringar. Exportera först om du vill behålla dem. Avbryt lämnar båda kopior orörda.','Cloud data may have changed. Download the current cloud training data? This replaces local training data, including unsynced changes. Export first if you want to keep them. Cancel leaves both copies unchanged.'))){setAccountStatus(backupPendingMessage());return false;}
+        await checkBackupLocal(session,fingerprint,{allowPending:true});
+        accountSyncResult(session).pending=false;
+        await applyServerData(cloud.data,cloud.revision,session,false,true);
+      }else{
+        accountSyncResult(session).pending=false;
+        setAccountRevision(cloud.revision,session);
+      }
+      assertSessionCurrent(session);
+      for(const marker of markers)clearBackupMarker(marker.key);
+      setAccountStatus(t('Molnsynken har kontrollerats.','Cloud sync has been checked.'));
+      return true;
+    }catch{
+      if(accountSession===session)setAccountStatus(backupPendingMessage());
+      return false;
+    }finally{resumeAccountSync=false;finishAccountMaintenance();}
+  }
+
+  function initBackupUI(){
+    const details=accountEl('accountBackupDetails');if(!details)return;
+    details.addEventListener('toggle',()=>{if(details.open&&eligibleForBackups(accountSession))refreshBackupList();else resetBackupList();});
+    accountEl('accountBackupRefresh').addEventListener('click',()=>refreshBackupList());
+    accountEl('accountBackupList').addEventListener('click',event=>{const btn=event.target.closest('[data-backup-revision]');if(btn&&!btn.disabled)openBackupRestore(Number(btn.dataset.backupRevision));});
+    for(const [id,delta] of [['accountBackupPrev',-1],['accountBackupNext',1]]){
+      accountEl(id).addEventListener('click',()=>{if(!backupListState||backupListState.loading)return;const next=backupListState.page+delta;if(next>=0&&next*BACKUP_PAGE_SIZE<backupListState.items.length){backupListState.page=next;renderBackupList();}});
+    }
+    accountEl('accountRestoreForm').addEventListener('submit',restoreBackupConfirmed);
+    accountEl('accountRestoreCancel').addEventListener('click',()=>{if(!backupRestoreBusy)closeBackupRestoreDialog();});
+    accountEl('accountRestoreDialog').addEventListener('cancel',event=>{if(backupRestoreBusy)event.preventDefault();else closeBackupRestoreDialog();});
+    accountEl('accountRestoreDialog').addEventListener('close',()=>{accountEl('accountRestorePassword').value='';accountEl('accountRestoreUnderstand').checked=false;backupRestoreState=null;});
+    updateBackupControls();
+  }
 
   function setLandingPasswordVisible(visible) {
     const input = accountEl('accountPassword');
@@ -7893,6 +8233,7 @@
     }
     const cancelDelete = accountEl('accountDeleteCancel');
     if (cancelDelete) cancelDelete.disabled = accountMaintenance;
+    updateBackupControls();
     if (message !== undefined) setAccountStatus(message);
   }
 
@@ -8081,8 +8422,9 @@
 
   // ownerApproved: användaren har uttryckligen valt att ersätta lokal data
   // trots att den tillhör ett annat konto (se resolveOwnerMismatch).
-  async function applyServerData(serverData, revision, session = accountSession, ownerApproved = false) {
+  async function applyServerData(serverData, revision, session = accountSession, ownerApproved = false, allowPendingRestore = false) {
     assertSessionCurrent(session);
+    if(!allowPendingRestore&&pendingBackupRestores(session).length)throw new Error(backupPendingMessage());
     if (!ownerApproved && localDataOwnerMismatch(session)) {
       throw new Error(ownerMismatchMessage(session));
     }
@@ -8155,6 +8497,9 @@
     // Kontrollera direkt före uppladdning: aldrig automatisk upload av
     // ett annat kontos lokala data, och aldrig med en ny sessions token.
     assertSessionCurrent(session);
+    // A restore marker created by another tab while this sync was already in
+    // flight must also stop the outgoing write/automatic conflict fallback.
+    if(pendingBackupRestores(session).length)throw new Error(backupPendingMessage());
     if (!ownerApproved && localDataOwnerMismatch(session)) {
       throw new Error(ownerMismatchMessage(session));
     }
@@ -8187,6 +8532,7 @@
   async function resolveSyncConflict(session = accountSession) {
     const server = parseServerSync(await accountFetch('/sync', { session }));
     assertSessionCurrent(session);
+    if(pendingBackupRestores(session).length)throw new Error(backupPendingMessage());
     if (!server.data || isEmptySyncData(server.data)) {
       return putLocalData(server.revision ?? 0, false, session);
     }
@@ -8218,6 +8564,7 @@
     const sessionLabel = normalizeAccountEmail(session.email) || t('det inloggade kontot', "the signed-in account");
     const server = parseServerSync(await accountFetch('/sync', { session }));
     assertSessionCurrent(session);
+    if(pendingBackupRestores(session).length)throw new Error(backupPendingMessage());
     const cloudEmpty = !server.data || isEmptySyncData(server.data);
     const proceed = window.confirm(t(
       'VARNING: datan på den här enheten tillhör ' + ownerLabel
@@ -8261,6 +8608,7 @@
   async function reconcileSync(session = accountSession) {
     const server = parseServerSync(await accountFetch('/sync', { session }));
     assertSessionCurrent(session);
+    if(pendingBackupRestores(session).length)throw new Error(backupPendingMessage());
     const local = syncPayload();
     const localEmpty = isEmptySyncData(local);
     if (!server.data || isEmptySyncData(server.data)) {
@@ -8329,6 +8677,10 @@
         if (accountSession === session) setAccountStatus(error.message || t('Kontostatus kunde inte kontrolleras.', "Could not check account status."));
         return false;
       }
+    }
+    if(pendingBackupRestores(session).length){
+      if(!allowOwnerPrompt||accountCooldownMs()>0){setAccountStatus(backupPendingMessage());return false;}
+      return resolvePendingBackupSync(session);
     }
     const cooldownMs = accountCooldownMs();
     if (cooldownMs > 0) {
@@ -8405,6 +8757,7 @@
     syncResult.confirmed = false;
     syncResult.pending = true;
     updateAccountSyncState();
+    if(pendingBackupRestores(session).length){setAccountStatus(backupPendingMessage());return;}
     claimLocalDataForSession(session);
     // Annat kontos data: schemalägg aldrig automatisk uppladdning.
     if (localDataOwnerMismatch(session)) {
@@ -8509,13 +8862,14 @@
 
   // --- Account management ---
   function clearAccountSecurityFields() {
-    for (const id of ['accountCurrentPassword','accountNewPassword','accountNewPasswordConfirm','accountDeletePassword']) {
+    for (const id of ['accountCurrentPassword','accountNewPassword','accountNewPasswordConfirm','accountDeletePassword','accountRestorePassword']) {
       const input = accountEl(id); if (input) input.value = '';
     }
   }
 
   function closeAccountSecurityForms() {
     clearAccountSecurityFields();
+    resetBackupSecurity();
     const details = accountEl('accountPasswordDetails');
     if (details) details.open = false;
     const dialog = accountEl('accountDeleteDialog');
@@ -8594,7 +8948,7 @@
       restClock={mode:'stopwatch',minutes:2,remainingMs:120000,deadline:null,completed:false};
       syncRestCountdown();
       const scheduleKeys = [...Array(localStorage.length)].map((_,i)=>localStorage.key(i))
-        .filter(key => key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
+        .filter(key => key?.startsWith(BACKUP_RESTORE_PREFIX)||key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
       for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, GARMIN_HISTORY_KEY, profileKey('gymlogg-stopwatch-v1'), REST_CLOCK_KEY, HOME_PASS_SETTING]) localStorage.removeItem(key);
       const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
       if (retained?.profile === DATA_PROFILE) localStorage.removeItem(RETAINED_PROFILE_KEY);
@@ -8623,6 +8977,7 @@
       if (result?.ok !== true) throw new Error(t('Kontoraderingen kunde inte bekräftas.', "Could not confirm account deletion."));
       assertSessionCurrent(session);
       // No client data is removed until the server confirms the permanent deletion.
+      clearAccountBackupMarkers(session);
       let localSuccess = true;
       if (keep) {
         try { releaseLocalProfile(); } catch { localSuccess = false; }
@@ -8918,6 +9273,7 @@
     accountEl('accountDeleteDialog')?.addEventListener('cancel', event=>{if(accountMaintenance)event.preventDefault();else clearAccountSecurityFields();});
     accountEl('accountDeleteForm')?.addEventListener('submit', deleteAccountConfirmed);
     accountEl('accountExportAllBtn')?.addEventListener('click', exportAllAccountData);
+    initBackupUI();
     accountEl('accountShowHomePass')?.addEventListener('click', () => {
       try { localStorage.setItem(HOME_PASS_SETTING, String(!showHomePass())); }
       catch { showToast(t('Inställningen kunde inte sparas på den här enheten.', "The setting could not be saved on this device.")); }
@@ -9035,9 +9391,24 @@
     try {
       const imported = sanitizeData(JSON.parse(await file.text()));
       if (!window.confirm(t('Ersätta all nuvarande Gymlogg-data med den importerade filen?', "Replace all current Gymlogg data with the imported file?"))) return;
+      const previousData = data;
+      const previousHistoryExpanded = historyExpanded, previousHistoryVisibleCount = historyVisibleCount;
       data = imported;
       historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
-      if (!await saveData()) return;
+      let saved = false;
+      try {
+        saved = await saveData();
+      } finally {
+        // The metadata transaction rolls back persistent stores on failure.
+        // Restore the in-memory model as well, but never overwrite a model
+        // which a different operation/profile has already replaced.
+        if (!saved && data === imported) {
+          data = previousData;
+          historyExpanded = previousHistoryExpanded;
+          historyVisibleCount = previousHistoryVisibleCount;
+        }
+      }
+      if (!saved) return;
       if (els.workoutDate) els.workoutDate.value = localDateString();
       render();
       prefillSetsForSelected();

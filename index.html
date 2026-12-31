@@ -14,33 +14,33 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=136">
-  <link rel="stylesheet" href="mobile.css?v=136">
-  <link rel="stylesheet" href="auth.css?v=136">
-  <link rel="stylesheet" href="language.css?v=136">
-  <script src="i18n.js?v=136" defer></script>
-  <script src="analysis-engine.js?v=136" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=136">
-  <link rel="stylesheet" href="phase2-details.css?v=136">
-  <link rel="stylesheet" href="phase2-volume.css?v=136">
-  <script src="analysis-phase2-engine.js?v=136" defer></script>
-  <script src="phase2-details.js?v=136" defer></script>
-  <script src="phase2-volume.js?v=136" defer></script>
-  <script src="analysis-overview.js?v=136" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=136">
-  <link rel="stylesheet" href="training-phases.css?v=136">
-  <script src="training-phases.js?v=136" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=136">
-  <link rel="stylesheet" href="period-compare.css?v=136">
-  <script src="training-period-engine.js?v=136" defer></script>
-  <script src="period-compare.js?v=136" defer></script>
-  <script src="cardio.js?v=136" defer></script>
-  <link rel="stylesheet" href="template-cardio.css?v=136">
-  <script src="template-cardio.js?v=136" defer></script>
-  <link rel="stylesheet" href="cardio-plans.css?v=136">
-  <script src="cardio-plans.js?v=136" defer></script>
-  <link rel="stylesheet" href="actions.css?v=136">
-  <script src="app.js?v=136" defer></script>
+  <link rel="stylesheet" href="styles.css?v=137">
+  <link rel="stylesheet" href="mobile.css?v=137">
+  <link rel="stylesheet" href="auth.css?v=137">
+  <link rel="stylesheet" href="language.css?v=137">
+  <script src="i18n.js?v=137" defer></script>
+  <script src="analysis-engine.js?v=137" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=137">
+  <link rel="stylesheet" href="phase2-details.css?v=137">
+  <link rel="stylesheet" href="phase2-volume.css?v=137">
+  <script src="analysis-phase2-engine.js?v=137" defer></script>
+  <script src="phase2-details.js?v=137" defer></script>
+  <script src="phase2-volume.js?v=137" defer></script>
+  <script src="analysis-overview.js?v=137" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=137">
+  <link rel="stylesheet" href="training-phases.css?v=137">
+  <script src="training-phases.js?v=137" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=137">
+  <link rel="stylesheet" href="period-compare.css?v=137">
+  <script src="training-period-engine.js?v=137" defer></script>
+  <script src="period-compare.js?v=137" defer></script>
+  <script src="cardio.js?v=137" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=137">
+  <script src="template-cardio.js?v=137" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=137">
+  <script src="cardio-plans.js?v=137" defer></script>
+  <link rel="stylesheet" href="actions.css?v=137">
+  <script src="app.js?v=137" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -423,6 +423,16 @@
                   <p class="muted"><!--i18n:At least 8 characters. Other devices will be logged out.-->Minst 8 tecken. Andra enheter loggas ut.</p>
                   <button id="accountChangePasswordBtn" class="primary account-btn" type="submit"><!--i18n:Save password-->Spara lösenord</button>
                 </form>
+              </details>
+              <details id="accountBackupDetails" hidden>
+                <summary class="account-setting-row"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6m-6 10h6"/></svg><span class="account-row-label"><!--i18n:Backups-->Säkerhetskopior</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                <div class="account-backup-content">
+                  <p class="account-note"><!--i18n:Restore a saved version of your cloud training data. Sync your device and export a copy first.-->Återställ en sparad version av din träningsdata i molnet. Synka enheten och exportera gärna en kopia först.</p>
+                  <p id="accountBackupStatus" role="status" aria-live="polite"></p>
+                  <div id="accountBackupList"></div>
+                  <div id="accountBackupPages" class="account-backup-pages" hidden><button id="accountBackupPrev" class="ghost btn-ghost" type="button" disabled><!--i18n:Previous-->Föregående</button><span id="accountBackupPage"></span><button id="accountBackupNext" class="ghost btn-ghost" type="button" disabled><!--i18n:Next-->Nästa</button></div>
+                  <button id="accountBackupRefresh" class="ghost btn-ghost account-btn" type="button"><!--i18n:Refresh list-->Uppdatera listan</button>
+                </div>
               </details>
               <button id="accountLogoutBtn" class="ghost account-setting-row" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H4v18h6m4-14 5 5-5 5m-5-5h10"/></svg><span class="account-row-label"><!--i18n:Log out-->Logga ut</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
               <button id="accountDeleteBtn" class="ghost account-setting-row account-danger" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span class="account-row-label"><!--i18n:Delete account-->Radera konto</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
@@ -989,6 +999,19 @@
       <p class="muted"><!--i18n:Unchecking also deletes this local profile&#x27;s data. Other profiles are unaffected.-->Om du avmarkerar raderas också den här lokala profilens data. Andra profiler påverkas inte.</p>
       <div id="accountDeleteStatus" role="status" aria-live="polite"></div>
       <div class="account-actions"><button id="accountDeleteCancel" type="button" class="ghost account-btn"><!--i18n:Cancel-->Avbryt</button><button id="accountDeleteConfirm" type="submit" class="account-danger-confirm account-btn"><!--i18n:Delete account-->Radera konto</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="accountRestoreDialog" class="account-delete-dialog account-restore-dialog" aria-labelledby="accountRestoreHeading">
+    <h2 id="accountRestoreHeading" tabindex="-1"><!--i18n:Restore backup?-->Återställa säkerhetskopia?</h2>
+    <p id="accountRestoreSource" class="account-restore-source"></p>
+    <p><!--i18n:This creates a new cloud revision with the selected backup and replaces the synced training data on this device. Newer training data may be removed. Other devices will see the new version when they sync.-->Detta skapar en ny molnrevision med den valda säkerhetskopian och ersätter den synkade träningsdatan på den här enheten. Nyare träningsdata kan försvinna. Övriga enheter ser den nya versionen när de synkar.</p>
+    <p><!--i18n:Restore is blocked if this device is not synced or has an active workout. Export a copy first if you want to keep newer data.-->Återställning blockeras om den här enheten inte är synkad eller har ett pågående pass. Exportera gärna en kopia först om du vill behålla nyare data.</p>
+    <form id="accountRestoreForm" class="account-security-form" novalidate>
+      <div class="field"><label for="accountRestorePassword"><!--i18n:Confirm with password-->Bekräfta med lösenord</label><input id="accountRestorePassword" type="password" autocomplete="current-password" maxlength="256" required></div>
+      <label class="account-keep-data"><input id="accountRestoreUnderstand" type="checkbox" required><!--i18n:I understand that training data will be replaced by the selected backup.--> Jag förstår att träningsdatan ersätts med den valda säkerhetskopian.</label>
+      <p id="accountRestoreStatus" role="alert"></p>
+      <div class="account-actions"><button id="accountRestoreCancel" type="button" class="ghost btn-ghost account-btn"><!--i18n:Cancel-->Avbryt</button><button id="accountRestoreConfirm" type="submit" class="ghost btn-danger account-btn"><!--i18n:Restore backup-->Återställ kopia</button></div>
     </form>
   </dialog>
 
