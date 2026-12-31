@@ -61,13 +61,11 @@
     const groupOrder=['Bröst','Rygg','Ben','Axlar','Biceps','Triceps','Mage','Övrigt'];
     const order=g=>groupOrder.includes(g)?groupOrder.indexOf(g):groupOrder.length;
     const compareGroup=(a,b)=>order(a)-order(b)||collator.compare(caption(a),caption(b));
-    const groups=[['all',c.t('Alla muskelgrupper','All muscle groups')],...[...new Set((c.data.exercises||[]).map(e=>e.muscle).filter(Boolean))].map(g=>[g,caption(g)]).sort((a,b)=>compareGroup(a[0],b[0]))];
-    if(!groups.some(([g])=>g===s.group))s.group='all';
-    const signature=JSON.stringify([s.template,s.group,s.query,s.sort,c.range?.from,c.range?.to,c.locale]);
+    const signature=JSON.stringify([s.template,s.query,c.range?.from,c.range?.to,c.locale]);
     // Reuse the read-only engine result for opening/closing and paging groups.
     // The public render entry point invalidates it on every app/range update.
     if(!s.progressCache||s.progressCache.signature!==signature){
-      const rows=engine().progressionRows({...rangeArgs(c),templateId:s.template,group:s.group,query:s.query,sort:s.sort});
+      const rows=engine().progressionRows({...rangeArgs(c),templateId:s.template,group:'all',query:s.query,sort:'progress'});
       const byGroup=new Map();
       for(const row of rows){const key=row.muscle||'';if(!byGroup.has(key))byGroup.set(key,[]);byGroup.get(key).push(row);}
       s.progressCache={signature,rows,byGroup};
@@ -75,17 +73,17 @@
     const {rows,byGroup}=s.progressCache;
     if(!s.openGroups)s.openGroups=new Set();
     if(!s.groupPages)s.groupPages=new Map();
-    const autoSignature=JSON.stringify([s.group,s.query.trim()]);
+    const autoSignature=s.query.trim();
     if(s.autoSignature!==autoSignature){
       s.autoSignature=autoSignature;
       s.openGroups.clear();
-      if(s.group!=='all'||s.query.trim())for(const key of byGroup.keys())s.openGroups.add(key);
+      if(s.query.trim())for(const key of byGroup.keys())s.openGroups.add(key);
       s.groupPages.clear();
     }
     const groupKeys=[...byGroup.keys()].sort(compareGroup);
     return '<p class="p2d-help">'+label(c,'Jämför registrerade prestationer per övning. Procenten visar förändring i prestationsindex, inte uppmätt styrka. För kroppsvikt/assistans jämförs reps vid samma belastning.','Compare recorded performance per exercise. Percentages show change in the performance index, not measured strength. For bodyweight/assistance, reps are compared at the same load.')+'</p>'+
       '<label class="p2d-field"><span>'+label(c,'Sök övning','Search exercise')+'</span><input type="search" data-p2-field="query" value="'+esc(s.query)+'" placeholder="'+label(c,'Sök…','Search…')+'"></label>'+
-      controls(c,s,[select(c,'group',c.t('Muskelgrupp','Muscle group'),groups,s.group),select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template),select(c,'sort',c.t('Sortera','Sort'),[['progress',c.t('Progression','Progress')],['name',c.t('Namn','Name')],['latest',c.t('Senaste datum','Latest date')]],s.sort)])+
+      select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template)+
       '<div class="p2d-count">'+num(c,rows.length,0)+' '+label(c,'övningar','exercises')+' · '+num(c,byGroup.size,0)+' '+label(c,byGroup.size===1?'muskelgrupp':'muskelgrupper',byGroup.size===1?'muscle group':'muscle groups')+'</div>'+
       (rows.length?'<div class="p2d-groups">'+groupKeys.map(key=>progressionGroup(c,s,key,byGroup.get(key))).join('')+'</div>':empty(c));
   }
@@ -93,7 +91,7 @@
   function weightOptions(c,s){
     const vals=new Set();for(const w of c.data.workouts||[])if(w.exerciseId===s.exerciseId&&(s.template==='all'||(s.template==='none'?!w.templateId:w.templateId===s.template)))if(finite(w.sets?.[0]?.weight))vals.add(w.sets[0].weight);
     if(s.weight!==''&&!vals.has(Number(s.weight)))s.weight='';
-    return [['',c.t('Alla vikter','All weights')],...[...vals].sort((a,b)=>a-b).map(w=>[w,kg(c,w)])];
+    return [['',c.t('Auto – senaste vikten','Auto – latest weight')],...[...vals].sort((a,b)=>a-b).map(w=>[w,kg(c,w)])];
   }
   function setDetail(c,s){
     const e=ensureExercise(c,s),weights=weightOptions(c,s);if(!e.length)return empty(c,'Lägg till en övning för att analysera set.','Add an exercise to analyse sets.');
@@ -141,6 +139,7 @@
   }
   const builders={progress,sets:setDetail,pr:prDetail,compare};
   function render(key,host,ctx){
+    if(key==='compare'&&host&&root.GymloggPeriodCompare){root.GymloggPeriodCompare.render(host,ctx);return;}
     if(!host||!builders[key])return;
     let s=states.get(host);if(!s||s.key!==key){s={key,page:0,template:'all',group:'all',query:'',sort:'progress',exerciseId:'',weight:'',setIndex:'2',prType:'all',compareSet:'best',point:null};states.set(host,s);}
     s.ctx=ctx;

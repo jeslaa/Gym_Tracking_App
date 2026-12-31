@@ -1,0 +1,59 @@
+/* Gymlogg cardio: isolated UI, no strength styles modified. */
+body #cardioHome,body #cardioPass,body #cardioView,body #cardioDialog{--cd-bg:#171a15;--cd-line:#333a30;--cd-muted:#a8afa1;--cd-lime:#b7ef45;color:#f5f7f3;min-width:0}
+body #cardioHome{display:grid;gap:8px;background:var(--cd-bg);border:1px solid var(--cd-line);border-radius:16px;padding:14px}
+.cardio-home-top,.cardio-heading,.cardio-home-stats,.cardio-pass-link,.cardio-history-row,.cardio-undo{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.cardio-home-top>span,.cardio-link,.cardio-pass-link>span,.cardio-back{display:flex;align-items:center;gap:6px;min-width:0}
+.cardio-home-top>span{font-size:13px;font-weight:700}
+.cardio-link,.cardio-back{color:var(--cd-lime)!important;min-height:44px;text-decoration:none;font-size:13px;font-weight:700;flex-shrink:0}
+.cardio-home-top svg,.cardio-pass-link svg,.cardio-history-row svg,.cardio-back svg{width:20px;height:20px;flex-shrink:0}
+.cardio-home-stats strong{font-size:32px;line-height:1;font-weight:800}
+.cardio-home-stats span,.cardio-home-stats small,.cardio-pass-link small,.cardio-summary small,.cardio-history-row small{color:var(--cd-muted);font-size:13px;display:block}
+.cardio-home-stats>div:first-child>span{display:inline}
+.cardio-home-stats>div:first-child{min-width:65px}
+.cardio-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;gap:5px;width:min(56%,180px);height:48px}
+.cardio-bars>div{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.cardio-bars i{display:block;width:70%;max-width:14px;min-height:2px;height:calc(var(--cardio-bar)*.65);border-radius:3px;background:var(--cd-lime)}
+.cardio-bars i.cardio-bar-empty{background:#363c30}
+.cardio-bars span{font-size:11px!important;color:var(--cd-muted)}
+body #cardioHome .cardio-home-add{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px;width:100%;color:var(--cd-lime)!important;border:1px solid var(--cd-line);border-radius:10px;font-weight:700}
+body #cardioPass{display:grid;gap:8px;margin-top:12px}
+.cardio-pass-link{padding:10px 12px;min-height:60px;border:1px solid var(--cd-line);border-radius:12px;background:var(--cd-bg);text-decoration:none;color:inherit!important}
+.cardio-pass-link small{margin-top:4px}
+body #cardioView #cardioScreen{display:grid;gap:12px;min-width:0}
+.cardio-back{width:max-content}.cardio-back svg{transform:rotate(180deg)}
+.cardio-heading h2{margin:0;font-size:25px}
+body #cardioView button,body #cardioDialog button{min-height:44px;min-width:44px;font-size:14px}
+.cardio-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+body #cardioView .cardio-filters button[aria-pressed=true]{color:var(--cd-lime)!important;border-color:var(--cd-lime)!important}
+.cardio-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cardio-summary>div{background:var(--cd-bg);border:1px solid var(--cd-line);border-radius:14px;padding:12px;min-width:0}
+.cardio-summary strong{display:block;font-size:26px;margin:6px 0;overflow-wrap:anywhere}
+.cardio-summary strong span{font-size:14px;color:var(--cd-muted)}
+.cardio-summary .cardio-bars{width:100%;max-width:160px;height:40px}
+.cardio-date h4,.cardio-date,.cardio-empty{margin:0}
+.cardio-date h4{font-size:13px;color:var(--cd-muted);margin:0 0 6px}
+.cardio-date{display:grid;gap:5px}
+body #cardioView .cardio-history-row{width:100%;padding:12px;text-align:left;background:var(--cd-bg);border:1px solid var(--cd-line);border-radius:12px;color:inherit}
+.cardio-history-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.cardio-history-row>b{white-space:nowrap;color:var(--cd-lime)}.cardio-history-row small:empty{display:none}
+.cardio-undo{padding:8px 12px;background:#20251a;border:1px solid var(--cd-line);border-radius:12px}.cardio-undo[hidden]{display:none}
+body #cardioDialog{width:min(calc(100vw - 24px),480px);max-width:100%;max-height:calc(100dvh - 26px);padding:16px;background:#111410;border:1px solid var(--cd-line);border-radius:19px;overflow:auto;box-sizing:border-box;margin:auto}
+body #cardioDialog::backdrop{background:rgba(0,0,0,.7)}
+body #cardioDialogContent{display:grid;gap:14px;min-width:0}
+body #cardioDialog header,body #cardioDialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px;position:static;padding:0;background:transparent;border:0}
+body #cardioDialog header h2{font-size:22px;margin:0}
+body #cardioDialog .cardio-close{font-size:24px;padding:0}
+body #cardioDialog form{display:grid;gap:10px;margin:0;min-width:0}
+body #cardioDialog label{display:grid;gap:5px;color:var(--cd-muted);font-size:13px;min-width:0}
+body #cardioDialog label[hidden]{display:none!important}
+body #cardioDialog input,body #cardioDialog select,body #cardioDialog textarea{box-sizing:border-box;min-width:0;width:100%;min-height:44px;padding:9px;color:#f5f7f3;font-size:16px;border:1px solid var(--cd-line);border-radius:10px;background:var(--cd-bg)}
+body #cardioDialog textarea{resize:vertical}
+.cardio-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body #cardioDialog footer button{flex:1;min-width:0}
+body #cardioDialog .cardio-danger{color:var(--danger,#ff9d8a)!important;background:transparent;border:1px solid var(--cd-line);margin-top:4px}
+.cardio-error{font-size:13px;color:#ff9d8a;margin:0}.cardio-error:empty{display:none}
+@media(max-width:360px){.cardio-summary>div{padding:9px}.cardio-heading h2{font-size:22px}.cardio-history-row{gap:5px}}
+.cardio-analysis{--cd-bg:#171a15;--cd-line:#333a30;--cd-muted:#a8afa1;--cd-lime:#b7ef45;display:grid;gap:8px;min-width:0}
+.cardio-analysis-row{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--cd-line);border-radius:12px;background:var(--cd-bg)}
+.cardio-analysis-row>div{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.cardio-analysis-row>div>span,.cardio-analysis-row small{color:var(--cd-muted);font-size:13px}
+.cardio-steps{display:grid;gap:6px;min-width:0}.cardio-steps h3,.cardio-steps p{margin:0}.cardio-steps p{font-size:12px;color:var(--cd-muted)}

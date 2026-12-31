@@ -211,7 +211,7 @@
     if (!host || !ctx) return null;
     let state = viewStates.get(host);
     if (!state) {
-      state = {weight:null, windowWeeks:null, page:0, group:null, rangeKey:null, ctx, openGroups:new Set()};
+      state = {weight:null, windowWeeks:null, page:0, group:null, rangeKey:null, ctx, openGroups:new Set(), groupsOpen:false, historyOpen:false};
       viewStates.set(host, state);
       host.addEventListener('change', event => {
         const control = event.target.closest('[data-p2v-control]');
@@ -225,6 +225,16 @@
         host.querySelector(`[data-p2v-control="${key}"]`)?.focus({preventScroll:true});
       });
       host.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-p2v-section]');
+        if (toggle) {
+          const key = toggle.dataset.p2vSection;
+          if (key === 'groups') state.groupsOpen = !state.groupsOpen;
+          else if (key === 'history') state.historyOpen = !state.historyOpen;
+          else return;
+          render(host, state.ctx);
+          host.querySelector(`[data-p2v-section="${key}"]`)?.focus({preventScroll:true});
+          return;
+        }
         const button = event.target.closest('[data-p2v-page]');
         if (!button || button.disabled) return;
         state.page += Number(button.dataset.p2vPage);
@@ -233,7 +243,7 @@
       });
     }
     state.ctx = ctx;
-    state.openGroups = new Set([...host.querySelectorAll('details[data-p2v-group][open]')].map(el=>el.dataset.p2vGroup));
+    if (host.querySelector('details[data-p2v-group]')) state.openGroups = new Set([...host.querySelectorAll('details[data-p2v-group][open]')].map(el=>el.dataset.p2vGroup));
     const range = ctx.range || {};
     const key = [range.from,range.to].map(value=>value instanceof Date ? localDay(value) : value || '').join('|');
     if (state.rangeKey !== key) { state.rangeKey=key; state.page=0; }
@@ -259,7 +269,7 @@
     const legacy = period.legacyDirect || current.legacyDirect;
     const weighted = state.weight !== null;
     const planAvailable = current.scheduledPasses > 0;
-    const groupRows = period.groups.map((g,i)=>{
+    const groupRows = state.groupsOpen ? period.groups.map((g,i)=>{
       const cur = current.groups[i];
       const regionMap = new Map(g.regions.map(r=>[r.region,r]));
       const currentRegion = new Map(cur.regions.map(r=>[r.region,r]));
@@ -282,8 +292,8 @@
           ${regionRows?`<div class="p2v-region-head"><span>${text('Primärt fokus','Primary focus')}</span><span>${text('Period','Period')}</span><span>${text('Veckan L/P','Week L/P')}</span></div>${regionRows}`:`<p class="p2v-note">${text('Inga direkta set i perioden eller planerat primärt fokus denna vecka.','No direct sets in this period or planned primary focus this week.')}</p>`}
           ${g.legacyDirect||g.legacyIndirect?`<p class="p2v-note">${num(g.legacyDirect)} ${text('direkta set och','direct sets and')} ${num(g.legacyIndirect)} ${text('indirekta tillgodoräkningar använder dagens klassificering.','indirect credits use today’s classification.')}</p>`:''}
         </div></details>`;
-    }).join('');
-    const historyRows = visible.map(week=>{
+    }).join('') : '';
+    const historyRows = state.historyOpen ? visible.map(week=>{
       const g=week.groups[groupIndex];
       const status = week.missing ? text('Saknar tidigare loggdata','No earlier log data') : week.partial ? text('Ofullständig vecka','Partial week') : !g.direct&&!g.indirect ? text('Inga loggade set','No logged sets') : '';
       const chartValue = n => Math.max(0,Math.min(100,100*n/maxCount));
@@ -293,8 +303,11 @@
         ${week.missing?'':`<div class="p2v-chart" aria-hidden="true"><div class="p2v-chart-line"><i class="p2v-chart-direct" style="width:${chartValue(g.direct)}%"></i></div><div class="p2v-chart-line"><i class="p2v-chart-indirect" style="width:${chartValue(g.indirect)}%"></i></div>${g.rollingDirect===null?'':`<div class="p2v-chart-line p2v-chart-roll-line"><i class="p2v-chart-roll" style="left:${chartValue(g.rollingDirect)}%"></i></div>`}</div>`}
         ${week.missing?'':`<small class="p2v-week-sub">${text('Set/direkt dag','Sets/direct day')} ${num(g.avgDirectSetsPerDay)} · ${text('RIR','RIR')} ${num(g.avgRir)} (${num(g.rirCount)}/${num(g.rirTotal)})${weighted?` · ${text('Viktat','Weighted')} ${num(g.weighted)}`:''}${state.windowWeeks?` · ${num(state.windowWeeks)} ${text('v snitt direkt','wk avg direct')} ${num(g.rollingDirect)} · ${text('indirekt','indirect')} ${num(g.rollingIndirect)}`:''}</small>`}
       </article>`;
-    }).join('');
+    }).join('') : '';
+    const arrow = '<svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9 12 15 18 9"/></svg>';
     host.innerHTML = `<section class="p2v" aria-label="${text('Analys av träningsvolym','Training volume analysis')}">
+      <section class="p2v-subsection"><button type="button" class="p2v-subsection-toggle" data-p2v-section="groups" aria-expanded="${state.groupsOpen}" aria-controls="p2v-groups-panel"><span><strong>${text('Muskelgrupper och veckoplan','Muscle groups and weekly plan')}</strong><small>${num(period.direct)} ${text('direkta set i perioden','direct sets in period')} · ${text('Veckan','This week')} ${fmtPair(current.direct,current.plannedDirect)}</small></span><span class="p2v-subsection-chevron">${arrow}</span></button>
+      <div class="p2v-subsection-body" id="p2v-groups-panel"${state.groupsOpen?'':' hidden'}>${state.groupsOpen?`
       <div class="p2v-period"><small>${text('Vald period','Selected period')}: ${result.emptyRange?text('Inga tillgängliga datum','No available dates'):`${date(result.from)} – ${date(result.to)}`}</small><div class="p2v-summary-grid"><div><strong class="p2v-direct">${num(period.direct)}</strong><span>${text('Direkta arbetsset','Direct working sets')}</span></div><div><strong class="p2v-indirect">${num(period.indirectCredits)}</strong><span>${text('Indirekta tillgodoräkningar','Indirect muscle credits')}</span></div><div><strong>${num(period.trainingDays)}</strong><span>${text('Träningsdagar','Training days')}</span></div></div><p class="p2v-note">${text('Varje arbetsset räknas en gång till sin primära muskelgrupp. Sekundära grupper får egna indirekta tillgodoräkningar, inte extra faktiska set.','Each working set counts once for its primary muscle group. Secondary groups receive separate indirect credits, not extra actual sets.')}</p></div>
       <label class="p2v-control"><span>${text('Viktning av indirekta set','Indirect set weighting')}</span><select data-p2v-control="weight">${option('off',t('Av','Off'),state.weight===null)}${Array.from({length:101},(_,n)=>option(n,`${n}%`,state.weight===n)).join('')}</select></label>
       ${weighted?`<p class="p2v-note">${text('Viktat = direkta set + indirekta tillgodoräkningar × vald procent. Det är en egen beräkning, inte antal utförda set.','Weighted = direct sets + indirect credits × selected percentage. This is a separate estimate, not the number of completed sets.')}</p>`:''}
@@ -302,14 +315,16 @@
       <div class="p2v-group-head"><span>${text('Muskelgrupp','Muscle group')}</span><span title="${text('Direkta set','Direct sets')}">${text('Direkt','Direct')}</span><span title="${text('Indirekta tillgodoräkningar','Indirect credits')}">${text('Indirekt','Indirect')}</span><span aria-hidden="true"></span></div>
       <div class="p2v-groups">${groupRows}</div>
       ${legacy?`<p class="p2v-note">${text('Äldre loggar saknar sparad muskelklassificering och använder därför dagens uttryckligen valda kategorier.','Older logs lack saved muscle classification and therefore use today’s explicitly assigned categories.')}</p>`:''}
-      <section class="p2v-history"><h3 data-p2v-history-title tabindex="-1">${text('Set-historik per vecka','Weekly set history')}</h3>
+      `:''}</div></section>
+      <section class="p2v-subsection"><button type="button" class="p2v-subsection-toggle" data-p2v-section="history" aria-expanded="${state.historyOpen}" aria-controls="p2v-history-panel"><span><strong>${text('Volymhistorik','Volume history')}</strong><small>${num(result.weeks.length)} ${text('veckor i vald period',result.weeks.length===1?'week in selected period':'weeks in selected period')}</small></span><span class="p2v-subsection-chevron">${arrow}</span></button>
+      <div class="p2v-subsection-body" id="p2v-history-panel"${state.historyOpen?'':' hidden'}>${state.historyOpen?`<section class="p2v-history"><h3 data-p2v-history-title tabindex="-1">${text('Set-historik per vecka','Weekly set history')}</h3>
         <div class="p2v-history-controls"><label class="p2v-control"><span>${text('Muskelgrupp','Muscle group')}</span><select data-p2v-control="group">${GROUPS.map(g=>option(g,ctx.muscleLabel?ctx.muscleLabel(g):g,state.group===g)).join('')}</select></label><label class="p2v-control"><span>${text('Rullande snitt','Rolling average')}</span><select data-p2v-control="rolling">${option('off',t('Av','Off'),!state.windowWeeks)}${[3,5,10].map(n=>option(n,`${n} ${t('veckor','weeks')}`,state.windowWeeks===n)).join('')}</select></label></div>
         <p class="p2v-note">${text('Historik följer vald period, inte dagens plan. Dagar betyder unika datum med direkta set. Tomma, hela veckor efter första logg räknas som noll loggade set; ofullständiga veckor och veckor utan tidigare loggdata ingår inte i snitt.','History follows the selected period, not today’s plan. Days means distinct dates with direct sets. Empty full weeks after the first log count as zero logged sets; partial weeks and weeks without earlier log data are excluded from averages.')}${state.windowWeeks?' '+text('Rullande snitt kräver hela sammanhängande jämförbara veckor.','Rolling averages require consecutive complete comparable weeks.'):''}</p>
         <div class="p2v-legend" aria-hidden="true"><span><i class="p2v-direct-key"></i>${text('Direkt','Direct')}</span><span><i class="p2v-indirect-key"></i>${text('Indirekt','Indirect')}</span>${state.windowWeeks?`<span><i class="p2v-roll-key"></i>${text('Rullande direkt snitt','Rolling direct avg')}</span>`:''}</div>
         <div class="p2v-week-head"><span>${text('Vecka','Week')}</span><span>${text('Dir.','Dir.')}</span><span>${text('Ind.','Ind.')}</span><span>${text('Dagar','Days')}</span></div>
         <div class="p2v-weeks">${historyRows||`<p class="p2v-note">${text('Ingen historik i vald period.','No history in the selected period.')}</p>`}</div>
         ${result.weeks.length?`<div class="p2v-pager"><button type="button" data-p2v-page="-1"${state.page===0?' disabled':''}>${text('Nyare','Newer')}</button><span aria-live="polite">${num(state.page*PAGE_SIZE+1)}–${num(Math.min((state.page+1)*PAGE_SIZE,result.weeks.length))} ${text('av','of')} ${num(result.weeks.length)}</span><button type="button" data-p2v-page="1"${state.page+1>=weekPages?' disabled':''}>${text('Äldre','Older')}</button></div>`:''}
-      </section></section>`;
+      </section>`: ''}</div></section></section>`;
     return result;
   }
 

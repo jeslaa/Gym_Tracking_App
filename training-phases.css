@@ -1,0 +1,42 @@
+/* Scoped training phases, matching the existing flat mobile home/weekly cards. */
+#homeTrainingPhase{min-width:0}
+#homeTrainingPhase .tp-home-card{display:flex;align-items:center;gap:12px;min-width:0;min-height:84px;padding:12px;background:#141613;border:1px solid #2b3127;border-radius:12px;text-align:left;text-decoration:none!important;color:#f3f5ef!important}
+#homeTrainingPhase .tp-home-content{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere}
+#homeTrainingPhase .tp-home-content>small{font-size:.76rem;font-weight:650;color:#a2a79c}
+#homeTrainingPhase .tp-home-content>strong{font-size:1rem;font-weight:750;color:#f3f5ef}
+#homeTrainingPhase .tp-chevron{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;color:#a2a79c}
+#homeTrainingPhase .tp-chevron svg{display:block;width:18px;height:18px;margin:0}
+#homeTrainingPhase .tp-meta,#trainingPhasesView .tp-meta{font-size:.78rem;color:#a2a79c;line-height:1.4;margin:0;overflow-wrap:anywhere}
+#homeTrainingPhase .tp-overlap,#trainingPhasesView .tp-overlap{font-size:.78rem;color:#d5dcad;margin:0;line-height:1.5}
+#homeTrainingPhase .tp-time,#trainingPhasesView .tp-time{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:.73rem;color:#a2a79c;margin-top:3px;min-width:0}
+#homeTrainingPhase .tp-time progress,#trainingPhasesView .tp-time progress{grid-column:1/-1;width:100%;height:5px;max-width:100%;border:0;border-radius:5px;background:#30362a;color:#b7ef45;accent-color:#b7ef45;overflow:hidden}
+#homeTrainingPhase .tp-time progress::-webkit-progress-bar,#trainingPhasesView .tp-time progress::-webkit-progress-bar{background:#30362a;border-radius:5px}
+#homeTrainingPhase .tp-time progress::-webkit-progress-value,#trainingPhasesView .tp-time progress::-webkit-progress-value{background:#b7ef45;border-radius:5px}
+#homeTrainingPhase .tp-time progress::-moz-progress-bar,#trainingPhasesView .tp-time progress::-moz-progress-bar{background:#b7ef45;border-radius:5px}
+#trainingPhasesView{min-width:0}
+#trainingPhasesView .tp-page{display:grid;gap:16px;min-width:0}
+#trainingPhasesView .tp-header{display:flex;gap:10px;justify-content:space-between;align-items:center;min-width:0}
+#trainingPhasesView .tp-header p,#trainingPhasesView .tp-empty{font-size:.83rem;color:#a2a79c;line-height:1.5;margin:0;min-width:0}
+#trainingPhasesView .tp-new{flex:none}
+#trainingPhasesView .tp-section{display:grid;gap:8px;min-width:0}
+#trainingPhasesView .tp-heading{font-size:.95rem;margin:0!important;color:#f3f5ef;font-weight:700}
+#trainingPhasesView .tp-heading>span{font-size:.76rem;color:#a2a79c;margin-left:4px}
+#trainingPhasesView .tp-card,#trainingPhasesView .tp-form{display:grid;gap:10px;padding:13px;border:1px solid #30362a;border-radius:12px;background:#141613;min-width:0}
+#trainingPhasesView .tp-active{border-color:#53692f}
+#trainingPhasesView .tp-card-top{display:flex;align-items:center;gap:10px;min-width:0}
+#trainingPhasesView .tp-card-title{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+#trainingPhasesView .tp-card-title h3,#trainingPhasesView .tp-form h3{margin:0!important;font-size:1rem;color:#f3f5ef}
+#trainingPhasesView .tp-status{font-size:.73rem;color:#a2a79c}
+#trainingPhasesView .tp-active .tp-status{color:#b7ef45}
+#trainingPhasesView .tp-description{margin:0;font-size:.82rem;line-height:1.45;color:#d0d5c9;white-space:pre-wrap;overflow-wrap:anywhere}
+#trainingPhasesView button{min-height:44px!important;max-width:100%;box-sizing:border-box;font-size:.85rem!important}
+#trainingPhasesView .tp-edit{flex:0 0 auto;padding-inline:12px!important}
+#trainingPhasesView .tp-end{justify-self:start}
+#trainingPhasesView .tp-form label{display:grid;gap:6px;color:#a2a79c;font-size:.82rem;min-width:0}
+#trainingPhasesView .tp-form :is(input,textarea){width:100%;max-width:100%;min-width:0;min-height:44px;box-sizing:border-box;font-size:16px!important;background:#1a1e17;border:1px solid #343a2e;border-radius:9px;color:#f3f5ef;padding:10px}
+#trainingPhasesView .tp-form textarea{resize:vertical;min-height:92px}
+#trainingPhasesView .tp-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#trainingPhasesView .tp-delete{color:#ff9d8a!important;border-color:#603d34!important;margin-top:8px}
+#trainingPhasesView .tp-error{color:#ff9d8a;margin:0;font-size:.82rem;line-height:1.4}
+#trainingPhasesView .tp-error:empty{display:none}
+#trainingPhasesView :is(button,input,textarea):focus-visible,#homeTrainingPhase a:focus-visible{outline:2px solid #b7ef45;outline-offset:2px}

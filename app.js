@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='129';
+  const APP_VERSION='130';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -741,6 +741,75 @@
       ...(index !== null ? { exerciseIndex: index } : {}) } : {};
   }
 
+  const MAX_TRAINING_PHASES = 500;
+  const MAX_CARDIO_ENTRIES = 20000;
+  const CARDIO_ACTIVITY_IDS = Object.freeze(['treadmill_walk','treadmill_run','bike','stair_climber','elliptical','rower','outdoor_walk','outdoor_run','other']);
+  const CARDIO_NUMERIC_FIELDS = Object.freeze({speedKmh:[0,100], inclinePercent:[-30,100], level:[0,1000], distanceKm:[0,1000]});
+
+  function validRecordDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value;
+  }
+  function validRecordTimestamp(value) {
+    return typeof value === 'string' && value.length <= 64 && Number.isFinite(Date.parse(value));
+  }
+  function validRecordId(value) {
+    return typeof value === 'string' && value.length >= 1 && value.length <= 128;
+  }
+  function validOptionalRecordText(value,max) {
+    return value === undefined || (typeof value === 'string' && value.length <= max);
+  }
+
+  // Whitelist the new data locally as well as in the sync Worker. Optional
+  // numbers are kept only when explicitly supplied (zero is a real value).
+  function sanitizeTrainingPhases(raw) {
+    const phases = [], ids = new Set();
+    if (!Array.isArray(raw)) return phases;
+    for (const item of raw) {
+      if (phases.length >= MAX_TRAINING_PHASES) break;
+      if (!isPlainObject(item) || !validRecordId(item.id) || ids.has(item.id)
+          || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80
+          || !validRecordDate(item.startDate)
+          || (item.endDate !== undefined && (!validRecordDate(item.endDate) || item.endDate < item.startDate))
+          || !validOptionalRecordText(item.description,500)
+          || !validRecordTimestamp(item.createdAt) || !validRecordTimestamp(item.updatedAt)) continue;
+      ids.add(item.id);
+      phases.push({id:item.id,name:item.name.trim(),startDate:item.startDate,
+        ...(item.endDate !== undefined ? {endDate:item.endDate} : {}),
+        ...(item.description?.trim() ? {description:item.description.trim()} : {}),
+        createdAt:item.createdAt,updatedAt:item.updatedAt});
+    }
+    return phases;
+  }
+
+  function sanitizeCardioEntries(raw) {
+    const entries = [], ids = new Set();
+    if (!Array.isArray(raw)) return entries;
+    for (const item of raw) {
+      if (entries.length >= MAX_CARDIO_ENTRIES) break;
+      if (!isPlainObject(item) || !validRecordId(item.id) || ids.has(item.id)
+          || !validRecordDate(item.date) || !CARDIO_ACTIVITY_IDS.includes(item.activity)
+          || (item.customName !== undefined && (item.activity !== 'other' || !validOptionalRecordText(item.customName,80)))
+          || !Number.isInteger(item.durationMinutes) || item.durationMinutes < 1 || item.durationMinutes > 1440
+          || !validOptionalRecordText(item.note,500)
+          || !validRecordTimestamp(item.createdAt) || !validRecordTimestamp(item.updatedAt)) continue;
+      const fields = {};
+      let invalid = false;
+      for (const [field,[min,max]] of Object.entries(CARDIO_NUMERIC_FIELDS)) {
+        if (item[field] === undefined) continue;
+        if (!Number.isFinite(item[field]) || item[field] < min || item[field] > max) { invalid = true; break; }
+        fields[field] = item[field];
+      }
+      if (invalid) continue;
+      ids.add(item.id);
+      entries.push({id:item.id,date:item.date,activity:item.activity,
+        ...(item.customName?.trim() ? {customName:item.customName.trim()} : {}),durationMinutes:item.durationMinutes,
+        ...fields,...(item.note?.trim() ? {note:item.note.trim()} : {}),createdAt:item.createdAt,updatedAt:item.updatedAt});
+    }
+    return entries;
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error(t('Ogiltig data', 'Invalid data'));
@@ -886,7 +955,8 @@
       ? String(raw.selectedExerciseId)
       : (exercises[0]?.id ?? null);
 
-    return { exercises, workouts: mergedWorkouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
+    return { exercises, workouts: mergedWorkouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights,
+      trainingPhases: sanitizeTrainingPhases(raw.trainingPhases), cardioEntries: sanitizeCardioEntries(raw.cardioEntries) };
   }
 
   let homeTemplateId = null;
@@ -916,7 +986,7 @@
     }
     return { list: today.concat(other), today };
   }
-  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
+  let data = { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [] };
 
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
@@ -974,7 +1044,7 @@
   }
 
   function compactBodyWeight(entry) { return { i: entry.id, d: entry.date, w: entry.weight }; }
-  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null, bodyWeights = []) {
+  function expandData(exercises, workouts, selectedExerciseId, templates = [], activeTemplateSession = null, bodyWeights = [], trainingPhases = [], cardioEntries = []) {
     return sanitizeData({
       exercises: exercises.map((item) => ({
         id: item.i,
@@ -1010,6 +1080,7 @@
       selectedExerciseId,
       bodyWeights: (Array.isArray(bodyWeights) ? bodyWeights : []).map((item) =>
         isPlainObject(item) && item.i ? { id: item.i, date: item.d, weight: item.w } : item),
+      trainingPhases, cardioEntries,
     });
   }
 
@@ -1026,7 +1097,7 @@
           localStorage.removeItem(STORAGE_KEY);
         } catch { /* backup is best effort */ }
       }
-      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
+      return { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [] };
     }
   }
 
@@ -1064,23 +1135,136 @@
     });
   }
 
+  // Legacy v129 writes clear the entire main meta store. Store schema-5
+  // collections in their own profile-scoped database, with a revisioned
+  // main-meta mirror for recovery. An explicit empty collection is a record,
+  // not "missing"; it must win over any older nonempty mirror.
+  const METADATA_DB_NAME = profileKey('gymlogg-metadata-db');
+  const METADATA_FALLBACK_KEY = profileKey('gymlogg-metadata-v1');
+  const METADATA_MARKER_KEY = profileKey('gymlogg-metadata-revision-v1');
+  let metadataDb = null, metadataState = null, metadataUnavailable = false;
+
+  function metadataRecord(value, revision = 0) {
+    return {k:'data', revision:Number.isSafeInteger(revision) && revision >= 0 ? revision : 0,
+      trainingPhases:sanitizeTrainingPhases(value?.trainingPhases),
+      cardioEntries:sanitizeCardioEntries(value?.cardioEntries)};
+  }
+  function validMetadataRecord(value) {
+    return isPlainObject(value) && Number.isSafeInteger(value.revision) && value.revision >= 0
+      && Array.isArray(value.trainingPhases) && Array.isArray(value.cardioEntries);
+  }
+  function openMetadataDatabase() {
+    return new Promise((resolve,reject) => {
+      if (!('indexedDB' in window)) { reject(new Error('IndexedDB unavailable')); return; }
+      const request = indexedDB.open(METADATA_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains('records')) request.result.createObjectStore('records',{keyPath:'k'});
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Metadata database unavailable'));
+      request.onblocked = () => reject(new Error('Metadata database blocked'));
+    });
+  }
+  function metadataLocalFallback() {
+    try {
+      const row = JSON.parse(localStorage.getItem(METADATA_FALLBACK_KEY) || 'null');
+      return validMetadataRecord(row) ? metadataRecord(row,row.revision) : null;
+    } catch { return null; }
+  }
+  function metadataMarker() {
+    try {
+      const revision = Number(localStorage.getItem(METADATA_MARKER_KEY) || 0);
+      return Number.isSafeInteger(revision) && revision > 0 ? revision : 0;
+    } catch { return 0; }
+  }
+  async function writeMetadataRecord(record) {
+    if (metadataDb) {
+      // Do not fall back on quota/write failure: old authoritative data must
+      // remain intact, and the caller reports that the operation failed.
+      await new Promise((resolve,reject) => {
+        const tx = metadataDb.transaction('records','readwrite');
+        tx.objectStore('records').put(record);
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('Metadata write failed'));
+      });
+      // A stale local fallback must never win over the current revision.
+      try { localStorage.removeItem(METADATA_FALLBACK_KEY); } catch { /* revision wins */ }
+    } else {
+      localStorage.setItem(METADATA_FALLBACK_KEY,JSON.stringify(record));
+    }
+    try { localStorage.setItem(METADATA_MARKER_KEY,String(record.revision)); } catch { /* authoritative record already saved */ }
+  }
+  async function initMetadata(mirror) {
+    const fallback = metadataLocalFallback();
+    let sidecar = null;
+    try {
+      metadataDb = await openMetadataDatabase();
+      const row = await idbRequest(metadataDb.transaction('records','readonly').objectStore('records').get('data'));
+      if (validMetadataRecord(row)) sidecar = metadataRecord(row,row.revision);
+    } catch {
+      try { metadataDb?.close(); } catch { /* unavailable */ }
+      metadataDb = null;
+    }
+    // Highest committed/recoverable revision wins, with sidecar preferred
+    // over a mirror on ties. The marker detects an unavailable newer copy.
+    const candidates = [sidecar,fallback,mirror].filter(validMetadataRecord);
+    candidates.sort((a,b)=>b.revision-a.revision);
+    const latest = candidates[0] || metadataRecord(data);
+    metadataState = metadataRecord(latest,latest.revision);
+    if (metadataMarker() > metadataState.revision) {
+      metadataUnavailable = true;
+      showToast(t('Träningsfaser och kondition kunde inte läsas. Ladda om innan du sparar eller synkar.', 'Training phases and cardio could not be loaded. Reload before saving or syncing.'));
+      return;
+    }
+    if (metadataState.revision === 0) metadataState.revision = Math.max(1,Date.now());
+    if (!sidecar || sidecar.revision < metadataState.revision || (!metadataDb && !fallback)) {
+      // Migrate the current mirror/fallback without inventing phase or cardio
+      // rows. If neither storage is writable, block changes rather than
+      // treating incomplete local data as the user's intentional deletion.
+      try { await writeMetadataRecord(metadataState); }
+      catch { metadataUnavailable = true; }
+    }
+    data.trainingPhases = sanitizeTrainingPhases(metadataState.trainingPhases);
+    data.cardioEntries = sanitizeCardioEntries(metadataState.cardioEntries);
+  }
+
+  async function backupMainDatabase() {
+    const tx = db.transaction(['exercises','workouts','meta'],'readonly');
+    return Promise.all(['exercises','workouts','meta'].map(name=>idbRequest(tx.objectStore(name).getAll())));
+  }
+  function restoreMainDatabase(records) {
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction(['exercises','workouts','meta'],'readwrite');
+      ['exercises','workouts','meta'].forEach((name,index)=>{
+        const store=tx.objectStore(name); store.clear(); records[index].forEach(row=>store.put(row));
+      });
+      tx.oncomplete=resolve;
+      tx.onerror=tx.onabort=()=>reject(tx.error || new Error('Local rollback failed'));
+    });
+  }
+
   async function readDatabase() {
     const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
-    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights] = await Promise.all([
+    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision] = await Promise.all([
       idbRequest(tx.objectStore('exercises').getAll()),
       idbRequest(tx.objectStore('workouts').getAll()),
       idbRequest(tx.objectStore('meta').get('selected')),
       idbRequest(tx.objectStore('meta').get('templates')),
       idbRequest(tx.objectStore('meta').get('activeTemplateSession')),
       idbRequest(tx.objectStore('meta').get('bodyWeights')),
+      idbRequest(tx.objectStore('meta').get('trainingPhases')),
+      idbRequest(tx.objectStore('meta').get('cardioEntries')),
+      idbRequest(tx.objectStore('meta').get('metadataRevision')),
     ]);
     return {
       exercises, workouts, selectedExerciseId: selected?.v ?? null,
       templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null, bodyWeights: bodyWeights?.v ?? [],
+      trainingPhases: trainingPhases?.v ?? [], cardioEntries: cardioEntries?.v ?? [],
+      metadataPresent: Boolean(trainingPhases || cardioEntries || metadataRevision), metadataRevision:metadataRevision?.v ?? 0,
     };
   }
 
-  function writeDatabase() {
+  function writeDatabase(metadata = metadataState || metadataRecord(data)) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readwrite');
       const exercises = tx.objectStore('exercises');
@@ -1095,6 +1279,9 @@
       meta.put({ k: 'templates', v: (data.templates || []).map(compactTemplate) });
       meta.put({ k: 'activeTemplateSession', v: data.activeTemplateSession || null });
       meta.put({ k: 'bodyWeights', v: (data.bodyWeights || []).map(compactBodyWeight) });
+      meta.put({ k: 'trainingPhases', v: metadata.trainingPhases });
+      meta.put({ k: 'cardioEntries', v: metadata.cardioEntries });
+      meta.put({ k: 'metadataRevision', v: metadata.revision });
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => reject(tx.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
       tx.onabort = () => reject(tx.error || new Error(t('IndexedDB avbruten', 'IndexedDB aborted')));
@@ -1110,6 +1297,7 @@
       a: data.activeTemplateSession || null,
       s: data.selectedExerciseId,
       b: (data.bodyWeights || []).map(compactBodyWeight),
+      p: data.trainingPhases || [], c: data.cardioEntries || [],
     };
     const bytes = new Blob([JSON.stringify(compact)]).size;
     const kb = bytes / 1024;
@@ -1125,12 +1313,30 @@
 
   async function saveData({ sync = true } = {}) {
     try {
-      if (usingIndexedDb && db) {
-        await writeDatabase();
-      } else {
-        // Whitelist via sanitizeData: inga token/lösenord/okända fält sparas.
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeData(data)));
+      if (metadataUnavailable) throw new Error('Metadata unavailable');
+      const current = metadataState || metadataRecord(data);
+      const next = metadataRecord(data,current.revision);
+      const changed = JSON.stringify(next.trainingPhases) !== JSON.stringify(current.trainingPhases)
+        || JSON.stringify(next.cardioEntries) !== JSON.stringify(current.cardioEntries);
+      if (changed) next.revision = Math.max(Date.now(),current.revision+1);
+      // The main DB and sidecar cannot share an IndexedDB transaction. Keep
+      // the previous raw local stores only for metadata-changing operations;
+      // commit the main mirror, then the authoritative record. On failure
+      // restore the previous main transaction and do not schedule sync.
+      let backup = null;
+      if (changed) backup = usingIndexedDb && db ? await backupMainDatabase() : localStorage.getItem(STORAGE_KEY);
+      if (usingIndexedDb && db) await writeDatabase(next);
+      else localStorage.setItem(STORAGE_KEY,JSON.stringify({...sanitizeData(data),metadataRevision:next.revision}));
+      if (changed) {
+        try { await writeMetadataRecord(next); }
+        catch (error) {
+          if (usingIndexedDb && db) await restoreMainDatabase(backup);
+          else if (backup === null) localStorage.removeItem(STORAGE_KEY);
+          else localStorage.setItem(STORAGE_KEY,backup);
+          throw error;
+        }
       }
+      metadataState = metadataRecord(next,next.revision);
       updateStorageInfo();
       try { if (sync) scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
       return true;
@@ -1142,31 +1348,43 @@
 
   async function initData() {
     try { await navigator.storage?.persist?.(); } catch { /* best effort */ }
+    let mirror = null, migrateLegacy = false;
     try {
       db = await openDatabase();
       usingIndexedDb = true;
       const stored = await readDatabase();
       if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId
-          || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length) {
-        data = expandData(stored.exercises, stored.workouts, stored.selectedExerciseId,
-          stored.templates, stored.activeTemplateSession, stored.bodyWeights);
+          || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length || stored.metadataPresent) {
+        data = expandData(stored.exercises,stored.workouts,stored.selectedExerciseId,
+          stored.templates,stored.activeTemplateSession,stored.bodyWeights,stored.trainingPhases,stored.cardioEntries);
+        if (stored.metadataPresent) mirror = metadataRecord(data,stored.metadataRevision);
       } else {
         const legacy = parseLegacyData();
-        if (legacy) {
-          data = legacy;
-          await writeDatabase();
-          const verified = await readDatabase();
-          if (verified.exercises.length !== data.exercises.length
-              || verified.workouts.length !== data.workouts.length) {
-            throw new Error(t('Migreringen kunde inte verifieras', 'Could not verify migration'));
-          }
-          try { localStorage.removeItem(STORAGE_KEY); } catch { /* migrated data is in IndexedDB */ }
-        }
+        if (legacy) { data=legacy; migrateLegacy=true; }
       }
     } catch {
-      usingIndexedDb = false;
-      db = null;
-      data = parseLegacyData() || { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] };
+      usingIndexedDb=false; db=null;
+      data=parseLegacyData() || {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[]};
+    }
+    if (!mirror) {
+      let revision=0;
+      try { revision=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')?.metadataRevision ?? 0; } catch { /* legacy */ }
+      mirror=metadataRecord(data,revision);
+    }
+    await initMetadata(mirror);
+    if (migrateLegacy && !metadataUnavailable) {
+      try {
+        await writeDatabase(metadataState);
+        const verified=await readDatabase();
+        if (verified.exercises.length !== data.exercises.length || verified.workouts.length !== data.workouts.length
+            || verified.trainingPhases.length !== data.trainingPhases.length || verified.cardioEntries.length !== data.cardioEntries.length) {
+          throw new Error(t('Migreringen kunde inte verifieras','Could not verify migration'));
+        }
+        try { localStorage.removeItem(STORAGE_KEY); } catch { /* migrated */ }
+      } catch {
+        // Original localStorage copy remains available if migration fails.
+        usingIndexedDb=false; db=null;
+      }
     }
     updateStorageInfo();
   }
@@ -1229,6 +1447,8 @@
     data = JSON.parse(JSON.stringify(snapshot));
     data.templates = Array.isArray(data.templates) ? data.templates : [];
     data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
+    data.trainingPhases = sanitizeTrainingPhases(data.trainingPhases);
+    data.cardioEntries = sanitizeCardioEntries(data.cardioEntries);
     data.activeTemplateSession = data.activeTemplateSession || null;
     historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
     if (!await saveData()) return;
@@ -2717,20 +2937,21 @@
     ['pr','Personliga rekord','Personal records','Faktiska och uppskattade rekord','Actual and estimated records','<path d="M8 3h8v7a4 4 0 0 1-8 0zM8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4M12 14v6m-5 1h10"/>'],
     ['compare','Periodjämförelse','Period comparison','Jämför två träningsperioder','Compare two training periods','<path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/>'],
     ['weight','Kroppsvikt','Body weight','Registrerad viktutveckling','Logged weight trend','<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 9a5 5 0 0 1 10 0M12 9l2-3"/>'],
-    ['recovery','Återhämtning','Recovery','Senaste Garmin-data','Latest Garmin data','<path d="M2 12h5l3-7 4 14 3-7h5"/>'],
+    ['cardio','Cardio','Cardio','Minuter och aktivitet','Minutes and activity','<path d="M3 19h18M5 15v-4m5 4V8m5 7V5m5 10V3"/>'],
+    ['recovery','Återhämtning','Recovery','Registrerade Garmin-värden','Recorded Garmin snapshots','<path d="M2 12h5l3-7 4 14 3-7h5"/>'],
   ];
   function phase2Range() {
     const today=localDateString();
     if (phase2State.period==='custom') return {from:phase2State.from,to:phase2State.to};
     if (phase2State.period==='all') {
       let from=today;
-      for(const row of [...data.workouts,...data.bodyWeights]) if(typeof row.date==='string'&&row.date<from)from=row.date;
+      for(const row of [...data.workouts,...data.bodyWeights,...(data.cardioEntries||[]),...loadGarminHistory()]) if(typeof row.date==='string'&&row.date<from)from=row.date;
       return {from,to:today};
     }
     return phaseBounds({period:phase2State.period},today);
   }
   function phase2Context() {
-    return {data,range:phase2Range(),now:localDateString(),openExercise:id=>openExercise(id),t,locale:UI_LOCALE,muscleLabel:uiMuscle,regionLabel:uiRegion,formatKg,formatDate,formatShortDate,trainingDays,plannedSets,latestWorkout,profileKey};
+    return {data,range:phase2Range(),now:localDateString(),openExercise:id=>openExercise(id),t,locale:UI_LOCALE,muscleLabel:uiMuscle,regionLabel:uiRegion,formatKg,formatDate,formatShortDate,trainingDays,plannedSets,latestWorkout,profileKey,recoveryHistory:loadGarminHistory()};
   }
   function initPhase2Dashboard() {
     const root=els.analysisContent||$('analysisContent');
@@ -2783,16 +3004,28 @@
     const select=i=>{index=Math.max(0,Math.min(entries.length-1,i));const row=entries[index];dot.setAttribute('cx',x(row));dot.setAttribute('cy',y(row));label.textContent=`${formatDate(row.date)} · ${formatKg(row.weight)}`;prev.disabled=index===0;next.disabled=index===entries.length-1;};
     prev.addEventListener('click',()=>select(index-1));next.addEventListener('click',()=>select(index+1));svg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();select(index+(e.key==='ArrowLeft'?-1:1));}});svg.addEventListener('pointerdown',e=>{const rect=svg.getBoundingClientRect();const xx=(e.clientX-rect.left)/rect.width*w;let low=0,high=entries.length-1;while(low<high){const mid=(low+high)>>1;if(x(entries[mid])<xx)low=mid+1;else high=mid;}select(low>0&&Math.abs(x(entries[low-1])-xx)<=Math.abs(x(entries[low])-xx)?low-1:low);});select(index);
   }
-  function renderPhase2Recovery(host){
-    const cache=loadGarminCache(),values=cache?.data;
-    if(!values){host.innerHTML=`<p class="phase2-note">${t('Inga sparade Garmin-värden på enheten. Anslut Garmin för att se senaste värden.','No saved Garmin values on this device. Connect Garmin to see the latest values.')}</p>`;}
-    else{const date=new Date(cache.fetchedAt);const updated=Number.isNaN(date.getTime())?'–':date.toLocaleString(UI_LOCALE,{dateStyle:'medium',timeStyle:'short'});host.innerHTML=`<p class="phase2-note">${t('Senast hämtade värden','Latest fetched values')} · ${escapeHtml(updated)}</p><div class="phase2-overview-grid">${phase2Tile(t('Sömnpoäng','Sleep score'),phase2Value(garminNumber(values.sleepScore)))}${phase2Tile('HRV',phase2Value(garminNumber(values.hrv),' ms'))}${phase2Tile(t('Vilopuls','Resting HR'),phase2Value(garminNumber(values.restingHr),' bpm'))}${phase2Tile('Body Battery',phase2Value(garminNumber(values.bodyBattery)))}${phase2Tile(t('Stress','Stress'),phase2Value(garminNumber(values.stress)))}${phase2Tile(t('Steg','Steps'),phase2Value(garminNumber(values.steps)))}</div>`;}
-    host.insertAdjacentHTML('beforeend',`<p class="phase2-note">${t('Senaste Garmin-värden gäller inte hela vald period. Historisk återhämtningsanalys kommer i fas 3.','Latest Garmin values do not represent the selected period. Historical recovery analysis is planned for phase 3.')}</p><a class="ghost phase2-link-button" href="#/garmin">${t('Öppna Garmin','Open Garmin')}</a>`);
+  function renderPhase2Recovery(host,ctx){
+    const from=ctx.range.from,to=ctx.range.to<ctx.now?ctx.range.to:ctx.now;
+    const entries=ctx.recoveryHistory.filter(row=>row.date>=from&&row.date<=to);
+    const totalDays=from<=to?Math.round((Date.parse(to)-Date.parse(from))/86400000)+1:0;
+    const metrics=[['sleepMinutes',t('Sömn','Sleep'),' h',n=>n/60],['sleepScore',t('Sömnpoäng','Sleep score'),''],['hrv','HRV (Garmin)',' ms'],['restingHr',t('Vilopuls','Resting HR'),' bpm'],['bodyBattery','Body Battery',''],['stress',t('Stress','Stress'),''],['steps',t('Steg','Steps'),'']];
+    if(entries.length){
+      host.innerHTML=`<p class="phase2-note">${t('Registrerade Garmin-översikter i perioden','Recorded Garmin snapshots in the period')} · ${entries.length}/${totalDays} ${t('dagar','days')}</p><div class="phase2-overview-grid">${metrics.map(([key,label,unit,convert])=>{const values=entries.map(row=>row[key]).filter(n=>typeof n==='number'&&Number.isFinite(n));const average=values.length?values.reduce((sum,n)=>sum+n,0)/values.length:null;return phase2Tile(label,phase2Value(average===null?null:convert?convert(average):average,unit),`${values.length}/${totalDays} ${t('dagar','days')}`);}).join('')}</div>`;
+    }else{
+      host.innerHTML=`<p class="phase2-note">${t('Ingen sparad Garminhistorik i vald period. Historik byggs när nya värden hämtas från Garmin.','No saved Garmin history in the selected period. History builds as new values are fetched from Garmin.')}</p>`;
+    }
+    const cache=loadGarminCache(),latest=cache?.data;
+    if(latest){
+      const date=validGarminHistoryDate(latest.date)?formatDate(latest.date):cache.fetchedAt?new Date(cache.fetchedAt).toLocaleDateString(UI_LOCALE):'–';
+      host.insertAdjacentHTML('beforeend',`<p class="phase2-note">${t('Senast hämtade värden (inte periodens snitt)','Latest fetched values (not the period average)')} · ${escapeHtml(date)}</p><div class="phase2-overview-grid">${phase2Tile(t('Sömnpoäng','Sleep score'),phase2Value(garminNumber(latest.sleepScore)))}${phase2Tile('HRV',phase2Value(garminNumber(latest.hrv),' ms'))}${phase2Tile(t('Vilopuls','Resting HR'),phase2Value(garminNumber(latest.restingHr),' bpm'))}${phase2Tile(t('Steg','Steps'),phase2Value(garminNumber(latest.steps)))}</div>`);
+    }
+    host.insertAdjacentHTML('beforeend',`<p class="phase2-note">${t('Snitten använder endast sparade mätvärden på enheten. HRV kan vara Garmins rullande snitt. Steg och Body Battery kan avse en del av dagen.','Averages use only snapshots saved on this device. HRV may be Garmin’s rolling average. Steps and Body Battery may represent part of a day.')}</p><a class="ghost phase2-link-button" href="#/garmin">${t('Öppna Garmin','Open Garmin')}</a>`);
   }
   function renderPhase2Section(key,host,ctx){
     if(!host)return;
     if(key==='weight'){renderPhase2BodyWeight(host,ctx);return;}
-    if(key==='recovery'){renderPhase2Recovery(host);return;}
+    if(key==='recovery'){renderPhase2Recovery(host,ctx);return;}
+    if(key==='cardio'&&globalThis.GymloggCardio){globalThis.GymloggCardio.renderAnalysis(host,{...cardioContext(),range:ctx.range});return;}
     if(key==='volume'&&globalThis.GymloggPhase2Volume){globalThis.GymloggPhase2Volume.render(host,ctx);return;}
     if(globalThis.GymloggPhase2Details){globalThis.GymloggPhase2Details.render(key,host,ctx);return;}
     host.textContent=t('Analysen kunde inte laddas. Sök efter en uppdatering under Konto.','Analysis could not load. Check for an update under Account.');
@@ -3109,6 +3342,14 @@
     $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">${t("Senaste pass", "Recent workouts")}</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}<button type="button" class="ghost training-delete-open" data-open-training-delete aria-haspopup="dialog">${t("Radera pass", "Delete workouts")} <span aria-hidden="true">›</span></button>` : '';
   }
 
+  function trainingPhaseContext() {
+    return {getData:()=>data,saveData:()=>saveData(),refresh:()=>render(),today:()=>localDateString(),uid,t,locale:UI_LOCALE,formatDate,toast:showToast,confirm:message=>window.confirm(message)};
+  }
+
+  function renderTrainingPhasesPage() {
+    if(currentView==='trainingPhases')globalThis.GymloggTrainingPhases?.renderPage($('trainingPhasesContent'),trainingPhaseContext());
+  }
+
   function renderHome() {
     const now = new Date();
     const homeDate = els.homeDate || $('homeDate');
@@ -3120,6 +3361,7 @@
     }
     renderHomeNextPass();
     renderHomeWeekStats(now);
+    globalThis.GymloggTrainingPhases?.renderHome($("homeTrainingPhase"),trainingPhaseContext());
     renderHomeLatestProgress();
   }
 
@@ -3333,6 +3575,13 @@
       <div class="home-progress-list">${rows}</div>`;
   }
 
+  function cardioContext() {
+    return {getData:()=>data,t,locale:UI_LOCALE,localDate:localDateString,formatDate,uid,saveData,
+      refresh:render,profile:DATA_PROFILE,locked:()=>document.body.classList.contains('account-required'),
+      getRecoveryHistory:()=>loadGarminHistory(),getGarminCache:()=>loadGarminCache()};
+  }
+  function renderCardioUI() {globalThis.GymloggCardio?.render(cardioContext());}
+
   function render() {
     makeRenderIndexes();
     try {
@@ -3340,7 +3589,7 @@
         if (weekTemplatePreview && !renderWeekTemplatePreview(weekTemplatePreview)) closeTrainingDetail();
         else if (trainingDetailDate && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
       }
-      for (const renderPart of [renderHome, renderWeekView, renderCategories, renderPhase2Dashboard, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
+      for (const renderPart of [renderCardioUI, renderHome, renderTrainingPhasesPage, renderWeekView, renderCategories, renderPhase2Dashboard, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
         try { renderPart(); } catch { /* keep other views rendering */ }
       }
     } finally { renderWorkoutIndex = renderDateIndex = renderExerciseIndex = renderRecordEventCache = null; }
@@ -3528,6 +3777,9 @@
       }
       if (weekTemplatePreview) closeTrainingDetail();
     }
+    if (currentView === 'trainingPhases' && view !== 'trainingPhases') globalThis.GymloggTrainingPhases?.leave($('trainingPhasesContent'));
+    if (currentView === 'cardio' && view !== 'cardio') globalThis.GymloggCardio?.leave();
+    if (view === 'cardio' && currentView !== 'cardio') globalThis.GymloggCardio?.reset();
     if (view === 'overview' && currentView !== view) homeTemplateId = null;
     currentView = view;
     if (els.overviewView) { els.overviewView.hidden = view !== 'overview'; els.overviewView.style.setProperty('display', view !== 'overview' ? 'none' : 'grid', 'important'); }
@@ -3544,6 +3796,10 @@
     if (templateRunView) templateRunView.hidden = view !== 'templateRun';
     const weekView = $('weekView');
     if (weekView) weekView.hidden = view !== 'week';
+    const trainingPhasesView = $('trainingPhasesView');
+    if (trainingPhasesView) trainingPhasesView.hidden = view !== 'trainingPhases';
+    const cardioView = $('cardioView');
+    if(cardioView)cardioView.hidden=view!=='cardio';
     const analysisView = els.analysisView || $('analysisView');
     const accountView = els.accountView || $('accountView');
     if (analysisView) analysisView.hidden = view !== 'analysis';
@@ -3552,8 +3808,9 @@
     // v100: Analys bor på navStopwatch (ID oförändrat); Konto har ingen
     // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
     const activeTab = view === 'exercise' ? (returnView === 'analysis' ? 'stopwatch' : returnView === 'templateRun' ? 'templates' : returnView)
+      : view === 'cardio' ? (globalThis.GymloggCardio?.originTab()||'templates')
       : view === 'templateRun' ? 'templates'
-      : view === 'week' ? 'overview'
+      : (view === 'week' || view === 'trainingPhases') ? 'overview'
       : view === 'weight' ? 'garmin'
       : view === 'analysis' || view === 'stopwatch' ? 'stopwatch'
       : view === 'account' ? null
@@ -3644,6 +3901,30 @@
       window.requestAnimationFrame(() => {
         window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
         (els.templateRunHeading || $('templateRunHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/cardio' || window.location.hash === '#/cardio/new') {
+      const add=window.location.hash.endsWith('/new');
+      if(add)window.history.replaceState(null,'','#/cardio');
+      showView('cardio');render();
+      window.scrollTo({left:0,top:0,behavior:'instant'});
+      if(add)globalThis.GymloggCardio?.open();
+      else $('cardioHeading')?.focus({preventScroll:true});
+      // A configured Garmin connection reuses its existing throttled overview
+      // endpoint, only when the cached data is stale.
+      if(loadGarminSettings()){
+        const fetchedAt=Date.parse(loadGarminCache()?.fetchedAt||'');
+        if(!Number.isFinite(fetchedAt)||Date.now()-fetchedAt>GARMIN_AUTO_REFRESH_MS)
+          window.setTimeout(()=>refreshGarminOverview({automatic:true}),0);
+      }
+      return;
+    }
+    if (window.location.hash === '#/training-phases') {
+      showView('trainingPhases'); render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        $('trainingPhasesHeading')?.focus({ preventScroll: true });
       });
       return;
     }
@@ -5947,7 +6228,7 @@
     if (document.visibilityState === 'visible') {
       renderStopwatch();
       refreshRestCountdown();
-      if ((currentView === 'overview' || currentView === 'week') && homeDate !== localDateString()) render();
+      if ((currentView === 'overview' || currentView === 'week' || currentView==='cardio' || currentView==='trainingPhases') && homeDate !== localDateString()) render();
     }
   });
   ensureInlineStopwatches();
@@ -6290,6 +6571,107 @@
   // Garmin overview via a private proxy. Settings/cache stay outside export data.
   const GARMIN_SETTINGS_KEY = profileKey('gymlogg-garmin-settings-v1');
   const GARMIN_CACHE_KEY = profileKey('gymlogg-garmin-cache-v1');
+  // Recovery history consists only of successful overview fetches; older
+  // single-value caches are deliberately never migrated into a time series.
+  const GARMIN_HISTORY_KEY = profileKey('gymlogg-garmin-history-v1');
+  const GARMIN_HISTORY_LIMIT = 5000; // one report snapshot per calendar date
+  const GARMIN_HISTORY_FIELDS = {
+    sleepMinutes: [1, 1440], sleepScore: [0, 100], hrv: [1, 300],
+    restingHr: [1, 250], bodyBattery: [0, 100], stress: [0, 100], steps: [0, 200000],
+  };
+  let garminHistoryGeneration = 0;
+  function validGarminHistoryDate(date) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(date + 'T00:00:00Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  }
+  function validGarminHistoryNumber(value, field) {
+    const [min, max] = GARMIN_HISTORY_FIELDS[field];
+    // Do not turn null, '', booleans or unrecognized strings into numbers.
+    return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+      && (field !== 'steps' || Number.isInteger(value));
+  }
+  function sanitizeGarminHistoryRow(raw) {
+    if (!isPlainObject(raw) || !validGarminHistoryDate(raw.date)) return null;
+    const row = { date: raw.date };
+    for (const field of Object.keys(GARMIN_HISTORY_FIELDS)) {
+      if (validGarminHistoryNumber(raw[field], field)) row[field] = raw[field];
+    }
+    return Object.keys(row).length > 1 ? row : null;
+  }
+  function normalizedGarminHistory(rows) {
+    if (!Array.isArray(rows)) return [];
+    const byDate = new Map();
+    for (const raw of rows) {
+      const row = sanitizeGarminHistoryRow(raw);
+      if (row) byDate.set(row.date, { ...byDate.get(row.date), ...row });
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-GARMIN_HISTORY_LIMIT);
+  }
+  function loadGarminHistory() {
+    try {
+      return normalizedGarminHistory(JSON.parse(window.localStorage.getItem(GARMIN_HISTORY_KEY) || '[]'));
+    } catch { return []; }
+  }
+  function garminHistorySourceDate(raw, fetchedAt) {
+    // The existing proxy requests today's metrics in its configured timezone
+    // and returns that date. It is a report snapshot, not an assurance that
+    // each measure represents a full day (e.g. steps can still accumulate).
+    const nearby = new Date(fetchedAt);
+    nearby.setDate(nearby.getDate() + 1);
+    return validGarminHistoryDate(raw) && raw <= localDateString(nearby) ? raw : localDateString(fetchedAt);
+  }
+  function garminHistorySleepMinutes(payload) {
+    if (validGarminHistoryNumber(payload.sleepMinutes, 'sleepMinutes')) return payload.sleepMinutes;
+    if (typeof payload.sleepSeconds === 'number' && validGarminHistoryNumber(payload.sleepSeconds / 60, 'sleepMinutes')) return payload.sleepSeconds / 60;
+    // Exact formatDuration grammar from garmin-worker.js, including rounded
+    // 60-minute remainders. No ambiguous strings such as '7:30' or bare numbers.
+    const match = typeof payload.sleepText === 'string' && payload.sleepText.match(/^(?:(\d{1,2}) h )?(\d{1,4}) min$/);
+    if (!match) return null;
+    const hours = Number(match[1] || 0), minutes = Number(match[2]);
+    if (match[1] && minutes > 60) return null;
+    const total = hours * 60 + minutes;
+    return validGarminHistoryNumber(total, 'sleepMinutes') ? total : null;
+  }
+  function garminHistoryEndpointOk(payload, keys) {
+    // The bundled proxy exposes status per upstream fetch. Honor explicit
+    // failures even when /overview itself returns HTTP 200. Older compatible
+    // proxies may only provide the measured numeric values and HTTP status.
+    if (payload.diagnostics === undefined || payload.diagnostics === null) return true;
+    if (!isPlainObject(payload.diagnostics)) return false;
+    return keys.some(key => {
+      const status = payload.diagnostics[key];
+      return Number.isInteger(status) && status >= 200 && status < 300;
+    });
+  }
+  function measuredGarminHistoryRow(payload, fetchedAt = new Date()) {
+    if (!isPlainObject(payload) || payload.error !== undefined && payload.error !== null) return null;
+    const row = { date: garminHistorySourceDate(payload.date, fetchedAt) };
+    const source = {
+      sleepMinutes: { value: garminHistorySleepMinutes(payload), endpoints: ['sleep'] },
+      sleepScore: { value: payload.sleepScore, endpoints: ['sleep'] },
+      hrv: { value: payload.hrv, endpoints: ['hrv'] },
+      restingHr: { value: payload.restingHr, endpoints: ['daily'] },
+      bodyBattery: { value: payload.bodyBattery, endpoints: ['daily', 'bodyBattery'] },
+      stress: { value: payload.stress, endpoints: ['daily'] },
+      steps: { value: payload.steps, endpoints: ['daily'] },
+    };
+    for (const [field, { value, endpoints }] of Object.entries(source)) {
+      if (validGarminHistoryNumber(value, field) && garminHistoryEndpointOk(payload, endpoints)) row[field] = value;
+    }
+    return Object.keys(row).length > 1 ? row : null;
+  }
+  function collectGarminHistory(payload, fetchedAt) {
+    const row = measuredGarminHistoryRow(payload, fetchedAt);
+    if (!row) return false;
+    try {
+      // Latest real readings for the date replace earlier readings of the
+      // same field; a missing/failed metric never erases a known measurement.
+      const existing = loadGarminHistory();
+      window.localStorage.setItem(GARMIN_HISTORY_KEY, JSON.stringify(normalizedGarminHistory([...existing, row])));
+      return true;
+    } catch { return false; } // history is best-effort, existing Garmin UI remains usable
+  }
   const GARMIN_AUTO_REFRESH_MS = 15 * 60 * 1000;
   let garminRefreshing = false;
   let garminRateLimitedUntil = 0; // 429-cooldown (ms epoch)
@@ -6488,6 +6870,7 @@
       setGarminStatus(t('Kunde inte spara Garmin-inställningarna på den här enheten.', 'Could not save Garmin settings on this device.'));
       return false;
     }
+    if (existing?.proxyUrl !== proxyUrl || existing?.appToken !== appToken) garminHistoryGeneration++;
     if (proxyInput) proxyInput.value = proxyUrl;
     if (tokenInput) tokenInput.placeholder = t('Sparad token – skriv ny för att byta', 'Saved token – enter a new one to change it');
     setGarminStatus(t('Garmin-inställningarna sparades.', 'Garmin settings saved.'));
@@ -6507,6 +6890,12 @@
       return false;
     }
     garminRefreshing = true;
+    const historyGeneration = garminHistoryGeneration;
+    const isCurrentGarminRequest = () => {
+      const currentSettings = loadGarminSettings();
+      return historyGeneration === garminHistoryGeneration && currentSettings?.proxyUrl === settings.proxyUrl
+        && currentSettings.appToken === settings.appToken && profileFor(accountSession, guestMode) === DATA_PROFILE;
+    };
     const refreshBtn = garminEl('garminRefresh');
     if (refreshBtn) refreshBtn.disabled = true;
     setGarminStatus(t('Hämtar Garmin-data…', 'Fetching Garmin data…'));
@@ -6518,6 +6907,7 @@
         headers: { Authorization: `Bearer ${settings.appToken}`, Accept: 'application/json' },
         signal: controller?.signal,
       });
+      if (!isCurrentGarminRequest()) return false;
       if (!response.ok) {
         // Serverns feltext visas aldrig (kan eka token) – bara fasta meddelanden.
         const messages = {
@@ -6533,13 +6923,20 @@
         throw new Error(messages[response.status] || t(`Garmin-proxyn svarade med fel ${response.status}.`, `The Garmin proxy responded with error ${response.status}.`));
       }
       const data = await response.json();
+      // A stale overview must never restore the latest cache, history or UI
+      // after settings have been cleared/changed or a profile has switched.
+      if (!isCurrentGarminRequest()) return false;
       if (!isPlainObject(data)) throw new Error(t('Garmin-proxyn returnerade ogiltig data.', 'The Garmin proxy returned invalid data.'));
-      const cache = { fetchedAt: new Date().toISOString(), data };
+      const fetchedAt = new Date();
+      const cache = { fetchedAt: fetchedAt.toISOString(), data };
       try { window.localStorage.setItem(GARMIN_CACHE_KEY, JSON.stringify(cache)); } catch { /* render anyway */ }
+      if (collectGarminHistory(data, fetchedAt) && currentView === 'analysis') renderPhase2Dashboard();
+      if(currentView==='cardio') renderCardioUI();
       renderGarminOverview(cache);
       setGarminStatus(t('Garmin-data uppdaterades.', 'Garmin data updated.'));
       return true;
     } catch (error) {
+      if (!isCurrentGarminRequest()) return false;
       const message = error?.name === 'AbortError'
         ? t('Garmin-proxyn svarade inte i tid. Försök igen.', 'The Garmin proxy did not respond in time. Try again.')
         : (error instanceof TypeError
@@ -6554,9 +6951,11 @@
     }
   }
   function clearGarminSettings() {
+    garminHistoryGeneration++;
     try {
       window.localStorage.removeItem(GARMIN_SETTINGS_KEY);
       window.localStorage.removeItem(GARMIN_CACHE_KEY);
+      window.localStorage.removeItem(GARMIN_HISTORY_KEY);
     } catch { /* status below still reflects the UI reset */ }
     const proxyInput = garminEl('garminProxyUrl');
     const tokenInput = garminEl('garminAppToken');
@@ -6591,6 +6990,9 @@
     garminEl('garminSaveSettings')?.addEventListener('click', saveGarminSettings);
     garminEl('garminRefresh')?.addEventListener('click', () => refreshGarminOverview());
     garminEl('garminClearSettings')?.addEventListener('click', clearGarminSettings);
+    window.addEventListener('storage', event => {
+      if (event.key === GARMIN_SETTINGS_KEY || event.key === null) garminHistoryGeneration++;
+    });
   }
   initGarminOverview();
 
@@ -6722,6 +7124,8 @@
       el.hidden = locked;
     }
     if (locked && !wasLocked) {
+      globalThis.GymloggCardio?.leave();
+      globalThis.GymloggTrainingPhases?.leave($('trainingPhasesContent'));
       invalidateSetUndo();
       phaseCloseFilter(false);
       weekTemplateEditorResume = null;
@@ -6766,7 +7170,7 @@
     authOverlay = true;
     renderAccount();
     showLandingMode(mode);
-    if (DATA_PROFILE === 'guest' && (data.exercises.length || data.workouts.length || data.bodyWeights.length || data.templates.length)) {
+    if (DATA_PROFILE === 'guest' && (data.exercises.length || data.workouts.length || data.bodyWeights.length || data.templates.length || data.trainingPhases.length || data.cardioEntries.length)) {
       setAccountStatus(t('Gästhistoriken sparas separat på den här enheten. Du kan exportera den under Konto om du vill flytta den till ett annat konto.', "Guest history is saved separately on this device. Export it under Account if you want to move it to another account."));
     }
   }
@@ -6895,7 +7299,7 @@
   // Första kontot (ingen ägare ännu) med befintlig lokal data får ladda upp:
   // bind då datan till kontot. Matchande ägare uppgraderas med id/e-post.
   function claimLocalDataForSession(session = accountSession) {
-    if (!session || accountSession !== session) return;
+    if (!session || accountSession !== session || metadataUnavailable) return;
     const owner = loadDataOwner();
     if (!owner) {
       if (!isEmptySyncData(syncPayload())) bindDataOwnerToSession(session);
@@ -7148,6 +7552,7 @@
       activeTemplateSession: null, // utkast är enhetslokala tills passet sparas
       selectedExerciseId: data.selectedExerciseId || null,
       bodyWeights: data.bodyWeights || [],
+      trainingPhases: data.trainingPhases || [], cardioEntries: data.cardioEntries || [],
     });
     // Server currently accepts only the original template schema, so targets stay local.
     for (const template of payload.templates) delete template.setCounts;
@@ -7157,7 +7562,7 @@
   function isEmptySyncData(value) {
     if (!isPlainObject(value)) return true;
     return !(value.exercises?.length || value.workouts?.length || value.templates?.length
-      || value.bodyWeights?.length || value.activeTemplateSession);
+      || value.bodyWeights?.length || value.trainingPhases?.length || value.cardioEntries?.length || value.activeTemplateSession);
   }
 
   function canonicalSync(value) {
@@ -7290,7 +7695,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 4 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 5 },
         session,
       });
       let { revision } = parseServerSync(payload);
@@ -7372,7 +7777,7 @@
     assertSessionCurrent(session);
     if (useCloud) {
       const cloudData = cloudEmpty
-        ? { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [] }
+        ? { exercises: [], workouts: [], templates: [], activeTemplateSession: null, selectedExerciseId: null, bodyWeights: [], trainingPhases: [], cardioEntries: [] }
         : sanitizeData(server.data);
       await applyServerData(cloudData, server.revision, session, true);
       if (accountSession === session) {
@@ -7444,6 +7849,10 @@
   async function syncAccount(mode = 'reconcile', allowOwnerPrompt = false) {
     const session = accountSession;
     if (!session?.token || accountMaintenance) return false;
+    if (metadataUnavailable) {
+      setAccountStatus(t('Träningsfaser och kondition kunde inte läsas. Ladda om innan synk.','Training phases and cardio could not be loaded. Reload before syncing.'));
+      return false;
+    }
     // Unverified users never send training data to the server. An old cached
     // session must refresh /me first; a verified session is still enforced server-side.
     if (session.emailVerified !== true) {
@@ -7710,8 +8119,9 @@
 
   async function wipeCurrentLocalProfile() {
     const snapshot = snapshotData();
-    data = {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[]};
+    data = {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[]};
     if (!await saveData({sync:false})) { data = snapshot; return false; }
+    garminHistoryGeneration++;
     try {
       localStorage.removeItem(STORAGE_KEY);
       // Stop an in-memory countdown before removing its profile key.
@@ -7719,7 +8129,7 @@
       syncRestCountdown();
       const scheduleKeys = [...Array(localStorage.length)].map((_,i)=>localStorage.key(i))
         .filter(key => key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
-      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, profileKey('gymlogg-stopwatch-v1'), REST_CLOCK_KEY, HOME_PASS_SETTING]) localStorage.removeItem(key);
+      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, GARMIN_HISTORY_KEY, profileKey('gymlogg-stopwatch-v1'), REST_CLOCK_KEY, HOME_PASS_SETTING]) localStorage.removeItem(key);
       const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
       if (retained?.profile === DATA_PROFILE) localStorage.removeItem(RETAINED_PROFILE_KEY);
       // Anonymize owner marker; leave other profiles isolated.

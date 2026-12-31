@@ -14,20 +14,27 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=129">
-  <link rel="stylesheet" href="mobile.css?v=129">
-  <link rel="stylesheet" href="auth.css?v=129">
-  <link rel="stylesheet" href="language.css?v=129">
-  <script src="i18n.js?v=129" defer></script>
-  <script src="analysis-engine.js?v=129" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=129">
-  <link rel="stylesheet" href="phase2-details.css?v=129">
-  <link rel="stylesheet" href="phase2-volume.css?v=129">
-  <script src="analysis-phase2-engine.js?v=129" defer></script>
-  <script src="phase2-details.js?v=129" defer></script>
-  <script src="phase2-volume.js?v=129" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=129">
-  <script src="app.js?v=129" defer></script>
+  <link rel="stylesheet" href="styles.css?v=130">
+  <link rel="stylesheet" href="mobile.css?v=130">
+  <link rel="stylesheet" href="auth.css?v=130">
+  <link rel="stylesheet" href="language.css?v=130">
+  <script src="i18n.js?v=130" defer></script>
+  <script src="analysis-engine.js?v=130" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=130">
+  <link rel="stylesheet" href="phase2-details.css?v=130">
+  <link rel="stylesheet" href="phase2-volume.css?v=130">
+  <script src="analysis-phase2-engine.js?v=130" defer></script>
+  <script src="phase2-details.js?v=130" defer></script>
+  <script src="phase2-volume.js?v=130" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=130">
+  <link rel="stylesheet" href="training-phases.css?v=130">
+  <script src="training-phases.js?v=130" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=130">
+  <link rel="stylesheet" href="period-compare.css?v=130">
+  <script src="training-period-engine.js?v=130" defer></script>
+  <script src="period-compare.js?v=130" defer></script>
+  <script src="cardio.js?v=130" defer></script>
+  <script src="app.js?v=130" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -129,8 +136,18 @@
       <h2 class="home-title"><!--i18n:Ready for your next workout?-->Redo för nästa pass?</h2>
       <section id="homeNextPass" aria-live="polite" class="home-next-pass" aria-label="Nästa pass" data-en-aria-label="Next workout"></section>
       <section id="homeWeekStats" class="home-week-stats" aria-label="Din träning denna vecka" data-en-aria-label="Your training this week"></section>
+      <section id="cardioHome" aria-label="Cardio"></section>
+      <section id="homeTrainingPhase" aria-label="Träningsfas" data-en-aria-label="Training phase"></section>
       <section id="homeLatestProgress" class="home-latest-progress" aria-label="Senaste framsteg" data-en-aria-label="Recent progress"></section>
 
+    </div>
+
+    <div id="trainingPhasesView" class="view week-view" hidden>
+      <div class="week-view-top">
+        <a class="week-back" href="#/" aria-label="Tillbaka till Hem" data-en-aria-label="Back to Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><!--i18n:Home-->Hem</a>
+        <h2 id="trainingPhasesHeading" tabindex="-1"><!--i18n:Training phases-->Träningsfaser</h2>
+      </div>
+      <section id="trainingPhasesContent" aria-labelledby="trainingPhasesHeading"></section>
     </div>
 
     <div id="weekView" class="view week-view" hidden>
@@ -226,9 +243,12 @@
         <div id="templateList" class="template-list"></div>
         <a href="#/stopwatch" class="clock-link"><!--i18n:Stopwatch and lap times-->Stoppur och varvtider <span>›</span></a>
         <div id="recentTraining"></div>
+        <section id="cardioPass" aria-label="Cardio"></section>
       </section>
     </div>
 
+    <div id="cardioView" class="view cardio-view" hidden><section id="cardioScreen"></section></div>
+    <dialog id="cardioDialog" aria-labelledby="cardioDialogTitle"><div id="cardioDialogContent"></div></dialog>
     <div id="templateRunView" class="view template-run-view" hidden>
       <section class="card compact-card template-run-card" aria-labelledby="templateRunHeading">
         <div class="section-heading">

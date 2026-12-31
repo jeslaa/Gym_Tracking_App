@@ -1,5 +1,5 @@
-const CACHE = 'gymlogg-v129';
-const PRECACHE = ['./', 'index.html', 'styles.css?v=129', 'mobile.css?v=129', 'auth.css?v=129', 'language.css?v=129', 'i18n.js?v=129', 'analysis-engine.js?v=129', 'phase2.css?v=129', 'phase2-details.css?v=129', 'phase2-volume.css?v=129', 'analysis-phase2-engine.js?v=129', 'phase2-details.js?v=129', 'phase2-volume.js?v=129', 'destructive.css?v=129', 'app.js?v=129', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'gymlogg-v130';
+const PRECACHE = ['./', 'index.html', 'styles.css?v=130', 'mobile.css?v=130', 'auth.css?v=130', 'language.css?v=130', 'i18n.js?v=130', 'analysis-engine.js?v=130', 'phase2.css?v=130', 'phase2-details.css?v=130', 'phase2-volume.css?v=130', 'analysis-phase2-engine.js?v=130', 'phase2-details.js?v=130', 'phase2-volume.js?v=130', 'destructive.css?v=130', 'training-phases.css?v=130', 'training-phases.js?v=130', 'cardio.css?v=130', 'cardio.js?v=130', 'training-period-engine.js?v=130', 'period-compare.css?v=130', 'period-compare.js?v=130', 'app.js?v=130', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // Kontrollerad uppdatering: vänta tills appen ber den nya versionen ta över.

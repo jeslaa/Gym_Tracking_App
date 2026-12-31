@@ -82,3 +82,17 @@
 #analysisContent .p2v .p2v-group-name{display:grid;gap:2px;align-content:center}
 #analysisContent .p2v .p2v-chevron{justify-self:end}
 @media(max-width:350px){#analysisContent .p2v .p2v-group-head,#analysisContent .p2v .p2v-group-row{grid-template-columns:minmax(0,1fr) minmax(37px,.35fr) minmax(39px,.38fr) 18px;gap:4px;padding-inline:10px}}
+/* Two independent, initially collapsed volume sections. Inner data is mounted
+   only while its section is open; selection and pagination remain in state. */
+.p2v .p2v-subsection{display:grid;min-width:0;gap:0;border:1px solid var(--p2v-line);border-radius:12px;background:var(--p2v-card);overflow:hidden}
+body .p2v .p2v-subsection-toggle{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center;text-align:left;width:100%;min-height:60px;padding:12px;gap:10px;border:0;border-radius:0;color:inherit;background:transparent;box-shadow:none}
+.p2v .p2v-subsection-toggle>span:first-child{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.p2v .p2v-subsection-toggle strong{font-size:14px;line-height:1.35;color:inherit}
+.p2v .p2v-subsection-toggle small{font-size:12px;color:var(--p2v-muted);font-weight:500;line-height:1.35}
+.p2v .p2v-subsection-chevron{display:grid;place-items:center;justify-self:end;width:24px;height:24px;color:var(--p2v-muted);transition:transform .15s ease}
+.p2v .p2v-subsection-chevron svg{display:block;width:20px;height:20px}
+.p2v .p2v-subsection-toggle[aria-expanded=true] .p2v-subsection-chevron{transform:rotate(180deg)}
+.p2v .p2v-subsection-toggle:focus-visible{outline:2px solid var(--p2v-direct);outline-offset:-3px}
+.p2v .p2v-subsection-body{display:grid;gap:12px;min-width:0;border-top:1px solid var(--p2v-line);padding:10px}
+.p2v .p2v-subsection-body[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.p2v .p2v-subsection-chevron{transition:none}}
