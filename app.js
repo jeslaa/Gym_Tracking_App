@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='128';
+  const APP_VERSION='129';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -299,6 +299,9 @@
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
   let restStartedAt = null;
+  const REST_CLOCK_KEY = profileKey('gymlogg-rest-clock-v1');
+  let restClock = loadRestClock();
+  let restCountdownInterval = null;
   const inlineStopwatches = []; // exakt en stoppurklocka per loggyta (snabblogg, mall)
 
   if (els.appVersion) els.appVersion.textContent = `Version ${APP_VERSION}`;
@@ -3412,13 +3415,7 @@
       check.addEventListener('click', () => {
         const done = check.getAttribute('aria-pressed') !== 'true';
         check.setAttribute('aria-pressed', String(done));
-        // Starta om bara vilotid som vi själva har startat.
-        const resting = stopwatch.running && stopwatch.startedAt === restStartedAt;
-        if (done && !stopwatch.laps.length && (resting || (!stopwatch.running && !stopwatchElapsed()))) {
-          resetStopwatch();
-          toggleStopwatch();
-          restStartedAt = stopwatch.startedAt;
-        }
+        if (done) startSetRestClock();
       });
       row.append(check);
     }
@@ -5098,6 +5095,7 @@
       const previousSession = data.activeTemplateSession;
       data.activeTemplateSession = newTemplateSession(template);
       if (!await saveData({ sync: false })) { data.activeTemplateSession = previousSession; return; }
+      resetRestCountdown();
     }
     homeTemplateId = template.id;
     templatesScrollY = window.scrollY;
@@ -5150,6 +5148,7 @@
       }
       data.activeTemplateSession = null;
       if (!await saveData({ sync: commit && drafts.length > 0 })) { data = snapshot; render(); return; }
+      resetRestCountdown();
       render(); prefillSetsForSelected();
       if (window.location.hash === '#/templates') handleRoute();
       else window.location.hash = '#/templates';
@@ -5181,6 +5180,7 @@
     data.templates = data.templates.filter(item => item.id !== template.id);
     if (active) data.activeTemplateSession = null;
     if (!await saveData()) { data = snapshot; render(); return; }
+    if (active) resetRestCountdown();
     render();
     closeTemplateEditor();
     showToast(`${template.name}${t(" togs bort.", " deleted.")}`, {
@@ -5551,6 +5551,112 @@
       + (stopwatch.running && stopwatch.startedAt ? Math.max(0, Date.now() - stopwatch.startedAt) : 0);
   }
 
+  // The workout rest countdown is independent of the standalone lap
+  // stopwatch. Preferences and timestamps stay on this local profile.
+  function loadRestClock() {
+    const fallback = {mode:'stopwatch',minutes:2,remainingMs:120000,deadline:null,completed:false};
+    try {
+      const raw = JSON.parse(localStorage.getItem(REST_CLOCK_KEY) || 'null');
+      if (!raw || typeof raw !== 'object') return fallback;
+      const minutes = [1,2,3].includes(raw.minutes) ? raw.minutes : 2;
+      const max = minutes * 60000;
+      let deadline = typeof raw.deadline==='number' && Number.isFinite(raw.deadline) && raw.deadline>0
+        ? Math.min(raw.deadline, Date.now()+max) : null;
+      let remainingMs = typeof raw.remainingMs==='number' && Number.isFinite(raw.remainingMs)
+        ? Math.max(0, Math.min(max, raw.remainingMs)) : max;
+      let mode = raw.mode==='timer' ? 'timer' : 'stopwatch';
+      if (deadline!==null && (deadline <= Date.now() || mode==='stopwatch')) {
+        remainingMs = Math.max(0,deadline-Date.now()); deadline = null;
+      }
+      return {mode,minutes,remainingMs,deadline,completed:remainingMs===0&&deadline===null};
+    } catch { return fallback; }
+  }
+
+  function saveRestClock() {
+    try { localStorage.setItem(REST_CLOCK_KEY, JSON.stringify(restClock)); } catch { /* local best effort */ }
+  }
+
+  function restCountdownRemaining(now = Date.now()) {
+    return restClock.deadline===null ? restClock.remainingMs
+      : Math.max(0, Math.min(restClock.minutes*60000, restClock.deadline-now));
+  }
+
+  function formatRestCountdown(ms) {
+    const seconds = Math.max(0,Math.ceil(ms/1000));
+    return String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(seconds%60).padStart(2,'0');
+  }
+
+  function refreshRestCountdown(notify = true) {
+    if (restClock.deadline !== null && restCountdownRemaining() <= 0) {
+      restClock.deadline = null; restClock.remainingMs = 0; restClock.completed = true;
+      saveRestClock();
+      // A one-off haptic hint where available; no permissions or sound
+      // required. A suspended browser cannot guarantee a background alert.
+      if (notify && restClock.mode==='timer' && document.visibilityState==='visible'
+          && !document.body.classList.contains('account-required')
+          && (currentView==='templateRun' || (els.quickLogBackdrop && !els.quickLogBackdrop.hidden))) {
+        try { navigator.vibrate?.(180); } catch { /* unavailable */ }
+      }
+    }
+    if (restClock.deadline===null && restCountdownInterval!==null) {
+      window.clearInterval(restCountdownInterval); restCountdownInterval=null;
+    }
+    renderInlineStopwatches();
+  }
+
+  function syncRestCountdown() {
+    if (restClock.deadline!==null && restCountdownInterval===null) {
+      restCountdownInterval=window.setInterval(refreshRestCountdown,100);
+    }
+    refreshRestCountdown();
+  }
+
+  function resetRestCountdown() {
+    restClock.deadline=null;restClock.remainingMs=restClock.minutes*60000;restClock.completed=false;
+    saveRestClock();syncRestCountdown();
+  }
+
+  function toggleRestCountdown() {
+    if (restClock.deadline!==null) {
+      restClock.remainingMs=restCountdownRemaining();restClock.deadline=null;
+      restClock.completed=restClock.remainingMs===0;
+    } else {
+      if(restClock.remainingMs<=0)restClock.remainingMs=restClock.minutes*60000;
+      restClock.completed=false;restClock.deadline=Date.now()+restClock.remainingMs;
+    }
+    saveRestClock();syncRestCountdown();
+  }
+
+  function setRestMode(mode) {
+    if (!['stopwatch','timer'].includes(mode) || mode===restClock.mode) return;
+    if(restClock.mode==='timer' && restClock.deadline!==null) {
+      restClock.remainingMs=restCountdownRemaining();restClock.deadline=null;
+      restClock.completed=restClock.remainingMs===0;
+    }
+    // Preserve a separate lap session. Pause a simple in-workout stopwatch
+    // when changing mode so the hidden rest clock doesn't keep counting.
+    if(mode==='timer' && stopwatch.running && !stopwatch.laps.length) toggleStopwatch();
+    restClock.mode=mode;saveRestClock();syncRestCountdown();
+  }
+
+  function setRestMinutes(minutes) {
+    if (![1,2,3].includes(minutes) || minutes===restClock.minutes) return;
+    restClock.minutes=minutes;resetRestCountdown();
+  }
+
+  function startSetRestClock() {
+    if (restClock.mode==='timer') {
+      restClock.remainingMs=restClock.minutes*60000;restClock.completed=false;
+      restClock.deadline=Date.now()+restClock.remainingMs;
+      saveRestClock();syncRestCountdown();return;
+    }
+    // Keep the existing stopwatch behavior: never reset an unrelated lap.
+    const resting=stopwatch.running && stopwatch.startedAt===restStartedAt;
+    if (!stopwatch.laps.length && (resting || (!stopwatch.running && !stopwatchElapsed()))) {
+      resetStopwatch();toggleStopwatch();restStartedAt=stopwatch.startedAt;
+    }
+  }
+
   function formatStopwatch(ms) {
     const tenths = Math.floor(ms / 100);
     const hours = Math.floor(tenths / 36000);
@@ -5600,16 +5706,36 @@
   // HTML:ens [data-log-clock] kopplas när den finns; JS injicerar
   // bara en klocka på ytor som saknar en — aldrig en andra.
   function renderInlineStopwatches(elapsed = stopwatchElapsed()) {
+    const timer=restClock.mode==='timer',remaining=restCountdownRemaining();
+    const running=timer?restClock.deadline!==null&&!restClock.completed:stopwatch.running;
+    const resumable=timer?remaining<restClock.minutes*60000&&remaining>0:elapsed>0;
     for (let i = inlineStopwatches.length - 1; i >= 0; i -= 1) {
       const widget = inlineStopwatches[i];
       if (!widget.root.isConnected) { inlineStopwatches.splice(i, 1); continue; }
-      if (widget.display) widget.display.textContent = formatStopwatch(elapsed);
+      const value=timer?formatRestCountdown(remaining):formatStopwatch(elapsed);
+      if (widget.display && widget.display.textContent!==value) widget.display.textContent=value;
       if (widget.toggleBtn) {
-        widget.toggleBtn.textContent = stopwatch.running ? t('Pausa', 'Pause') : (elapsed > 0 ? t('Fortsätt', 'Resume') : t('Starta', 'Start'));
-        widget.toggleBtn.setAttribute('aria-pressed', String(stopwatch.running));
+        const label=running?t('Pausa','Pause'):resumable?t('Fortsätt','Resume'):t('Starta','Start');
+        if(widget.toggleBtn.textContent!==label)widget.toggleBtn.textContent=label;
+        widget.toggleBtn.setAttribute('aria-pressed',String(running));
       }
-      if (widget.resetBtn) widget.resetBtn.disabled = elapsed <= 0 && !stopwatch.laps.length;
-      widget.root.classList.toggle('is-running', stopwatch.running);
+      if(widget.resetBtn){
+        widget.resetBtn.disabled=timer?(!running && remaining===restClock.minutes*60000):elapsed<=0&&!stopwatch.laps.length;
+        if(widget.renderMode!==restClock.mode)widget.resetBtn.setAttribute('aria-label',timer?t('Nollställ timern','Reset timer'):t('Nollställ stoppuret','Reset stopwatch'));
+      }
+      widget.root.classList.toggle('is-running',running);
+      widget.root.classList.toggle('rest-countdown',timer);
+      widget.root.classList.toggle('rest-countdown-done',timer&&restClock.completed);
+      if(widget.renderMode!==restClock.mode){
+        widget.modeButtons?.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.restMode===restClock.mode)));
+        if(widget.minuteGroup)widget.minuteGroup.hidden=!timer;
+        widget.renderMode=restClock.mode;
+      }
+      if(widget.renderMinutes!==restClock.minutes){
+        widget.minuteButtons?.forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.restMinutes)===restClock.minutes)));
+        widget.renderMinutes=restClock.minutes;
+      }
+      if(widget.doneLabel)widget.doneLabel.hidden=!(timer&&restClock.completed);
     }
   }
 
@@ -5716,9 +5842,24 @@
       resetBtn.removeAttribute('title');
     }
     for (const btn of [toggleBtn, resetBtn]) if (btn) btn.type = 'button';
-    toggleBtn?.addEventListener('click', toggleStopwatch);
-    resetBtn?.addEventListener('click', resetStopwatch);
-    const widget = { root, display, toggleBtn, resetBtn };
+    toggleBtn?.addEventListener('click', () => restClock.mode==='timer'?toggleRestCountdown():toggleStopwatch());
+    resetBtn?.addEventListener('click', () => restClock.mode==='timer'?resetRestCountdown():resetStopwatch());
+    // The existing stopwatch sheet remains unchanged. This mode switch
+    // appears only in the workout/quick-log rest widgets.
+    root.classList.add('rest-clock-enabled');
+    const options=document.createElement('div');
+    options.className='rest-clock-options';
+    options.innerHTML=`<div class="rest-mode-options" role="group" aria-label="${t('Välj klocka','Choose clock')}"><button type="button" data-rest-mode="stopwatch" aria-pressed="false">${t('Stoppur','Stopwatch')}</button><button type="button" data-rest-mode="timer" aria-pressed="false">Timer</button></div><div class="rest-minute-options" role="group" aria-label="${t('Timerns minuter','Timer minutes')}" hidden>${[1,2,3].map(minute=>`<button type="button" data-rest-minutes="${minute}" aria-pressed="false" aria-label="${minute} ${t(minute===1?'minut':'minuter',minute===1?'minute':'minutes')}">${minute} min</button>`).join('')}</div>`;
+    root.prepend(options);
+    const doneLabel=document.createElement('span');doneLabel.className='rest-countdown-status';
+    doneLabel.setAttribute('role','status');doneLabel.hidden=true;doneLabel.textContent=t('Vilan klar','Rest complete');root.append(doneLabel);
+    const modeButtons=[...options.querySelectorAll('[data-rest-mode]')];
+    const minuteGroup=options.querySelector('.rest-minute-options');
+    const minuteButtons=[...minuteGroup.querySelectorAll('[data-rest-minutes]')];
+    for(const button of modeButtons)button.addEventListener('click',()=>setRestMode(button.dataset.restMode));
+    for(const button of minuteButtons)button.addEventListener('click',()=>setRestMinutes(Number(button.dataset.restMinutes)));
+    root.setAttribute('aria-label',t('Klocka för vila mellan set','Rest clock between sets'));
+    const widget = { root, display, toggleBtn, resetBtn, modeButtons, minuteGroup, minuteButtons, doneLabel };
     inlineStopwatches.push(widget);
     return widget;
   }
@@ -5805,11 +5946,13 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       renderStopwatch();
+      refreshRestCountdown();
       if ((currentView === 'overview' || currentView === 'week') && homeDate !== localDateString()) render();
     }
   });
   ensureInlineStopwatches();
   syncStopwatchTimer();
+  syncRestCountdown();
 
 
 
@@ -7571,9 +7714,12 @@
     if (!await saveData({sync:false})) { data = snapshot; return false; }
     try {
       localStorage.removeItem(STORAGE_KEY);
+      // Stop an in-memory countdown before removing its profile key.
+      restClock={mode:'stopwatch',minutes:2,remainingMs:120000,deadline:null,completed:false};
+      syncRestCountdown();
       const scheduleKeys = [...Array(localStorage.length)].map((_,i)=>localStorage.key(i))
         .filter(key => key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
-      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, profileKey('gymlogg-stopwatch-v1'), HOME_PASS_SETTING]) localStorage.removeItem(key);
+      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, profileKey('gymlogg-stopwatch-v1'), REST_CLOCK_KEY, HOME_PASS_SETTING]) localStorage.removeItem(key);
       const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
       if (retained?.profile === DATA_PROFILE) localStorage.removeItem(RETAINED_PROFILE_KEY);
       // Anonymize owner marker; leave other profiles isolated.
