@@ -1,0 +1,34 @@
+/* Explicit destructive controls. Deliberately change color, not the existing
+   control positions, hit areas, dialog behavior, disabled state or +/- styling. */
+body :is(button.remove-set-btn,button.delete-exercise-btn,button.delete-exercise-detail-btn,
+  button.delete-workout-btn,button.body-weight-delete,button[data-delete-id],
+  button[data-template-remove-id],button[data-delete-training-date],button[data-open-training-delete],
+  button#templateEditorDelete,button#deleteExerciseBtn) {color:#ff9d8a!important}
+/* Override earlier component-specific and mobile color rules as well. */
+body #quickLogDialog #quickLogSets .set-row button.remove-set-btn,
+body #historyList .exercise-history-actions button.delete-workout-btn,
+body #templateEditorForm button#templateEditorDelete:not([hidden]),
+body #templateSelectedList button[data-template-remove-id],
+body #recentTraining button.training-delete-open,
+body #recentTraining button.training-delete-open:hover,
+body #bodyWeightView #bodyWeightHistory button.body-weight-delete,
+body #trainingDeleteDialog button.training-delete-confirm-btn {color:#ff9d8a!important}
+body :is(button.remove-set-btn,button.delete-exercise-btn,button.delete-exercise-detail-btn,
+  button.delete-workout-btn,button.body-weight-delete,button[data-delete-id],button[data-template-remove-id],
+  button[data-delete-training-date],button[data-open-training-delete],button#templateEditorDelete,
+  button#deleteExerciseBtn):focus-visible{outline:2px solid #ff9d8a;outline-offset:2px}
+/* The shared undo toast lives above the buttons in the existing sticky
+   action row only while providing feedback for that active sheet. */
+body :is(#quickLogForm,#editWorkoutForm) .modal-actions>#toast[data-set-undo-modal="true"]{
+  position:static!important;left:auto!important;bottom:auto!important;top:auto!important;
+  width:100%!important;max-width:none!important;min-height:0!important;transform:none!important;
+  flex:0 0 100%!important;margin:0!important;padding:8px 10px!important;white-space:normal!important;
+  box-shadow:none!important;justify-content:space-between;font-size:12px!important;
+}
+body :is(#quickLogForm,#editWorkoutForm) .modal-actions>#toast[data-set-undo-modal="true"] #toastMessage{
+  min-width:0;white-space:normal!important;overflow-wrap:anywhere;line-height:1.35;
+}
+body :is(#quickLogForm,#editWorkoutForm) .modal-actions>#toast[data-set-undo-modal="true"] #toastActionBtn{
+  margin:0!important;min-width:0!important;min-height:44px!important;max-width:48%;white-space:nowrap!important;padding:5px 9px!important;
+}
+body button#deleteExerciseBtn{min-height:44px!important}

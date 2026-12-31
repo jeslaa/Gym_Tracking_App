@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='126';
+  const APP_VERSION='127';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -268,6 +268,10 @@
   let returnView = 'overview';
   let pendingDetailFocus = 'heading';
   let toastAction = null;
+  // Setborttagning är lokal i det öppna formuläret, inte en databas-undo.
+  let setToastContainer = null;
+  const setFormEpochs = new WeakMap();
+  const setSavingContainers = new WeakSet();
   let scheduleAccountSync = () => {}; // sätts av kontomodulen nedan
   let quickLogExerciseId = null;
   let quickLogReturnFocus = null;
@@ -1164,7 +1168,16 @@
     updateStorageInfo();
   }
 
+  function releaseSetFormToast() {
+    setToastContainer = null;
+    if (els.toast?.dataset.setUndoModal === 'true') {
+      delete els.toast.dataset.setUndoModal;
+      document.body.appendChild(els.toast);
+    }
+  }
+
   function hideToast() {
+    releaseSetFormToast();
     window.clearTimeout(toastTimer);
     toastTimer = null;
     if (!els.toast) return;
@@ -1179,6 +1192,7 @@
 
   function showToast(message, action = null) {
     if (!els.toast) return;
+    releaseSetFormToast();
     const text = String(message ?? '').trim();
     if (!text) { hideToast(); return; }
     toastAction = action?.onClick || null;
@@ -1845,6 +1859,7 @@
   // v90: loggning som dropdown inne på övningssidan (#logToggle/#logContent),
   // gömd initiellt; muskelgrupp-listan har ingen loggknapp/dropdown.
   function setLogExpanded(expanded) {
+    if (!expanded && logExpanded) invalidateSetUndo(els.setsContainer);
     logExpanded = Boolean(expanded);
     const toggle = els.logToggle || $('logToggle');
     const content = els.logContent || $('logContent');
@@ -3247,7 +3262,17 @@
   }
 
   function weekPassTitle(workouts) {
-    const names = [...new Set(workouts.map(w => w.templateName || templateById(w.templateId)?.name).filter(Boolean))];
+    // Visa endast verkliga mallkopplingar. Äldre lösa loggar kan matcha
+    // en malls övningar av en slump och får aldrig ett påhittat mallnamn.
+    const linked = new Map();
+    for (const workout of workouts) {
+      if (!workout.templateId) continue;
+      const snapshot = typeof workout.templateName === 'string' ? workout.templateName.trim() : '';
+      if (!linked.has(workout.templateId) || (!linked.get(workout.templateId) && snapshot)) {
+        linked.set(workout.templateId, snapshot);
+      }
+    }
+    const names = [...new Set([...linked].map(([id, snapshot]) => snapshot || templateById(id)?.name).filter(Boolean))];
     return names.length ? names.join(' / ') : t("Träningspass", "Workout");
   }
 
@@ -3417,6 +3442,7 @@
 
   function resetSets(sets = null, container = els.setsContainer, referenceWorkout = null) {
     if (!container) return;
+    invalidateSetUndo(container);
     if(referenceWorkout) setReferenceByContainer.set(container,referenceWorkout);
     else setReferenceByContainer.delete(container);
     container.innerHTML = '';
@@ -3495,6 +3521,7 @@
   }
 
   function showView(view) {
+    if (view !== currentView) invalidateSetUndo();
     if (view !== 'exercise') phaseCloseFilter(false);
     if (view !== 'templates' && $('trainingDeleteDialog')?.open) closeTrainingDeleteDialog();
     if (currentView === 'week' && view !== 'week') {
@@ -3559,6 +3586,7 @@
   }
 
   function handleRoute() {
+    invalidateSetUndo();
     const verifyMatch = window.location.hash.match(/^#\/verify(?:\?(.+))?$/);
     if (verifyMatch) { openVerificationView(verifyMatch[1] || ''); return; }
     if (landingMode === 'verify') { verificationToken = ''; authOverlay = false; showLandingMode('login',{focus:false}); renderAccount(); }
@@ -4098,8 +4126,104 @@
 
   els.backBtn?.addEventListener('click', closeExercise);
 
+  function invalidateSetUndo(container = null) {
+    if (container) setFormEpochs.set(container, (setFormEpochs.get(container) || 0) + 1);
+    if (setToastContainer && (!container || setToastContainer === container)) hideToast();
+  }
+
+  function getSetFormScope(container) {
+    if (!container?.isConnected || container.closest('[hidden], [inert]')
+      || document.body.classList.contains('account-required') || setSavingContainers.has(container)) return null;
+    const form = container.closest('form');
+    if (!form) return null;
+    let identity, date, templateSession = null;
+    if (container === els.quickLogSets) {
+      if (!quickLogExerciseId || els.quickLogBackdrop?.hidden || quickLogSaving) return null;
+      identity = quickLogExerciseId;
+      date = els.quickLogDate?.value || '';
+      if (quickLogOnSaved) {
+        const session = data.activeTemplateSession;
+        if (!session || !sessionExerciseIds(session).includes(identity)) return null;
+        templateSession = [session.templateId, session.startedAt, session.date];
+      }
+    } else if (container === els.editWorkoutSets) {
+      if (!editWorkoutId || els.editWorkoutBackdrop?.hidden || !data.workouts.some(w => w.id === editWorkoutId)) return null;
+      identity = editWorkoutId;
+      date = els.editWorkoutDate?.value || '';
+    } else if (container === els.setsContainer) {
+      if (currentView !== 'exercise' || !logExpanded || !selectedExercise()) return null;
+      identity = selectedExercise().id;
+      date = els.workoutDate?.value || '';
+    } else if (exerciseLogPanel && container === exerciseLogRefs().sets) {
+      if (!openExerciseLogId || currentView !== 'categories' || exerciseLogSaving
+        || !data.exercises.some(exercise => exercise.id === openExerciseLogId)) return null;
+      identity = openExerciseLogId;
+      date = exerciseLogRefs().date?.value || '';
+    } else return null;
+    return {form, key: JSON.stringify([currentView, window.location.hash, identity, date, templateSession]),
+      epoch: setFormEpochs.get(container) || 0};
+  }
+
+  function showSetFormToast(container, message, action = null) {
+    showToast(message, action);
+    setToastContainer = container;
+    // In a workout sheet the action row is already sticky. Keep the Undo
+    // within it, on a separate line, so Save/Cancel and the rest timer remain
+    // visible; restore the ordinary toast position on timeout, close or save.
+    const dialog = container.closest('.modal-dialog');
+    const actions = dialog && container.closest('form')?.querySelector('.modal-actions');
+    if (els.toast && actions && !dialog.closest('[hidden]')) {
+      els.toast.dataset.setUndoModal = 'true';
+      actions.prepend(els.toast);
+    }
+  }
+
+  function removeSetWithUndo(container, row) {
+    const scope = getSetFormScope(container);
+    if (!scope || row?.parentNode !== container) return;
+    const rows = [...container.querySelectorAll('.set-row')];
+    const position = rows.indexOf(row);
+    if (position < 0) return;
+    if (rows.length <= 1) {
+      showSetFormToast(container, t('Minst ett set måste finnas kvar.', 'At least one set must remain.'));
+      return;
+    }
+    const next = rows[position+1] || null;
+    // Detach, do not reconstruct: typed values (even unfinished/invalid), the
+    // checkmark, per-set RIR, actual rest, and the details state remain on this
+    // exact DOM node. Rest timers are neither restarted nor rewound by Undo.
+    row.remove();
+    renumberSets(container);
+    showSetFormToast(container, t('Setet togs bort.', 'Set removed.'), {
+      label: t('Ångra', 'Undo'), onClick: () => {
+        const current = getSetFormScope(container);
+        if (!current || current.form !== scope.form || current.key !== scope.key
+          || current.epoch !== scope.epoch || row.isConnected) return;
+        const remaining = [...container.querySelectorAll('.set-row')];
+        container.insertBefore(row, next?.parentNode === container ? next : remaining[position] || null);
+        renumberSets(container);
+        row.tabIndex = -1;
+        row.focus({preventScroll:true});
+        showSetFormToast(container, t('Setet återställdes.', 'Set restored.'));
+      },
+    });
+  }
+
+  function beginSetSave(container) {
+    invalidateSetUndo(container);
+    setSavingContainers.add(container);
+  }
+  function endSetSave(container) { setSavingContainers.delete(container); }
+
   function attachSetContainer(container) {
     if (!container) return;
+    const form = container.closest('form');
+    // Date is a scope boundary. Changing it, even back again, ends this undo.
+    const onDateChange = event => {
+      if (event.target.matches('input[type="date"]')) invalidateSetUndo(container);
+    };
+    form?.addEventListener('input', onDateChange);
+    form?.addEventListener('change', onDateChange);
     // +/- ska aldrig fokusera sifferrutan (och därmed öppna tangentbordet):
     // preventDefault på pointerdown/mousedown stoppar fokusflytten, men
     // click-eventet nedan körs ändå. Touch täcks av pointerdown; på
@@ -4119,12 +4243,7 @@
     container.addEventListener('click', (event) => {
       const removeButton = event.target.closest('.remove-set-btn');
       if (removeButton) {
-        if (container.querySelectorAll('.set-row').length <= 1) {
-          showToast(t("Minst ett set måste finnas kvar.", "At least one set must remain."));
-          return;
-        }
-        removeButton.closest('.set-row').remove();
-        renumberSets(container);
+        removeSetWithUndo(container, removeButton.closest('.set-row'));
         return;
       }
       const stepper = event.target.closest('.stepper-btn');
@@ -4229,15 +4348,19 @@
     }
     els.workoutDate.removeAttribute('aria-invalid');
     const sets = parseSets(els.setsContainer);
-    if (!sets) return;
-    if (!await persistExerciseNote(exercise, els.exerciseNote?.value ?? exercise.note)) return;
-    if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
-      els.workoutDate.value = date;
-      resetSets(sets,els.setsContainer,comparableWorkout(exercise.id,date,workoutForDate(exercise.id,date)?.templateId).workout);
-    }
+    if (!sets || setSavingContainers.has(els.setsContainer)) return;
+    beginSetSave(els.setsContainer);
+    try {
+      if (!await persistExerciseNote(exercise, els.exerciseNote?.value ?? exercise.note)) return;
+      if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
+        els.workoutDate.value = date;
+        resetSets(sets,els.setsContainer,comparableWorkout(exercise.id,date,workoutForDate(exercise.id,date)?.templateId).workout);
+      }
+    } finally { endSetSave(els.setsContainer); }
   });
 
   function openModal(backdrop, dialog) {
+    if (setToastContainer && !dialog?.contains(setToastContainer)) invalidateSetUndo();
     if (backdrop) backdrop.hidden = false;
     if (dialog) dialog.hidden = false;
     document.body?.classList.add('modal-open');
@@ -4321,6 +4444,7 @@
   }
 
   function closeQuickLog() {
+    invalidateSetUndo(els.quickLogSets);
     const exerciseId = quickLogExerciseId;
     const trigger = quickLogReturnFocus;
     quickLogExerciseId = null;
@@ -4426,10 +4550,14 @@
         button.after(clone);
       }
     });
-    if (exerciseLogPanel && !openCardFound) exerciseLogPanel.hidden = true;
+    if (exerciseLogPanel && !openCardFound) {
+      invalidateSetUndo(exerciseLogRefs().sets);
+      exerciseLogPanel.hidden = true;
+    }
   }
 
   function closeExerciseLog({ focusButton = false } = {}) {
+    if (exerciseLogPanel) invalidateSetUndo(exerciseLogRefs().sets);
     const exerciseId = openExerciseLogId;
     openExerciseLogId = null;
     if (exerciseLogPanel) exerciseLogPanel.hidden = true;
@@ -4471,6 +4599,7 @@
     refs.date?.removeAttribute('aria-invalid');
     const sets = parseSets(refs.sets);
     if (!sets) return;
+    beginSetSave(refs.sets);
     exerciseLogSaving = true;
     if (refs.save) refs.save.disabled = true;
     try {
@@ -4479,6 +4608,7 @@
         closeExerciseLog({ focusButton: true });
       }
     } finally {
+      endSetSave(refs.sets);
       exerciseLogSaving = false;
       const save = exerciseLogRefs().save;
       if (save) save.disabled = false;
@@ -4533,6 +4663,7 @@
     els.quickLogDate?.removeAttribute('aria-invalid');
     const sets = parseSets(els.quickLogSets);
     if (!sets) return;
+    beginSetSave(els.quickLogSets);
     quickLogSaving = true;
     if (els.quickLogSave) els.quickLogSave.disabled = true;
     try {
@@ -4547,6 +4678,7 @@
         if (onSaved) await onSaved(exercise.id);
       }
     } finally {
+      endSetSave(els.quickLogSets);
       quickLogSaving = false;
       if (els.quickLogSave) els.quickLogSave.disabled = false;
     }
@@ -5294,6 +5426,7 @@
   }
 
   function closeEditWorkout() {
+    invalidateSetUndo(els.editWorkoutSets);
     const workoutId = editWorkoutId;
     const trigger = editWorkoutReturnFocus;
     editWorkoutId = null;
@@ -5323,26 +5456,29 @@
     }
     els.editWorkoutDate?.removeAttribute('aria-invalid');
     const sets = parseSets(els.editWorkoutSets);
-    if (!sets) return;
-    const previousWorkouts = JSON.parse(JSON.stringify(data.workouts));
-    workout.date = date;
-    workout.sets = sets;
-    const note = normalizeNote(els.editWorkoutNote?.value || '');
-    if (note) workout.note = note;
-    else delete workout.note;
-    const rir = normalizeRir(els.editWorkoutRir?.value ?? null);
-    if (rir !== null) workout.rir = rir;
-    else delete workout.rir;
-    data.workouts = mergeDuplicateWorkouts(data.workouts);
-    if (!await saveData()) {
-      data.workouts = previousWorkouts;
+    if (!sets || setSavingContainers.has(els.editWorkoutSets)) return;
+    beginSetSave(els.editWorkoutSets);
+    try {
+      const previousWorkouts = JSON.parse(JSON.stringify(data.workouts));
+      workout.date = date;
+      workout.sets = sets;
+      const note = normalizeNote(els.editWorkoutNote?.value || '');
+      if (note) workout.note = note;
+      else delete workout.note;
+      const rir = normalizeRir(els.editWorkoutRir?.value ?? null);
+      if (rir !== null) workout.rir = rir;
+      else delete workout.rir;
+      data.workouts = mergeDuplicateWorkouts(data.workouts);
+      if (!await saveData()) {
+        data.workouts = previousWorkouts;
+        render();
+        return;
+      }
       render();
-      return;
-    }
-    render();
-    prefillSetsForSelected();
-    closeEditWorkout();
-    showToast(t("Passet uppdaterades.", "Workout updated."));
+      prefillSetsForSelected();
+      closeEditWorkout();
+      showToast(t("Passet uppdaterades.", "Workout updated."));
+    } finally { endSetSave(els.editWorkoutSets); }
   });
 
   document.addEventListener('keydown', (event) => {
@@ -6443,6 +6579,7 @@
       el.hidden = locked;
     }
     if (locked && !wasLocked) {
+      invalidateSetUndo();
       phaseCloseFilter(false);
       weekTemplateEditorResume = null;
       closeTrainingDetail();

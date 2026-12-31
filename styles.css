@@ -29,7 +29,7 @@ footer p{margin:0}
 h1{margin:0;font-size:1.65rem;line-height:1.05;letter-spacing:-.035em;font-weight:780}
 h2{margin:0;font-size:1.12rem;line-height:1.2;letter-spacing:-.02em;font-weight:740}
 h3{margin:0}
-.eyebrow{margin:0 0 4px;color:var(--lime);font-size:.68rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+.eyebrow{margin:0 0 4px;color:var(--lime);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
 .subtitle{margin:4px 0 0;color:var(--muted);font-size:.9rem;line-height:1.4}
 .install-btn{flex:0 0 auto}
 
@@ -359,7 +359,7 @@ input.reps,input.weight{
 /* Integration fixes v4 */
 .chart-point-latest-dot{fill:var(--lime);stroke:var(--bg);stroke-width:1.5}
 .chart-single-text{fill:var(--muted);font-size:12px;font-weight:650}
-.chart-unit{fill:var(--faint);font-size:10px;font-weight:700}
+.chart-unit{fill:var(--faint);font-size:11px;font-weight:700}
 .sparkline-latest{fill:var(--lime);stroke:var(--bg);stroke-width:1.5}
 .storage-info{color:var(--faint);font-size:.82rem;line-height:1.4}
 
@@ -1004,7 +1004,7 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
   background:rgb(166 232 107/.06);text-align:center;
 }
 .pr-item span,.pr-label{
-  min-width:0;color:var(--muted);font-size:.68rem;font-weight:800;
+  min-width:0;color:var(--muted);font-size:11px;font-weight:800;
   letter-spacing:.06em;line-height:1.25;text-transform:uppercase;overflow-wrap:anywhere;
 }
 .pr-item strong,.pr-value{
@@ -1204,7 +1204,7 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
 }
 @media (max-width:360px){
   .bottom-nav{gap:2px;padding-inline:4px}
-  .bottom-nav-item{padding-inline:1px;font-size:.65rem}
+  .bottom-nav-item{padding-inline:1px;font-size:11px}
   .bottom-nav-item svg{width:20px;height:20px}
   .weekly-section,.weekly-card{gap:10px;padding:12px}
   .weekly-row,.weekly-item,.weekly-group{grid-template-columns:minmax(52px,auto) minmax(0,1fr);column-gap:8px}
@@ -1497,21 +1497,21 @@ main,.view,.card,.categories-card,.templates-view,.template-run-view{min-width:0
 
 /* V17: Garmin som egen flik + 5-flikars navigation */
 .bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding-inline:6px}
-.bottom-nav-item{min-width:0;max-width:100%;padding-inline:2px;font-size:.68rem;letter-spacing:-.015em;overflow:hidden}
+.bottom-nav-item{min-width:0;max-width:100%;padding-inline:2px;font-size:11px;letter-spacing:-.015em;overflow:hidden}
 .bottom-nav-item svg{width:21px;height:21px}
 .bottom-nav-item span{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:430px){
   .bottom-nav{gap:1px;padding-inline:4px}
-  .bottom-nav-item{padding-inline:1px;font-size:.64rem}
+  .bottom-nav-item{padding-inline:1px;font-size:11px}
   .bottom-nav-item svg{width:20px;height:20px}
 }
 @media (max-width:360px){
   .bottom-nav{padding-inline:3px}
-  .bottom-nav-item{font-size:.6rem}
+  .bottom-nav-item{font-size:11px}
   .bottom-nav-item svg{width:19px;height:19px}
 }
 @media (max-width:330px){
-  .bottom-nav-item{font-size:.56rem;letter-spacing:-.03em}
+  .bottom-nav-item{font-size:11px;letter-spacing:-.03em}
   .bottom-nav-item svg{width:18px;height:18px}
 }
 #garminView,.garmin-view{min-width:0;max-width:100%}
@@ -3854,7 +3854,7 @@ html,body{overflow-x:clip !important}
   flex:0 0 auto !important;width:28px !important;height:28px !important;
   min-width:28px !important;min-height:28px !important;padding:0 !important;font-size:.9rem !important;
 }
-#categoryList .pr-badge,#categoryList .pr-pill{font-size:.62rem !important;padding:2px 6px !important}
+#categoryList .pr-badge,#categoryList .pr-pill{font-size:11px !important;padding:2px 6px !important}
 #categoryList .log-workout-btn{
   order:0 !important;flex:0 0 auto !important;width:auto !important;max-width:none !important;
   min-height:34px !important;height:34px !important;margin:0 0 0 auto !important;
@@ -4085,7 +4085,7 @@ html,body{overflow-x:clip !important}
 #categoryList .move-controls button,
 #categoryList .exercise-order-controls button,
 #categoryList .exercise-reorder-controls button{
-  height:16px !important;min-height:16px !important;font-size:.62rem !important;border-radius:var(--radius) !important;
+  height:16px !important;min-height:16px !important;font-size:11px !important;border-radius:var(--radius) !important;
 }
 #categoryList .exercise-item .exercise-move-btn:hover,
 #categoryList .exercise-item .move-exercise-btn:hover,
@@ -4124,7 +4124,7 @@ html,body{overflow-x:clip !important}
   #categoryList .exercise-item [data-move-id]{transition:none !important}
 }
 .exercise-reorder{display:flex;flex-direction:column;gap:2px}
-.reorder-exercise-btn{width:26px;height:16px;padding:0;border-radius:var(--radius);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#a1a1aa;font-size:.65rem;line-height:1;cursor:pointer}
+.reorder-exercise-btn{width:26px;height:16px;padding:0;border-radius:var(--radius);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#a1a1aa;font-size:11px;line-height:1;cursor:pointer}
 .reorder-exercise-btn:disabled{opacity:.3}
 
 /* V59: kompakta kort som före v58 + håll-ner-och-dra rangordning */
@@ -5481,7 +5481,7 @@ small{font-size:12px}
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0 0 !important}
 .subtitle,.categories-subtitle{margin:0 !important;color:var(--muted) !important;font-size:12px !important;line-height:1.4}
 .eyebrow,.garmin-eyebrow,.overline,.kicker,.hero-kicker{
-  margin:0 0 -2px;color:var(--lime) !important;font-size:10px !important;font-weight:700 !important;
+  margin:0 0 -2px;color:var(--lime) !important;font-size:11px !important;font-weight:700 !important;
   letter-spacing:1.1px !important;text-transform:uppercase}
 .muted{color:var(--muted) !important;line-height:1.45}
 .empty{
@@ -5529,7 +5529,7 @@ small{font-size:12px}
   font-size:30px;font-weight:700;line-height:1.1;letter-spacing:-1px;font-variant-numeric:tabular-nums;color:var(--text)}
 .stat-row,.data-row,.home-stats{display:grid;grid-template-columns:1.3fr 1fr;gap:9px}
 .week-dots,.gl-week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:2px;max-width:180px}
-.week-dots span,.week-dot{aspect-ratio:1;display:grid;place-items:center;background:#282c25;border-radius:50%;font-size:9px;color:#94a08b}
+.week-dots span,.week-dot{aspect-ratio:1;display:grid;place-items:center;background:#282c25;border-radius:50%;font-size:11px;color:#94a08b}
 .week-dots span.done,.week-dot.done{background:var(--lime);color:#17210a;font-weight:700}
 .positive,.is-positive{color:var(--lime) !important;font-weight:650;font-size:13px}
 
@@ -5600,7 +5600,7 @@ input[type="checkbox"],input[type="radio"]{width:auto;min-height:0;accent-color:
 .rir-badge,.selected-badge,.garmin-status-badge,.template-done-label,.hero-pill{
   display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:20px !important;
   border:1px solid #414a37 !important;background:transparent !important;
-  color:#c3cdb5 !important;font-size:10px;font-weight:600;white-space:nowrap}
+  color:#c3cdb5 !important;font-size:11px;font-weight:600;white-space:nowrap}
 .pr-badge,.pr-pill{border-color:rgb(183 239 69/.35) !important;background:rgb(183 239 69/.08) !important;color:var(--lime) !important}
 
 /* Ikonplattor 11 */
@@ -5734,18 +5734,18 @@ input[type="checkbox"],input[type="radio"]{width:auto;min-height:0;accent-color:
   padding:10px 8px;background:var(--panel) !important;border:1px solid var(--border) !important;
   border-radius:12px !important;min-width:0;color:var(--text)}
 .progress-card .kpi-item,.progress-card .pr-item{background:var(--panel-2) !important}
-.kpi-item span,.pr-item span,.body-weight-stat-label{display:block;font-size:10px;color:var(--muted)}
+.kpi-item span,.pr-item span,.body-weight-stat-label{display:block;font-size:11px;color:var(--muted)}
 .kpi-item strong,.pr-item strong,.body-weight-stat-value{
   display:block;margin-top:4px;font-size:13px;font-weight:650;overflow-wrap:anywhere;
   font-variant-numeric:tabular-nums;color:var(--text)}
-.pr-date,.body-weight-stat-date{display:block;margin-top:2px;font-size:10px;color:var(--faint)}
+.pr-date,.body-weight-stat-date{display:block;margin-top:2px;font-size:11px;color:var(--faint)}
 .progression-chart,.body-weight-chart{width:100%;min-width:0}
 .chart-svg,.body-weight-chart-svg{width:100%;height:auto;display:block;overflow:visible}
 .chart-line,.sparkline-line{stroke:var(--lime) !important;stroke-width:2.3;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .chart-line--volume,.chart-line--reps{stroke:var(--blue) !important}
 .chart-area,.sparkline-area{fill:rgb(183 239 69/.13) !important}
 .chart-gridline{stroke:#343931 !important;stroke-width:1;stroke-dasharray:3 4}
-.chart-axis-label,.chart-x-label,.chart-y-label,.chart-unit,.chart-date,.progression-date{fill:var(--muted) !important;font-size:10.5px}
+.chart-axis-label,.chart-x-label,.chart-y-label,.chart-unit,.chart-date,.progression-date{fill:var(--muted) !important;font-size:11px}
 .chart-point,.sparkline-point{fill:var(--lime) !important;stroke:var(--panel);stroke-width:2}
 .chart-point-latest-dot{fill:var(--lime) !important;stroke:var(--panel);stroke-width:2}
 .chart-latest-value,.chart-point-label{fill:var(--text) !important;font-size:11px;font-weight:600}
@@ -5759,7 +5759,7 @@ input[type="checkbox"],input[type="radio"]{width:auto;min-height:0;accent-color:
   background:rgb(183 239 69/.06) !important;border:1px solid rgb(183 239 69/.17) !important;
   color:#c1cbb4 !important;font-size:12px;line-height:1.45}
 .progression-insight strong,.insight strong,.previous-result strong{color:var(--lime) !important}
-.exercise-note-display-label{display:block;font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--lime)}
+.exercise-note-display-label{display:block;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--lime)}
 .exercise-note-display-text{color:#c1cbb4}
 .progression-text{color:var(--muted);font-size:12px;line-height:1.5}
 .progression-description-toggle{background:none !important;border:0 !important;color:var(--muted) !important;font-size:12px;min-height:36px;padding:0}
@@ -5789,10 +5789,10 @@ input[type="checkbox"],input[type="radio"]{width:auto;min-height:0;accent-color:
   padding:11px !important;border-radius:10px !important;
   background:var(--panel-2) !important;border:1px solid var(--border) !important;color:var(--text)}
 .set-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}
-.set-number{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.set-number{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
 .set-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .field-control{display:grid;gap:5px;min-width:0}
-.field-control label{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);text-align:center}
+.field-control label{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);text-align:center}
 .control,.stepper{
   display:grid;grid-template-columns:30px minmax(0,1fr) 30px;gap:2px;align-items:stretch;
   background:#22261e !important;border:1px solid var(--border) !important;border-radius:10px !important;overflow:hidden}
@@ -5863,7 +5863,7 @@ input.reps,input.weight,.set-row input{
 .garmin-metric-value,.garmin-wide-value{
   font-size:25px !important;font-weight:700 !important;letter-spacing:-.7px;line-height:1.1;
   color:var(--text) !important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.garmin-metric-sub{margin:0;color:var(--muted) !important;font-size:10px;line-height:1.35}
+.garmin-metric-sub{margin:0;color:var(--muted) !important;font-size:11px;line-height:1.35}
 .garmin-bar-track{height:6px !important}
 .garmin-metric--hrv .garmin-bar-fill,.garmin-metric--steps .garmin-bar-fill,
 .garmin-metric--resting-hr .garmin-bar-fill{background:var(--blue) !important}
@@ -5971,7 +5971,7 @@ input.reps,input.weight,.set-row input{
   position:relative;min-width:0;min-height:56px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:5px;padding:8px 1px 5px;
   background:transparent !important;border:0 !important;border-radius:0 !important;
-  color:#959d8e !important;font-size:10px;line-height:1.2;text-align:center;text-decoration:none}
+  color:#959d8e !important;font-size:11px;line-height:1.2;text-align:center;text-decoration:none}
 .bottom-nav-item svg{display:block;width:21px;height:21px;margin:0}
 .bottom-nav-item span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .bottom-nav-item.active{color:var(--lime) !important;font-weight:700}
@@ -5994,7 +5994,7 @@ input.reps,input.weight,.set-row input{
   .stat,.stat-card{padding:10px !important}
   .garmin-card,.garmin-metric-card{padding:11px !important}
   .garmin-metric-value,.garmin-wide-value{font-size:22px !important}
-  .bottom-nav-item{font-size:9px}
+  .bottom-nav-item{font-size:11px}
   .exercise-item,.template-card,.history-item{padding:10px !important}
   .set-fields{gap:6px}
   .control,.stepper{grid-template-columns:26px minmax(0,1fr) 26px}
@@ -6040,7 +6040,7 @@ body .app-header .brand-mark svg,body .app-header .brand-logo svg{
 /* ---- Hem: datum + titel ---- */
 #overviewView.home-view{display:grid !important;gap:12px !important;min-width:0}
 #overviewView .home-date{
-  margin:0 0 -7px !important;font-size:10px !important;font-weight:700 !important;
+  margin:0 0 -7px !important;font-size:11px !important;font-weight:700 !important;
   letter-spacing:1.3px !important;text-transform:uppercase;color:#a2a79c !important}
 #overviewView .home-title{
   margin:0 0 3px !important;font-size:25px !important;line-height:1.11 !important;
@@ -6053,7 +6053,7 @@ body .app-header .brand-mark svg,body .app-header .brand-logo svg{
   background:linear-gradient(145deg,#222b17 0%,#181d14 64%,#131611 100%) !important;
   border:1px solid #3c492e !important;color:#f3f5ef !important}
 #overviewView .home-next-pass-eyebrow{
-  margin:0 !important;color:#b7ef45 !important;font-size:10px !important;font-weight:700 !important;
+  margin:0 !important;color:#b7ef45 !important;font-size:11px !important;font-weight:700 !important;
   letter-spacing:1.1px !important;text-transform:uppercase;max-width:55%}
 #overviewView .home-next-pass-title{
   margin:3px 0 0 !important;font-size:30px !important;line-height:1.1 !important;
@@ -6064,7 +6064,7 @@ body .app-header .brand-mark svg,body .app-header .brand-logo svg{
   position:absolute;top:15px;right:15px;max-width:52%;margin:0 !important;
   display:inline-flex;align-items:center;gap:5px;padding:4px 8px;
   border:1px solid #414a37;border-radius:20px;background:transparent;
-  font-size:10px !important;line-height:1.2;color:#c3cdb5 !important;white-space:nowrap;
+  font-size:11px !important;line-height:1.2;color:#c3cdb5 !important;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 #overviewView .home-next-pass:not(:has(.home-next-pass-exercises)) .home-next-pass-meta{
   margin:0 !important;font-size:12px !important;color:#a2a79c !important}
@@ -6137,7 +6137,7 @@ body .app-header .brand-mark svg,body .app-header .brand-logo svg{
   position:absolute;inset:0;border-radius:50%;background:#282c25 !important;
   box-shadow:none !important}
 #overviewView .home-week-day-label{
-  position:relative;z-index:1;font-size:9px;line-height:1;color:#94a08b;text-align:center}
+  position:relative;z-index:1;font-size:11px;line-height:1;color:#94a08b;text-align:center}
 #overviewView .home-week-day.is-done .home-week-dot,
 #overviewView .home-week-day.done .home-week-dot{background:#b7ef45 !important}
 #overviewView .home-week-day.is-done .home-week-day-label,
@@ -6221,7 +6221,7 @@ body #categoryList .muscle-group-week{color:#a2a79c !important;font-size:12px !i
 body #categoryList .category-count,
 body #categoryList .muscle-group-count{
   padding:4px 8px !important;border:1px solid #414a37 !important;border-radius:20px !important;
-  background:transparent !important;color:#c3cdb5 !important;font-size:10px !important;
+  background:transparent !important;color:#c3cdb5 !important;font-size:11px !important;
   font-weight:600 !important;white-space:nowrap}
 
 /* ---- Alla chevrons: cirkel 26, #242823, öppen lime, pil centrerad ---- */
@@ -6300,7 +6300,7 @@ body #logToggle .dropdown-toggle-hint,body #historyToggle .dropdown-toggle-hint{
   color:#a2a79c !important;font-size:12px !important;font-weight:600 !important}
 body #historyToggle .history-count{
   padding:4px 8px !important;border:1px solid #414a37 !important;border-radius:20px !important;
-  background:transparent !important;color:#c3cdb5 !important;font-size:10px !important;
+  background:transparent !important;color:#c3cdb5 !important;font-size:11px !important;
   font-weight:600 !important}
 body #historyToggle .history-count:empty{display:none !important}
 
@@ -6534,16 +6534,16 @@ body .history-rir{color:#90b7ff !important;font-size:11px !important;font-weight
 .weekly-plan-note{margin:0 0 5px;color:var(--muted);font-size:11px;line-height:1.45}
 .weekly-plan-note a{color:var(--lime);text-decoration:underline}
 .weekly-compare-head,.weekly-compare-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.8fr);align-items:center;gap:4px 8px;min-width:0}
-.weekly-compare-head{color:var(--muted);font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.35px;padding:2px 0}
+.weekly-compare-head{color:var(--muted);font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.35px;padding:2px 0}
 .weekly-compare-head>span:not(:first-child),.weekly-compare-actual,.weekly-compare-plan{text-align:right;font-variant-numeric:tabular-nums}
 .weekly-compare-row{padding:3px 0 6px;border-bottom:1px solid #2a2e24}
 .weekly-compare-row:last-child{border:0}
 .weekly-compare-name{font-weight:650;font-size:13px;color:var(--text);min-width:0;overflow-wrap:anywhere}
-.weekly-compare-name small{display:block;color:var(--muted);font-size:10px;font-weight:500;line-height:1.3}
+.weekly-compare-name small{display:block;color:var(--muted);font-size:11px;font-weight:500;line-height:1.3}
 .weekly-compare-actual,.weekly-compare-plan{font-weight:700;font-size:16px;white-space:nowrap}
 .weekly-compare-actual{color:#b7ef45}
 .weekly-compare-plan{color:#b4bdab}
-.weekly-compare-actual small,.weekly-compare-plan small{font-size:10px;font-weight:500}
+.weekly-compare-actual small,.weekly-compare-plan small{font-size:11px;font-weight:500}
 .weekly-compare-track{grid-column:1/-1;position:relative;display:block;min-width:0;height:6px;border-radius:4px;background:#282d23;overflow:hidden}
 .weekly-compare-planned-bar,.weekly-compare-actual-bar{position:absolute;inset:0 auto 0 0;border-radius:4px}
 .weekly-compare-planned-bar{background:#68765b}.weekly-compare-actual-bar{background:#b7ef45}
@@ -6568,7 +6568,7 @@ body :is(#analysisView,#recentTraining) .training-open-btn .analysis-pass-main{f
 .training-detail-set{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px;align-items:center;min-height:30px;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;border-bottom:1px solid #31362c}
 .training-detail-set:last-child{border:0}
 .training-detail-set>span:not(:first-child),.training-detail-set>strong{text-align:right}
-.training-detail-set.heading{color:var(--muted);font-size:10px;text-transform:uppercase;font-weight:650;letter-spacing:.5px}
+.training-detail-set.heading{color:var(--muted);font-size:11px;text-transform:uppercase;font-weight:650;letter-spacing:.5px}
 .training-detail-note{margin:10px 0 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 
 /* Destructive pass actions are isolated in the explicitly opened history. */
@@ -6604,5 +6604,5 @@ body :is(#analysisView,#recentTraining) .training-open-btn .analysis-pass-main{f
 .weekly-region-row>strong,.weekly-region-row>span:last-child{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .weekly-region-row>strong{color:#b7ef45}
 .weekly-region-row>span:last-child{color:#b4bdab}
-.weekly-region-row small{font-size:10px;font-weight:500}
+.weekly-region-row small{font-size:11px;font-weight:500}
 .weekly-region-note{font-size:11px;line-height:1.45;margin:6px 0 0}

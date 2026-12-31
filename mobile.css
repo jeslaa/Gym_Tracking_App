@@ -6,7 +6,7 @@ body .app-header .brand{gap:8px!important}
 body #bottomNav.bottom-nav{box-shadow:none!important;background:#11130f!important;border-top:1px solid #282b24!important}
 body #bottomNav .bottom-nav-item.active::before{top:0!important;bottom:auto!important;width:27px!important;height:3px!important;box-shadow:none!important;border-radius:0 0 3px 3px!important}
 body #bottomNav .bottom-nav-item.active::after{display:none!important}
-body #bottomNav .bottom-nav-item{font-size:10px!important}
+body #bottomNav .bottom-nav-item{font-size:11px!important}
 body #bottomNav .bottom-nav-item svg{width:21px!important;height:21px!important}
 body main.app-shell .view:not([hidden]){min-width:0!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;align-content:start!important}
 body main.app-shell .view[hidden],body main.app-shell .view [hidden],body #quickLogBackdrop[hidden]{display:none!important}
@@ -20,7 +20,7 @@ body #overviewView #homeNextPass .home-next-pass-eyebrow{max-width:none;padding:
 body #overviewView #homeNextPass .home-next-pass-meta{position:static!important;padding:0!important;margin:0!important;white-space:normal!important;max-width:100%!important;font-size:12px!important;color:#a2a79c!important;border:0!important}
 body #overviewView #homeWeekStats .home-week-dots{order:3!important;width:100%!important;gap:3px!important}
 body #overviewView #homeWeekStats .home-week-dot{width:100%!important;height:100%!important}
-body #overviewView #homeWeekStats .home-week-day-label{font-size:10px!important}
+body #overviewView #homeWeekStats .home-week-day-label{font-size:11px!important}
 body #overviewView #homeLatestProgress .home-progress-change{max-width:38%;white-space:normal!important;text-align:right;line-height:1.35}
 body main #categoriesView #addExerciseToggle,body main #templatesView #newTemplateBtn{background:transparent!important;border:0!important;color:#b7ef45!important;font-size:13px!important;min-height:44px!important;padding:0 4px!important}
 body main #categoriesView #categoryList .category-section,body main #categoriesView #categoryList .category-row{background:#141613!important;background-image:none!important;box-shadow:none!important;border-radius:14px!important}
@@ -265,14 +265,14 @@ body #quickLogDialog #quickLogSets .set-extra{grid-column:1/-1;margin-top:0}
 .set-row .set-reference{min-width:0;color:#aab1a2;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
 .set-row .set-rir-label{display:flex;align-items:center;gap:6px;color:#aab1a2;font-size:11px;font-weight:650;flex:0 0 auto}
 .set-row .set-rir-label .set-rir{width:63px!important;min-width:63px!important;height:33px!important;min-height:33px!important;padding:4px 6px!important;font-size:13px!important;border-radius:8px!important;background:#22261e!important;color:#f3f5ef!important}
-.training-detail-set-rir{display:block;color:#aab1a2;font-weight:500;font-size:10px}
+.training-detail-set-rir{display:block;color:#aab1a2;font-weight:500;font-size:11px}
 .set-progress-comparison{margin:12px 0;padding:10px;border:1px solid #30362a;border-radius:12px;background:#151811;min-width:0}
 .set-progress-comparison[hidden]{display:none!important}
 .set-progress-comparison summary{cursor:pointer;font-size:14px;font-weight:650;min-height:30px;line-height:30px}
 .set-progress-context,.set-progress-help{font-size:11px;line-height:1.4;color:#aab1a2;margin:6px 0}
 .set-progress-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 22px;gap:5px;align-items:center;text-align:left;padding:7px 0;border-bottom:1px solid #30362a;font-size:11px;font-variant-numeric:tabular-nums}
 .set-progress-row>span,.set-progress-row>strong{min-width:0;white-space:normal;overflow-wrap:anywhere}
-.set-progress-head{font-size:10px;color:#aab1a2}
+.set-progress-head{font-size:11px;color:#aab1a2}
 .set-progress-before{color:#aab1a2}
 .set-progress-after{color:#f3f5ef}
 .set-progress-direction{font-size:16px;text-align:center;color:#aab1a2}
@@ -372,7 +372,7 @@ body #historyList .exercise-history-row::marker{content:''}
 body #historyList .exercise-history-row:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px;border-radius:9px}
 body #historyList .exercise-history-row strong{font-size:12px;font-weight:650;overflow-wrap:anywhere;min-width:0}
 body #historyList .exercise-history-date{display:grid;gap:3px;min-width:0;color:#dfe3d8;overflow-wrap:anywhere}
-body #historyList .exercise-history-date small{font-size:10px;color:#a2a79c;overflow-wrap:anywhere}
+body #historyList .exercise-history-date small{font-size:11px;color:#a2a79c;overflow-wrap:anywhere}
 body #historyList .exercise-history-date small:empty{display:none}
 body #historyList .exercise-history-count{color:#a2a79c;white-space:nowrap;font-size:11px}
 body #historyList .exercise-history-chevron{color:#a2a79c;display:grid;place-items:center;transition:transform .15s}
@@ -419,7 +419,7 @@ body #historyCollapseBtn.exercise-history-collapse{width:100%;margin-top:7px;min
 body #exerciseView #progressSection #progressionChart.phase-chart{background:transparent!important;border:none!important;padding:0!important;margin:0!important;min-width:0;min-height:0!important}
 #progressSection .phase-chart-empty{display:flex;align-items:center;justify-content:center;min-height:126px;text-align:center;color:#a6ae9c;font-size:13px;line-height:1.5;margin:0!important;padding:12px}
 #progressSection .phase-graph{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;cursor:crosshair;outline:none}
-#progressSection .phase-graph text{font:10px inherit;font-family:inherit;font-size:10px;fill:#a3aa98}
+#progressSection .phase-graph text{font:11px inherit;font-family:inherit;font-size:11px;fill:#a3aa98}
 #progressSection .phase-legend{display:flex;flex-wrap:wrap;gap:5px;max-height:106px;overflow:auto;align-items:center;margin:2px 0 7px}
 #progressSection .phase-legend-item{display:flex;align-items:center;gap:5px;color:#b0b7a5;font-size:11px;padding:4px 5px}
 #progressSection button.phase-legend-item{background:#1b2017!important;border:1px solid #333c2d!important;border-radius:7px!important;min-height:34px!important;box-shadow:none!important;font-size:11px!important;max-width:100%;overflow-wrap:anywhere}
@@ -430,7 +430,7 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-point-controls button{width:38px;min-width:38px;min-height:44px!important;padding:0!important;font-size:20px!important;background:transparent!important;border:none!important;box-shadow:none!important;}
 #progressSection .phase-point-controls button:disabled{opacity:.35}
 #progressSection .phase-point-info{flex:1;min-width:0;display:grid;gap:3px;align-content:center;padding:5px 2px;color:#c3cabc;overflow-wrap:anywhere}
-#progressSection .phase-point-info small{color:#a7af9e;font-size:10px;line-height:1.3}
+#progressSection .phase-point-info small{color:#a7af9e;font-size:11px;line-height:1.3}
 #progressSection .phase-point-info strong{color:#f3f5ef;font-size:13px;line-height:1.25}
 #progressSection .phase-point-info span{font-size:11px;color:#aab4a1}
 #progressSection .phase-coverage{margin:8px 0 0!important;font-size:11px;line-height:1.45;color:#a3ad9c;overflow-wrap:anywhere}
@@ -450,7 +450,7 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-stat-row>span{color:#a7b09c;flex:1}
 #progressSection .phase-stat-row>div{max-width:62%;min-width:0;text-align:right;overflow-wrap:anywhere}
 #progressSection .phase-stat-row strong{display:block;color:#f3f5ef;font-size:12px}
-#progressSection .phase-stat-row small{display:block;color:#9da797;font-size:10px;line-height:1.4;margin-top:3px}
+#progressSection .phase-stat-row small{display:block;color:#9da797;font-size:11px;line-height:1.4;margin-top:3px}
 #progressSection .phase-inline-select{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#c4cbb9;line-height:1.4}
 #progressSection .phase-inline-select select{max-width:60%;font-size:12px!important;min-height:42px!important;padding:8px 7px!important;background:#1b2017!important;color:#dfe3d8!important;border:1px solid #3a4431!important;border-radius:8px!important;box-shadow:none!important}
 #progressSection .phase-stat-subdetails>summary,#progressSection #phaseMoreRepRecords>summary{font-size:12px;color:#bdc7b1;padding:8px 0;cursor:pointer;min-height:34px}
@@ -459,7 +459,7 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-record-row>summary>span{min-width:0;overflow-wrap:anywhere}
 #progressSection .phase-record-value{text-align:right}
 #progressSection .phase-record-value strong{font-size:13px;font-weight:650}
-#progressSection .phase-record-row small{display:block;color:#a0a999;font-size:10px;line-height:1.3;margin-top:2px;font-weight:400}
+#progressSection .phase-record-row small{display:block;color:#a0a999;font-size:11px;line-height:1.3;margin-top:2px;font-weight:400}
 #progressSection .phase-record-chevron{color:#a2ab99;font-size:13px}
 #progressSection .phase-record-row[open] .phase-record-chevron{transform:rotate(180deg)}
 #progressSection .phase-record-history{padding:6px;background:#10130e;border-radius:7px;margin-bottom:6px}
@@ -515,3 +515,45 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 .set-rest-details{grid-column:1/-1}
 .set-rest-details label{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:12px}
 .set-rest-details input.set-rest-seconds{width:100px!important;max-width:100px;height:36px!important;min-height:36px!important;text-align:center;padding:4px!important}
+
+/* Readable secondary controls, consistent with existing secondary surfaces. */
+body main #categoriesView #addExerciseToggle,body main #templatesView #newTemplateBtn{
+  display:inline-flex!important;align-items:center;justify-content:center;min-height:44px!important;
+  background:#1b1e16!important;border:1px solid #394230!important;border-radius:10px!important;
+  padding:8px 12px!important;white-space:normal!important;text-align:center;line-height:1.2;
+}
+body #overviewView .home-section-link{
+  min-height:44px;min-width:44px;padding:7px 10px;
+  background:#1b1e16;border:1px solid #394230;border-radius:10px;
+  justify-content:center;white-space:normal;line-height:1.2;flex-shrink:0;
+}
+body #overviewView .home-section-heading{flex-wrap:wrap}
+body :is(.text-button,.link-btn,.progression-description-toggle){
+  display:inline-flex!important;align-items:center;justify-content:center;
+  min-height:44px!important;min-width:44px;padding:7px 10px!important;
+  background:#1b1e16!important;border:1px solid #394230!important;border-radius:10px!important;
+}
+#progressSection .phase-record-nav button,#progressSection .phase-small-more{min-height:44px!important;min-width:44px!important}
+
+/* Keep compact circular chevrons concentric regardless of flex alignment,
+   inherited line-height, or glyph baselines; preserve existing rotation states. */
+body :is(.circle-chevron,.training-detail-chevron,.category-chevron,.muscle-group-chevron,
+  .weekly-chevron,.dropdown-chevron,.body-weight-entry-chevron,.body-weight-history-chevron,
+  .tile-chevron,.garmin-chevron,.exercise-history-chevron){
+  display:grid!important;place-items:center!important;padding:0!important;
+  line-height:0!important;transform-origin:center!important;
+}
+body :is(.circle-chevron,.training-detail-chevron,.category-chevron,.muscle-group-chevron,
+  .weekly-chevron,.dropdown-chevron,.body-weight-entry-chevron,.body-weight-history-chevron,
+  .tile-chevron,.garmin-chevron,.exercise-history-chevron) > svg{
+  display:block!important;margin:0!important;transform-origin:center!important;
+}
+body #overviewView .home-week-open-chevron{width:14px!important;height:14px!important;min-width:14px!important;min-height:14px!important}
+body #weekView .week-pass-chevron{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important}
+
+/* SVG labels on small chart viewports; CSS also covers presentation attributes. */
+#progressSection .phase-graph text{font-size:12px}
+#analysisContent .phase2-weight-plot svg text{font-size:12px}
+.body-weight-chart-svg text{font-size:12px}
+/* Segmented controls retain their existing shared visual surface. */
+body #bodyWeightView .body-weight-range-tabs .body-weight-range-btn{min-height:44px!important}

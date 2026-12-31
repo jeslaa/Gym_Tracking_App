@@ -37,3 +37,15 @@
 .p2d .p2d-pager button{min-height:44px;min-width:0;white-space:normal;padding:8px;background:#1a1e17;border:1px solid #343a2e;border-radius:9px;color:#e4e9dc}
 .p2d .p2d-pager button:disabled{opacity:.45}
 .p2d button:focus-visible,.p2d select:focus-visible,.p2d input:focus-visible{outline:2px solid #b7ef45;outline-offset:2px}
+/* Grouped exercise progression. Closed groups have no exercise rows in the DOM. */
+.p2d .p2d-groups{display:grid;gap:8px;min-width:0}
+.p2d .p2d-group{min-width:0;border:1px solid #2b3127;background:#111510;border-radius:10px;overflow:hidden}
+.p2d .p2d-group-toggle{min-width:0;min-height:52px;width:100%;display:flex;align-items:center;text-align:left;gap:8px;padding:12px;border:0;border-radius:9px;background:transparent;color:inherit}
+.p2d .p2d-group-toggle strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.92rem;font-weight:650}
+.p2d .p2d-group-count{font-size:.77rem;color:#a3a99b;white-space:nowrap;flex-shrink:0}
+.p2d .p2d-group-chevron{font-size:1.15rem;color:#b7ef45;flex-shrink:0;line-height:1;transition:transform .15s ease}
+.p2d .p2d-group-toggle[aria-expanded=true] .p2d-group-chevron{transform:rotate(180deg)}
+.p2d .p2d-group-content{padding:0 12px 10px;min-width:0}
+.p2d .p2d-group-content .p2d-pager{margin-top:8px}
+.p2d .p2d-group-toggle:focus-visible{outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){.p2d .p2d-group-chevron{transition:none}}

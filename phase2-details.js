@@ -43,15 +43,51 @@
     const line=visible.map((p,i)=>x(p,i).toFixed(2)+','+y(p).toFixed(2)).join(' ');
     return '<svg class="p2d-chart '+(mini?'p2d-mini':'')+'" viewBox="0 0 '+W+' '+H+'" '+(mini?'aria-hidden="true"':'role="img" aria-label="'+label(c,'Registrerade värden över tid','Recorded values over time')+'"')+'><polyline fill="none" stroke="currentColor" stroke-width="'+(mini?1.7:2)+'" vector-effect="non-scaling-stroke" points="'+line+'"/>'+visible.map((p,i)=>'<circle cx="'+x(p,i).toFixed(2)+'" cy="'+y(p).toFixed(2)+'" r="'+(mini?1.7:3)+'" fill="currentColor" '+(!mini?'data-p2-point="'+inds[i]+'"':'')+'/>').join('')+'</svg>';
   }
+  function progressionRow(c,r){
+    return '<button data-p2-ex="'+esc(r.exerciseId)+'" type="button" class="p2d-exercise"><span class="p2d-line"><strong>'+esc(r.name)+'</strong><span class="p2d-change '+(r.changePct>0?'positive':r.changePct<0?'negative':'')+'">'+pct(c,r.changePct)+'</span></span><span class="p2d-line"><span>'+esc(r.latest?raw(c,r.latest):c.t('Inga loggningar','No logs'))+'</span>'+chart(c,r.trend,true)+'</span><small>'+esc(r.latest?date(c,r.latest.date)+' · '+(r.metricLabel||''):c.t('Ingen data under perioden','No data in this period'))+' ›</small></button>';
+  }
+  function progressionGroup(c,s,key,rows){
+    const title=key?(c.muscleLabel?.(key)||key):c.t('Utan muskelgrupp','No muscle group');
+    const expanded=s.openGroups.has(key);
+    const pages=Math.max(1,Math.ceil(rows.length/PAGE));
+    const page=Math.min(pages-1,Math.max(0,s.groupPages.get(key)||0));
+    s.groupPages.set(key,page);
+    const nav=pages>1?'<div class="p2d-pager"><button type="button" data-p2-group-page="'+esc(key)+'" data-p2-direction="prev"'+(page===0?' disabled':'')+'>'+label(c,'Föregående','Previous')+'</button><span>'+num(c,page+1,0)+' / '+num(c,pages,0)+'</span><button type="button" data-p2-group-page="'+esc(key)+'" data-p2-direction="next"'+(page>=pages-1?' disabled':'')+'>'+label(c,'Nästa','Next')+'</button></div>':'';
+    return '<section class="p2d-group"><button type="button" class="p2d-group-toggle" data-p2-group="'+esc(key)+'" aria-expanded="'+expanded+'"><strong>'+esc(title)+'</strong><span class="p2d-group-count">'+num(c,rows.length,0)+' '+label(c,rows.length===1?'övning':'övningar',rows.length===1?'exercise':'exercises')+'</span><span class="p2d-group-chevron" aria-hidden="true">⌄</span></button>'+(expanded?'<div class="p2d-group-content"><div class="p2d-list">'+rows.slice(page*PAGE,(page+1)*PAGE).map(r=>progressionRow(c,r)).join('')+'</div>'+nav+'</div>':'')+'</section>';
+  }
   function progress(c,s){
-    const groups=[['all',c.t('Alla muskelgrupper','All muscle groups')],...[...new Set((c.data.exercises||[]).map(e=>e.muscle).filter(Boolean))].sort().map(g=>[g,c.muscleLabel?.(g)||g])];
-    const rows=engine().progressionRows({...rangeArgs(c),templateId:s.template,group:s.group,query:s.query,sort:s.sort});
-    const p=pager(c,s,rows.length);
+    const collator=new Intl.Collator(c.locale||'sv-SE',{sensitivity:'base'});
+    const caption=g=>c.muscleLabel?.(g)||g;
+    const groupOrder=['Bröst','Rygg','Ben','Axlar','Biceps','Triceps','Mage','Övrigt'];
+    const order=g=>groupOrder.includes(g)?groupOrder.indexOf(g):groupOrder.length;
+    const compareGroup=(a,b)=>order(a)-order(b)||collator.compare(caption(a),caption(b));
+    const groups=[['all',c.t('Alla muskelgrupper','All muscle groups')],...[...new Set((c.data.exercises||[]).map(e=>e.muscle).filter(Boolean))].map(g=>[g,caption(g)]).sort((a,b)=>compareGroup(a[0],b[0]))];
+    if(!groups.some(([g])=>g===s.group))s.group='all';
+    const signature=JSON.stringify([s.template,s.group,s.query,s.sort,c.range?.from,c.range?.to,c.locale]);
+    // Reuse the read-only engine result for opening/closing and paging groups.
+    // The public render entry point invalidates it on every app/range update.
+    if(!s.progressCache||s.progressCache.signature!==signature){
+      const rows=engine().progressionRows({...rangeArgs(c),templateId:s.template,group:s.group,query:s.query,sort:s.sort});
+      const byGroup=new Map();
+      for(const row of rows){const key=row.muscle||'';if(!byGroup.has(key))byGroup.set(key,[]);byGroup.get(key).push(row);}
+      s.progressCache={signature,rows,byGroup};
+    }
+    const {rows,byGroup}=s.progressCache;
+    if(!s.openGroups)s.openGroups=new Set();
+    if(!s.groupPages)s.groupPages=new Map();
+    const autoSignature=JSON.stringify([s.group,s.query.trim()]);
+    if(s.autoSignature!==autoSignature){
+      s.autoSignature=autoSignature;
+      s.openGroups.clear();
+      if(s.group!=='all'||s.query.trim())for(const key of byGroup.keys())s.openGroups.add(key);
+      s.groupPages.clear();
+    }
+    const groupKeys=[...byGroup.keys()].sort(compareGroup);
     return '<p class="p2d-help">'+label(c,'Jämför registrerade prestationer per övning. Procenten visar förändring i prestationsindex, inte uppmätt styrka. För kroppsvikt/assistans jämförs reps vid samma belastning.','Compare recorded performance per exercise. Percentages show change in the performance index, not measured strength. For bodyweight/assistance, reps are compared at the same load.')+'</p>'+
       '<label class="p2d-field"><span>'+label(c,'Sök övning','Search exercise')+'</span><input type="search" data-p2-field="query" value="'+esc(s.query)+'" placeholder="'+label(c,'Sök…','Search…')+'"></label>'+
       controls(c,s,[select(c,'group',c.t('Muskelgrupp','Muscle group'),groups,s.group),select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template),select(c,'sort',c.t('Sortera','Sort'),[['progress',c.t('Progression','Progress')],['name',c.t('Namn','Name')],['latest',c.t('Senaste datum','Latest date')]],s.sort)])+
-      '<div class="p2d-count">'+num(c,rows.length,0)+' '+label(c,'övningar','exercises')+'</div>'+
-      (rows.length?'<div class="p2d-list">'+rows.slice(s.page*PAGE,(s.page+1)*PAGE).map(r=>'<button data-p2-ex="'+esc(r.exerciseId)+'" type="button" class="p2d-exercise"><span class="p2d-line"><strong>'+esc(r.name)+'</strong><span class="p2d-change '+(r.changePct>0?'positive':r.changePct<0?'negative':'')+'">'+pct(c,r.changePct)+'</span></span><span class="p2d-line"><span>'+esc(c.muscleLabel?.(r.muscle)||r.muscle||'')+' · '+esc(r.latest?raw(c,r.latest):c.t('Inga loggningar','No logs'))+'</span>'+chart(c,r.trend,true)+'</span><small>'+esc(r.latest?date(c,r.latest.date)+' · '+(r.metricLabel||''):c.t('Ingen data under perioden','No data in this period'))+' ›</small></button>').join('')+'</div>':empty(c))+p;
+      '<div class="p2d-count">'+num(c,rows.length,0)+' '+label(c,'övningar','exercises')+' · '+num(c,byGroup.size,0)+' '+label(c,byGroup.size===1?'muskelgrupp':'muskelgrupper',byGroup.size===1?'muscle group':'muscle groups')+'</div>'+
+      (rows.length?'<div class="p2d-groups">'+groupKeys.map(key=>progressionGroup(c,s,key,byGroup.get(key))).join('')+'</div>':empty(c));
   }
   function ensureExercise(c,s){const e=exercises(c);if(!e.some(([id])=>id===s.exerciseId))s.exerciseId=e[0]?.[0]||'';return e;}
   function weightOptions(c,s){
@@ -108,6 +144,7 @@
     if(!host||!builders[key])return;
     let s=states.get(host);if(!s||s.key!==key){s={key,page:0,template:'all',group:'all',query:'',sort:'progress',exerciseId:'',weight:'',setIndex:'2',prType:'all',compareSet:'best',point:null};states.set(host,s);}
     s.ctx=ctx;
+    if(key==='progress')s.progressCache=null;
     const rerender=()=>{
       if(!engine()){host.innerHTML=empty(s.ctx,'Analysen kunde inte laddas.','Analysis could not be loaded.');return;}
       const active=host.contains(document.activeElement)?document.activeElement:null,field=active?.dataset?.p2Field,ss=active?.selectionStart,se=active?.selectionEnd;
@@ -115,9 +152,25 @@
       if(field){const fresh=[...host.querySelectorAll('[data-p2-field]')].find(x=>x.dataset.p2Field===field);if(fresh&&active?.type==='search'){fresh.focus({preventScroll:true});try{fresh.setSelectionRange(ss,se);}catch(_){}}}
     };
     if(!s.bound){s.bound=true;
-      host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;state[f]=el.value;state.page=0;if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
+      host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;state[f]=el.value;state.page=0;if(state.key==='progress')state.groupPages?.clear();if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
       host.addEventListener('input',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(f==='query'){state.query=el.value;state.page=0;clearTimeout(state.timer);state.timer=setTimeout(()=>{if(host.isConnected&&host.getClientRects().length)state.rerender();},150);}if(f==='point'){state.point=Number(el.value);const p=host.querySelector('.p2d-point');if(p)p.innerHTML=pointText(state.ctx,state.chartPoints[state.point]);}});
-      host.addEventListener('click',ev=>{const state=states.get(host),ex=ev.target.closest?.('[data-p2-ex]'),act=ev.target.closest?.('[data-p2-action]'),point=ev.target.closest?.('[data-p2-point]');if(ex){state.ctx.openExercise?.(ex.dataset.p2Ex);return;}if(act){state.page+=act.dataset.p2Action==='next'?1:-1;state.rerender();}if(point){state.point=Number(point.dataset.p2Point);const p=host.querySelector('.p2d-point'),slider=host.querySelector('[data-p2-field="point"]');if(p)p.innerHTML=pointText(state.ctx,state.chartPoints[state.point]);if(slider)slider.value=state.point;}});
+      host.addEventListener('click',ev=>{const state=states.get(host),group=ev.target.closest?.('[data-p2-group]'),groupPage=ev.target.closest?.('[data-p2-group-page]');
+        if(group&&state.key==='progress'){
+          const key=group.dataset.p2Group;
+          if(state.openGroups.has(key))state.openGroups.delete(key);else state.openGroups.add(key);
+          state.rerender();
+          [...host.querySelectorAll('[data-p2-group]')].find(el=>el.dataset.p2Group===key)?.focus({preventScroll:true});
+          return;
+        }
+        if(groupPage&&state.key==='progress'){
+          const key=groupPage.dataset.p2GroupPage;
+          state.groupPages.set(key,(state.groupPages.get(key)||0)+(groupPage.dataset.p2Direction==='next'?1:-1));
+          const direction=groupPage.dataset.p2Direction;
+          state.rerender();
+          [...host.querySelectorAll('[data-p2-group-page]')].find(el=>el.dataset.p2GroupPage===key&&el.dataset.p2Direction===direction&&!el.disabled)?.focus({preventScroll:true});
+          return;
+        }
+        const ex=ev.target.closest?.('[data-p2-ex]'),act=ev.target.closest?.('[data-p2-action]'),point=ev.target.closest?.('[data-p2-point]');if(ex){state.ctx.openExercise?.(ex.dataset.p2Ex);return;}if(act){state.page+=act.dataset.p2Action==='next'?1:-1;state.rerender();}if(point){state.point=Number(point.dataset.p2Point);const p=host.querySelector('.p2d-point'),slider=host.querySelector('[data-p2-field="point"]');if(p)p.innerHTML=pointText(state.ctx,state.chartPoints[state.point]);if(slider)slider.value=state.point;}});
     }
     s.rerender=rerender;rerender();
   }

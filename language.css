@@ -14,3 +14,4 @@ html[lang="en"] .account-row-meta { flex-shrink:0; }
 #accountLanding .language-switch button { min-height:36px; border:0!important; border-radius:8px; padding:7px 12px!important; background:transparent!important; color:#aab0a3!important; font-size:.78rem; font-weight:700; line-height:1.2; }
 #accountLanding .language-switch button[aria-pressed="true"] { color:#090a09!important; background:#b7ef45!important; }
 #accountLanding .landing-language { margin-bottom:-10px; }
+.language-switch button,#accountLanding .language-switch button{min-height:44px}
