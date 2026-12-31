@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='132';
+  const APP_VERSION='133';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -817,6 +817,22 @@
     const templateName=templateId && typeof item?.templateName==='string' && item.templateName.length<=80 ? item.templateName.trim() : '';
     return {...(planId ? {planId} : {}),...(templateId ? {templateId} : {}),...(templateName ? {templateName} : {})};
   }
+  // Omitted rule (including canonical all seven days) means this template
+  // is eligible on every day. Standalone weekdays are a separate schedule.
+  function sanitizeTemplateDays(raw,templateIds) {
+    if (raw===undefined) return [];
+    if (!Array.isArray(raw) || raw.length>templateIds.length) return null;
+    const seen=new Set(), result=[];
+    for (const item of raw) {
+      if (!isPlainObject(item) || !validRecordId(item.templateId) || !templateIds.includes(item.templateId) || seen.has(item.templateId)
+          || !Array.isArray(item.weekdays) || item.weekdays.length<1 || item.weekdays.length>7
+          || new Set(item.weekdays).size!==item.weekdays.length
+          || !item.weekdays.every(day=>Number.isInteger(day)&&day>=0&&day<=6)) return null;
+      seen.add(item.templateId);
+      if (item.weekdays.length<7) result.push({templateId:item.templateId,weekdays:[...item.weekdays].sort((a,b)=>a-b)});
+    }
+    return result;
+  }
   function sanitizeCardioPlans(raw) {
     const plans=[], ids=new Set();
     if (!Array.isArray(raw)) return plans;
@@ -838,12 +854,14 @@
         fields[field]=item[field];
       }
       if (invalid) continue;
+      const templateDays=sanitizeTemplateDays(item.templateDays,item.templateIds);
+      if (!templateDays) continue;
       ids.add(item.id);
       plans.push({id:item.id,activity:item.activity,
         ...(item.customName?.trim()?{customName:item.customName.trim()}:{}),
         ...(item.durationMinutes!==undefined?{durationMinutes:item.durationMinutes}:{}),
         ...fields,weekdays:[...item.weekdays],templateIds:[...item.templateIds],
-        createdAt:item.createdAt,updatedAt:item.updatedAt});
+        ...(templateDays.length?{templateDays}:{}),createdAt:item.createdAt,updatedAt:item.updatedAt});
     }
     return plans;
   }
@@ -1183,11 +1201,15 @@
   const PLANNING_KEY = 'planning-v6';
   const PLANNING_FALLBACK_KEY = profileKey('gymlogg-cardio-planning-v6');
   const PLANNING_MARKER_KEY = profileKey('gymlogg-cardio-planning-revision-v6');
+  const DAYS_KEY='planning-days-v7';
+  const DAYS_FALLBACK_KEY=profileKey('gymlogg-cardio-days-v7');
+  const DAYS_MARKER_KEY=profileKey('gymlogg-cardio-days-revision-v7');
   let metadataDb = null, metadataState = null, metadataUnavailable = false;
 
-  function metadataRecord(value, revision = 0, planningRevision = value?.planningRevision ?? 0) {
+  function metadataRecord(value, revision = 0, planningRevision = value?.planningRevision ?? 0, daysRevision=value?.daysRevision??0) {
     return {k:'data', revision:Number.isSafeInteger(revision) && revision >= 0 ? revision : 0,
       planningRevision:Number.isSafeInteger(planningRevision) && planningRevision >= 0 ? planningRevision : 0,
+      daysRevision:Number.isSafeInteger(daysRevision)&&daysRevision>=0?daysRevision:0,
       trainingPhases:sanitizeTrainingPhases(value?.trainingPhases),
       cardioEntries:sanitizeCardioEntries(value?.cardioEntries),cardioPlans:sanitizeCardioPlans(value?.cardioPlans)};
   }
@@ -1195,6 +1217,7 @@
   // therefore keeps reusable plans and links safe without changing DB version.
   function planningRecord(value,revision=0) {
     return {k:PLANNING_KEY,revision:Number.isSafeInteger(revision)&&revision>=0?revision:0,
+      daysRevision:Number.isSafeInteger(value?.daysRevision)&&value.daysRevision>=0?value.daysRevision:0,
       cardioPlans:sanitizeCardioPlans(value?.cardioPlans),
       links:sanitizeCardioEntries(value?.cardioEntries).flatMap(entry=>{
         const links=cardioEntryLinks(entry);
@@ -1214,7 +1237,7 @@
       if (!Object.keys(fields).length) continue;
       seen.add(item.id); links.push({id:item.id,date:item.date,...fields});
     }
-    return {k:PLANNING_KEY,revision:row.revision,cardioPlans:sanitizeCardioPlans(row.cardioPlans),links};
+    return {k:PLANNING_KEY,revision:row.revision,daysRevision:Number.isSafeInteger(row.daysRevision)&&row.daysRevision>=0?row.daysRevision:0,cardioPlans:sanitizeCardioPlans(row.cardioPlans),links};
   }
   function planningMirror(record) {
     return record?.planningRevision>0 ? planningRecord(record,record.planningRevision) : null;
@@ -1230,6 +1253,42 @@
     });
     record.cardioPlans=sanitizeCardioPlans(planning.cardioPlans);
     record.planningRevision=planning.revision;
+  }
+  // v132 can update the v6 planning record but cannot touch this key.
+  // Empty restrictions are represented by a committed empty record.
+  function daysRecord(value,revision=0) {
+    return {k:DAYS_KEY,revision:Number.isSafeInteger(revision)&&revision>=0?revision:0,
+      restrictions:sanitizeCardioPlans(value?.cardioPlans).flatMap(plan=>plan.templateDays?.length
+        ?[{planId:plan.id,templateDays:plan.templateDays}]:[])};
+  }
+  function validDaysRecord(row) {
+    return isPlainObject(row)&&Number.isSafeInteger(row.revision)&&row.revision>=0&&Array.isArray(row.restrictions);
+  }
+  function sanitizeDaysRecord(row) {
+    const restrictions=[], seen=new Set();
+    for (const item of row.restrictions) {
+      if (restrictions.length>=MAX_CARDIO_PLANS) break;
+      if (!isPlainObject(item)||!validRecordId(item.planId)||seen.has(item.planId)||!Array.isArray(item.templateDays)||item.templateDays.length>500) continue;
+      const templateIds=item.templateDays.map(rule=>rule?.templateId);
+      if (!templateIds.every(validRecordId)) continue;
+      const templateDays=sanitizeTemplateDays(item.templateDays,templateIds);
+      if (!templateDays?.length) continue;
+      seen.add(item.planId); restrictions.push({planId:item.planId,templateDays});
+    }
+    return {k:DAYS_KEY,revision:row.revision,restrictions};
+  }
+  function daysMirror(record) {
+    return record?.daysRevision>0?daysRecord(record,record.daysRevision):null;
+  }
+  function applyTemplateDays(record,days) {
+    const restrictions=new Map(days.restrictions.map(row=>[row.planId,row.templateDays]));
+    record.cardioPlans=record.cardioPlans.map(plan=>{
+      const {templateDays,...base}=plan;
+      const templateIds=new Set(plan.templateIds);
+      const retained=(restrictions.get(plan.id)||[]).filter(rule=>templateIds.has(rule.templateId));
+      return retained.length?{...base,templateDays:retained}:base;
+    });
+    record.daysRevision=days.revision;
   }
   function validMetadataRecord(value) {
     return isPlainObject(value) && Number.isSafeInteger(value.revision) && value.revision >= 0
@@ -1259,6 +1318,12 @@
       return validPlanningRecord(row)?sanitizePlanningRecord(row):null;
     } catch { return null; }
   }
+  function daysLocalFallback() {
+    try {
+      const row=JSON.parse(localStorage.getItem(DAYS_FALLBACK_KEY)||'null');
+      return validDaysRecord(row)?sanitizeDaysRecord(row):null;
+    } catch { return null; }
+  }
   function metadataMarker(key=METADATA_MARKER_KEY) {
     try {
       const revision = Number(localStorage.getItem(key) || 0);
@@ -1273,33 +1338,37 @@
         const tx = metadataDb.transaction('records','readwrite');
         tx.objectStore('records').put(record);
         tx.objectStore('records').put(planningRecord(record,record.planningRevision));
+        tx.objectStore('records').put(daysRecord(record,record.daysRevision));
         tx.oncomplete = resolve;
         tx.onerror = tx.onabort = () => reject(tx.error || new Error('Metadata write failed'));
       });
       // A stale local fallback must never win over the current revision.
-      try { localStorage.removeItem(METADATA_FALLBACK_KEY); localStorage.removeItem(PLANNING_FALLBACK_KEY); } catch { /* revision wins */ }
+      try { localStorage.removeItem(METADATA_FALLBACK_KEY); localStorage.removeItem(PLANNING_FALLBACK_KEY); localStorage.removeItem(DAYS_FALLBACK_KEY); } catch { /* revision wins */ }
     } else {
-      const old=localStorage.getItem(METADATA_FALLBACK_KEY), oldPlanning=localStorage.getItem(PLANNING_FALLBACK_KEY);
+      const old=localStorage.getItem(METADATA_FALLBACK_KEY), oldPlanning=localStorage.getItem(PLANNING_FALLBACK_KEY), oldDays=localStorage.getItem(DAYS_FALLBACK_KEY);
       try {
         localStorage.setItem(METADATA_FALLBACK_KEY,JSON.stringify(record));
         localStorage.setItem(PLANNING_FALLBACK_KEY,JSON.stringify(planningRecord(record,record.planningRevision)));
+        localStorage.setItem(DAYS_FALLBACK_KEY,JSON.stringify(daysRecord(record,record.daysRevision)));
       } catch (error) {
         if (old===null) localStorage.removeItem(METADATA_FALLBACK_KEY); else localStorage.setItem(METADATA_FALLBACK_KEY,old);
         if (oldPlanning===null) localStorage.removeItem(PLANNING_FALLBACK_KEY); else localStorage.setItem(PLANNING_FALLBACK_KEY,oldPlanning);
+        if (oldDays===null) localStorage.removeItem(DAYS_FALLBACK_KEY); else localStorage.setItem(DAYS_FALLBACK_KEY,oldDays);
         throw error;
       }
     }
-    try { localStorage.setItem(METADATA_MARKER_KEY,String(record.revision)); localStorage.setItem(PLANNING_MARKER_KEY,String(record.planningRevision)); } catch { /* authoritative record already saved */ }
+    try { localStorage.setItem(METADATA_MARKER_KEY,String(record.revision)); localStorage.setItem(PLANNING_MARKER_KEY,String(record.planningRevision)); localStorage.setItem(DAYS_MARKER_KEY,String(record.daysRevision)); } catch { /* authoritative record already saved */ }
   }
   async function initMetadata(mirror) {
-    const fallback=metadataLocalFallback(), planningFallback=planningLocalFallback();
-    let sidecar=null, planningSidecar=null;
+    const fallback=metadataLocalFallback(), planningFallback=planningLocalFallback(), daysFallback=daysLocalFallback();
+    let sidecar=null, planningSidecar=null, daysSidecar=null;
     try {
       metadataDb=await openMetadataDatabase();
       const store=metadataDb.transaction('records','readonly').objectStore('records');
-      const [row,planning]=await Promise.all([idbRequest(store.get('data')),idbRequest(store.get(PLANNING_KEY))]);
+      const [row,planning,days]=await Promise.all([idbRequest(store.get('data')),idbRequest(store.get(PLANNING_KEY)),idbRequest(store.get(DAYS_KEY))]);
       if (validMetadataRecord(row)) sidecar=metadataRecord(row,row.revision);
       if (validPlanningRecord(planning)) planningSidecar=sanitizePlanningRecord(planning);
+      if (validDaysRecord(days)) daysSidecar=sanitizeDaysRecord(days);
     } catch {
       try { metadataDb?.close(); } catch { /* unavailable */ }
       metadataDb=null;
@@ -1318,7 +1387,11 @@
       // already include a v6 export; preserve its explicitly supplied metadata.
       planning=planningRecord(latest,0);
     }
-    if (metadataMarker()>metadataState.revision || metadataMarker(PLANNING_MARKER_KEY)>planning.revision) {
+    const daysCandidates=[daysSidecar,daysFallback,daysMirror(sidecar),daysMirror(fallback),daysMirror(mirror),
+      daysMirror(planningSidecar),daysMirror(planningFallback)].filter(validDaysRecord);
+    daysCandidates.sort((a,b)=>b.revision-a.revision);
+    const days=daysCandidates[0]||daysRecord(planning,0);
+    if (metadataMarker()>metadataState.revision || metadataMarker(PLANNING_MARKER_KEY)>planning.revision || metadataMarker(DAYS_MARKER_KEY)>days.revision) {
       metadataUnavailable=true;
       showToast(t('Träningsfaser och kondition kunde inte läsas. Ladda om innan du sparar eller synkar.','Training phases and cardio could not be loaded. Reload before saving or syncing.'));
       return;
@@ -1326,13 +1399,20 @@
     if (metadataState.revision===0) metadataState.revision=Math.max(1,Date.now());
     if (planning.revision===0) planning.revision=Math.max(1,Date.now());
     applyPlanning(metadataState,planning);
+    if (days.revision===0) days.revision=Math.max(1,Date.now());
+    applyTemplateDays(metadataState,days);
     // Prune stale links to deleted/moved entries before migrating, so a later
     // write cannot resurrect old associations from a detached record.
     const pruned=planningRecord(metadataState,planning.revision);
     const planningChanged=JSON.stringify(pruned.links)!==JSON.stringify(planning.links);
     if (planningChanged) metadataState.planningRevision=Math.max(Date.now(),planning.revision+1);
+    // If v132 removed a plan/template association, retire its old rule now.
+    // Re-linking later cannot resurrect a rule that was already pruned.
+    const prunedDays=daysRecord(metadataState,days.revision);
+    if (JSON.stringify(prunedDays.restrictions)!==JSON.stringify(days.restrictions)) metadataState.daysRevision=Math.max(Date.now(),days.revision+1);
     if (!sidecar || sidecar.revision<metadataState.revision || !planningSidecar
-        || planningSidecar.revision<metadataState.planningRevision || (!metadataDb&&(!fallback||!planningFallback))) {
+        || planningSidecar.revision<metadataState.planningRevision || !daysSidecar || daysSidecar.revision<metadataState.daysRevision
+        || (!metadataDb&&(!fallback||!planningFallback||!daysFallback))) {
       try { await writeMetadataRecord(metadataState); }
       catch { metadataUnavailable=true; }
     }
@@ -1358,7 +1438,7 @@
 
   async function readDatabase() {
     const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
-    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision, cardioPlans, planningRevision] = await Promise.all([
+    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision, cardioPlans, planningRevision, daysRevision] = await Promise.all([
       idbRequest(tx.objectStore('exercises').getAll()),
       idbRequest(tx.objectStore('workouts').getAll()),
       idbRequest(tx.objectStore('meta').get('selected')),
@@ -1370,13 +1450,14 @@
       idbRequest(tx.objectStore('meta').get('metadataRevision')),
       idbRequest(tx.objectStore('meta').get('cardioPlans')),
       idbRequest(tx.objectStore('meta').get('planningRevision')),
+      idbRequest(tx.objectStore('meta').get('daysRevision')),
     ]);
     return {
       exercises, workouts, selectedExerciseId: selected?.v ?? null,
       templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null, bodyWeights: bodyWeights?.v ?? [],
       trainingPhases: trainingPhases?.v ?? [], cardioEntries: cardioEntries?.v ?? [],
-      cardioPlans:cardioPlans?.v ?? [], planningRevision:planningRevision?.v ?? 0,
-      metadataPresent: Boolean(trainingPhases || cardioEntries || metadataRevision || cardioPlans || planningRevision), metadataRevision:metadataRevision?.v ?? 0,
+      cardioPlans:cardioPlans?.v ?? [], planningRevision:planningRevision?.v ?? 0, daysRevision:daysRevision?.v ?? 0,
+      metadataPresent: Boolean(trainingPhases || cardioEntries || metadataRevision || cardioPlans || planningRevision || daysRevision), metadataRevision:metadataRevision?.v ?? 0,
     };
   }
 
@@ -1400,6 +1481,7 @@
       meta.put({ k: 'metadataRevision', v: metadata.revision });
       meta.put({k:'cardioPlans',v:metadata.cardioPlans});
       meta.put({k:'planningRevision',v:metadata.planningRevision});
+      meta.put({k:'daysRevision',v:metadata.daysRevision});
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => reject(tx.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
       tx.onabort = () => reject(tx.error || new Error(t('IndexedDB avbruten', 'IndexedDB aborted')));
@@ -1433,13 +1515,14 @@
     try {
       if (metadataUnavailable) throw new Error('Metadata unavailable');
       const current = metadataState || metadataRecord(data);
-      const next = metadataRecord(data,current.revision,current.planningRevision);
+      const next = metadataRecord(data,current.revision,current.planningRevision,current.daysRevision);
       const changed = JSON.stringify(next.trainingPhases) !== JSON.stringify(current.trainingPhases)
         || JSON.stringify(next.cardioEntries) !== JSON.stringify(current.cardioEntries)
         || JSON.stringify(next.cardioPlans) !== JSON.stringify(current.cardioPlans);
       if (changed) {
         next.revision=Math.max(Date.now(),current.revision+1);
         next.planningRevision=Math.max(next.revision,current.planningRevision+1);
+        next.daysRevision=Math.max(next.revision,current.daysRevision+1);
       }
       // The main DB and sidecar cannot share an IndexedDB transaction. Keep
       // the previous raw local stores only for metadata-changing operations;
@@ -1448,7 +1531,7 @@
       let backup = null;
       if (changed) backup = usingIndexedDb && db ? await backupMainDatabase() : localStorage.getItem(STORAGE_KEY);
       if (usingIndexedDb && db) await writeDatabase(next);
-      else localStorage.setItem(STORAGE_KEY,JSON.stringify({...sanitizeData(data),metadataRevision:next.revision,planningRevision:next.planningRevision}));
+      else localStorage.setItem(STORAGE_KEY,JSON.stringify({...sanitizeData(data),metadataRevision:next.revision,planningRevision:next.planningRevision,daysRevision:next.daysRevision}));
       if (changed) {
         try { await writeMetadataRecord(next); }
         catch (error) {
@@ -1479,7 +1562,7 @@
           || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length || stored.metadataPresent) {
         data = expandData(stored.exercises,stored.workouts,stored.selectedExerciseId,
           stored.templates,stored.activeTemplateSession,stored.bodyWeights,stored.trainingPhases,stored.cardioEntries,stored.cardioPlans);
-        if (stored.metadataPresent) mirror = metadataRecord(data,stored.metadataRevision,stored.planningRevision);
+        if (stored.metadataPresent) mirror = metadataRecord(data,stored.metadataRevision,stored.planningRevision,stored.daysRevision);
       } else {
         const legacy = parseLegacyData();
         if (legacy) { data=legacy; migrateLegacy=true; }
@@ -1489,12 +1572,12 @@
       data=parseLegacyData() || {exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[],cardioEntries:[],cardioPlans:[]};
     }
     if (!mirror) {
-      let revision=0, planningRevision=0;
+      let revision=0, planningRevision=0, daysRevision=0;
       try {
         const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
-        revision=raw?.metadataRevision??0; planningRevision=raw?.planningRevision??0;
+        revision=raw?.metadataRevision??0; planningRevision=raw?.planningRevision??0; daysRevision=raw?.daysRevision??0;
       } catch { /* legacy */ }
-      mirror=metadataRecord(data,revision,planningRevision);
+      mirror=metadataRecord(data,revision,planningRevision,daysRevision);
     }
     await initMetadata(mirror);
     if (migrateLegacy && !metadataUnavailable) {
@@ -3716,10 +3799,39 @@
       <div class="home-progress-list">${rows}</div>`;
   }
 
+  // Derive the current weekly plan from the same existing weekday schedule
+  // as Pass plus workouts actually started/saved on an unscheduled day.
+  // Never create a workout or cardio log from planning.
+  function cardioWeekModel(){
+    const api=globalThis.GymloggCardioPlans;
+    if(!api)return {rows:[],conditional:[]};
+    const monday=mondayOf(new Date()),dates=Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);return localDateString(d);});
+    const idsByDate=new Map(dates.map(date=>[date,new Set()]));
+    const known=new Set((data.templates||[]).map(template=>template.id));
+    for(const template of data.templates||[])for(const day of trainingDays(template.id))idsByDate.get(dates[day])?.add(template.id);
+    for(const workout of data.workouts||[])if(known.has(workout.templateId))idsByDate.get(workout.date)?.add(workout.templateId);
+    const session=data.activeTemplateSession;
+    if(session&&known.has(session.templateId))idsByDate.get(session.date)?.add(session.templateId);
+    const done=new Set((data.cardioEntries||[]).filter(row=>row.planId&&idsByDate.has(row.date)).map(row=>row.date+'|'+row.planId));
+    const rows=[],matchedPlans=new Set();
+    for(const date of dates){
+      const ids=[...idsByDate.get(date)];
+      for(const plan of api.matchingPlans(data.cardioPlans||[],date,ids)){
+        rows.push({date,plan,templateIds:api.matchingTemplateIds(plan,date,ids),done:done.has(date+'|'+plan.id)});
+        matchedPlans.add(plan.id);
+      }
+    }
+    const conditional=(data.cardioPlans||[]).filter(plan=>!matchedPlans.has(plan.id)&&(plan.templateIds||[]).some(id=>known.has(id)))
+      .map(plan=>({plan,templateIds:plan.templateIds.filter(id=>known.has(id))}));
+    return {rows,conditional};
+  }
   function cardioContext() {
+    let weekly=null;
+    const week=()=>weekly||(weekly=cardioWeekModel());
     return {getData:()=>data,t,locale:UI_LOCALE,localDate:localDateString,formatDate,uid,saveData,
       refresh:render,profile:DATA_PROFILE,locked:()=>document.body.classList.contains('account-required'),
-      getRecoveryHistory:()=>loadGarminHistory(),getGarminCache:()=>loadGarminCache()};
+      getRecoveryHistory:()=>loadGarminHistory(),getGarminCache:()=>loadGarminCache(),
+      getPlannedCardioWeek:()=>week().rows,getConditionalCardioPlans:()=>week().conditional};
   }
   function cardioPlansContext() {
     return {...cardioContext(),showToast,toast:showToast,confirm:message=>window.confirm(message),
@@ -3736,15 +3848,17 @@
       if(!session||!templateById(session.templateId))return null;
       return {date:session.date,templateIds:[session.templateId],explicitTemplateId:session.templateId};
     }
-    const ids=homePasses().today.map(template=>template.id);
+    const today=localDateString(),ids=new Set(homePasses().today.map(template=>template.id));
+    const known=new Set((data.templates||[]).map(template=>template.id));
     const session=data.activeTemplateSession;
-    if(session?.date===localDateString()&&templateById(session.templateId)&&!ids.includes(session.templateId))ids.push(session.templateId);
-    return {date:localDateString(),templateIds:ids,explicitTemplateId:null};
+    if(session?.date===today&&known.has(session.templateId))ids.add(session.templateId);
+    for(const workout of data.workouts||[])if(workout.date===today&&known.has(workout.templateId))ids.add(workout.templateId);
+    return {date:today,templateIds:[...ids],explicitTemplateId:null};
   }
 
   const cardioSuggestionPages={home:{key:'',count:3},run:{key:'',count:3}};
-  function cardioSuggestions(surface){
-    const api=globalThis.GymloggCardioPlans,context=cardioSuggestionContext(surface);
+  function cardioSuggestions(surface,context=cardioSuggestionContext(surface)){
+    const api=globalThis.GymloggCardioPlans;
     if(!api||!context)return [];
     return api.matchingPlans(data.cardioPlans||[],context.date,context.templateIds);
   }
@@ -3754,7 +3868,7 @@
       const context=cardioSuggestionContext(surface),host=surface==='home'?$('cardioHome'):$('templateRunCardio');
       if(!host)continue;
       host.querySelector(':scope > .cardio-plan-suggestions')?.remove();
-      const plans=cardioSuggestions(surface);
+      const plans=cardioSuggestions(surface,context);
       if(!context||!plans.length){if(surface==='run')host.hidden=true;continue;}
       if(surface==='run')host.hidden=false;
       const state=cardioSuggestionPages[surface],key=context.date+'|'+context.templateIds.join(',');
@@ -3781,9 +3895,9 @@
       return;
     }
     const surface=button.dataset.cardioSuggestSurface,context=cardioSuggestionContext(surface);
-    const plan=cardioSuggestions(surface).find(p=>p.id===button.dataset.cardioSuggestPlan);
+    const plan=cardioSuggestions(surface,context).find(p=>p.id===button.dataset.cardioSuggestPlan);
     if(!plan||!context)return;
-    const matched=(plan.templateIds||[]).filter(id=>context.templateIds.includes(id)&&templateById(id));
+    const matched=globalThis.GymloggCardioPlans.matchingTemplateIds(plan,context.date,context.templateIds).filter(id=>templateById(id));
     // Day-only home suggestions do not infer a workout. A single explicitly
     // linked scheduled template is a proposed association, editable in the log.
     const templateId=context.explicitTemplateId||(matched.length===1?matched[0]:null);
@@ -7937,7 +8051,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 6 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 7 },
         session,
       });
       let { revision } = parseServerSync(payload);

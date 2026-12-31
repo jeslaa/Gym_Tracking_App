@@ -1,12 +1,24 @@
-const CACHE = 'gymlogg-v132';
-const PRECACHE = ['./', 'index.html', 'styles.css?v=132', 'mobile.css?v=132', 'auth.css?v=132', 'language.css?v=132', 'i18n.js?v=132', 'analysis-engine.js?v=132', 'phase2.css?v=132', 'phase2-details.css?v=132', 'phase2-volume.css?v=132', 'analysis-phase2-engine.js?v=132', 'phase2-details.js?v=132', 'phase2-volume.js?v=132', 'destructive.css?v=132', 'training-phases.css?v=132', 'training-phases.js?v=132', 'cardio.css?v=132', 'cardio.js?v=132', 'training-period-engine.js?v=132', 'period-compare.css?v=132', 'period-compare.js?v=132', 'cardio-plans.js?v=132', 'cardio-plans.css?v=132', 'template-cardio.js?v=132', 'template-cardio.css?v=132', 'app.js?v=132', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'gymlogg-v133';
+const PRECACHE = ['./', 'index.html', 'styles.css?v=133', 'mobile.css?v=133', 'auth.css?v=133', 'language.css?v=133', 'i18n.js?v=133', 'analysis-engine.js?v=133', 'phase2.css?v=133', 'phase2-details.css?v=133', 'phase2-volume.css?v=133', 'analysis-phase2-engine.js?v=133', 'phase2-details.js?v=133', 'phase2-volume.js?v=133', 'destructive.css?v=133', 'training-phases.css?v=133', 'training-phases.js?v=133', 'cardio.css?v=133', 'cardio.js?v=133', 'training-period-engine.js?v=133', 'period-compare.css?v=133', 'period-compare.js?v=133', 'cardio-plans.js?v=133', 'cardio-plans.css?v=133', 'template-cardio.js?v=133', 'template-cardio.css?v=133', 'app.js?v=133', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
+// Install only a complete offline shell. Small batches avoid opening dozens
+// of connections simultaneously; retry transient failures without replacing
+// the previous working service worker with an incomplete cache.
+async function precacheShell() {
+  const cache=await caches.open(CACHE);
+  const add=async url=>{
+    let lastError;
+    for(let attempt=0;attempt<3;attempt++){
+      try { await cache.add(new Request(new URL(url,self.location.href),{cache:'reload'}));return; }
+      catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,200*(attempt+1)));}
+    }
+    throw lastError;
+  };
+  for(let i=0;i<PRECACHE.length;i+=4)await Promise.all(PRECACHE.slice(i,i+4).map(add));
+}
 self.addEventListener('install', (e) => {
   // Kontrollerad uppdatering: vänta tills appen ber den nya versionen ta över.
-  e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.allSettled(PRECACHE.map((u) => c.add(u))))
-  );
+  e.waitUntil(precacheShell());
 });
 
 self.addEventListener('message', (e) => {

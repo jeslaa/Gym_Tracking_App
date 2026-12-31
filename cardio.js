@@ -17,7 +17,7 @@
     level:['Nivå','Level',0,1000],
     distanceKm:['Distans (km)','Distance (km)',0,1000]
   };
-  let ctx, period='week', visibleDates=15, edit=null, busy=false, undo=null, undoTimer, back='#/templates';
+  let ctx, period='week', visibleDates=15, visiblePlanned=15, edit=null, busy=false, undo=null, undoTimer, back='#/templates';
   const el=id=>document.getElementById(id);
   const t=(sv,en)=>ctx.t(sv,en);
   const esc=value=>String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -74,6 +74,64 @@
     const countDays=dayCount(selectedStart(entries.map(([date])=>({date}))),ctx.localDate());
     return '<section class="cardio-steps"><h3>'+t('Steg · Garmin','Steps · Garmin')+'</h3><div class="cardio-summary"><div><small>'+t('Senast registrerat','Latest recorded')+'</small><strong>'+ (newest?fmt(newest[1]):'–')+'</strong><small>'+(newest?esc(ctx.formatDate(newest[0])):t('Ingen registrering','No record'))+'</small></div><div><small>'+t('Snitt steg/dag','Avg steps/day')+'</small><strong>'+(avg===null?'–':fmt(avg))+'</strong><small>'+matches.length+(countDays?'/'+countDays:'')+' '+t('registrerade dagar',matches.length===1?'recorded day':'recorded days')+'</small></div></div><p>'+t('Snittet gäller registrerade dagar i vald period; steg kan avse en del av dagen. Steg ingår inte i cardiotiden.','Average covers recorded days in the selected period; steps may represent part of a day. Steps are not counted as cardio time.')+'</p></section>';
   }
+  const planDateKey=(planId,date)=>JSON.stringify([planId,date]);
+  function plannedWeek(){
+    const week=new Set(weekDays()), existingPlans=new Map(plans().map(plan=>[plan.id,plan]));
+    const liveTemplates=new Set(templates().map(template=>template.id));
+    const completed=new Set(rows().filter(row=>row.planId).map(row=>planDateKey(row.planId,row.date)));
+    const dated=ctx.getPlannedCardioWeek?.(), unique=new Map();
+    for(const entry of Array.isArray(dated)?dated:[]){
+      const plan=existingPlans.get(entry?.plan?.id);
+      if(!plan||!week.has(entry.date))continue;
+      const key=planDateKey(plan.id,entry.date);
+      const item=unique.get(key)||{date:entry.date,plan,templateIds:[],done:completed.has(key)};
+      // The scheduler supplies matching IDs for this particular day, not
+      // every template associated with the recurring plan.
+      const linked=new Set(Array.isArray(plan.templateIds)?plan.templateIds:[]);
+      for(const id of Array.isArray(entry.templateIds)?entry.templateIds:[]){
+        if(linked.has(id)&&liveTemplates.has(id)&&!item.templateIds.includes(id))item.templateIds.push(id);
+      }
+      unique.set(key,item);
+    }
+    return [...unique.values()].sort((a,b)=>a.date.localeCompare(b.date)||name(a.plan).localeCompare(name(b.plan),ctx.locale)||a.plan.id.localeCompare(b.plan.id));
+  }
+  function conditionalPlansNote(){
+    const conditional=ctx.getConditionalCardioPlans?.();
+    if(!Array.isArray(conditional)||!conditional.length)return '';
+    const existingPlans=new Map(plans().map(plan=>[plan.id,plan])), ids=new Set();
+    for(const item of conditional){
+      const id=item?.plan?.id||item?.id||(typeof item==='string'?item:'');
+      if(existingPlans.has(id))ids.add(id);
+    }
+    if(!ids.size)return '';
+    const labels=[...ids].slice(0,3).map(id=>name(existingPlans.get(id)));
+    return '<p class="cardio-conditional-note"><strong>'+t('Övriga mallkopplingar','Other template links')+'</strong><span>'+esc(labels.join(' · '))+(ids.size>labels.length?' +'+fmt(ids.size-labels.length):'')+'</span><span>'+t('De visas när du startar en kopplad passmall på en matchande dag.','These appear when you start a linked workout template on a matching day.')+'</span></p>';
+  }
+  function plannedCardioCard(){
+    const planRows=plannedWeek(), today=ctx.localDate();
+    const byDate=new Map(), templateLabels=new Map(templates().map(template=>[template.id,template.name]));
+    for(const item of planRows.slice(0,visiblePlanned)){
+      if(!byDate.has(item.date))byDate.set(item.date,[]);
+      byDate.get(item.date).push(item);
+    }
+    const done=planRows.filter(item=>item.done).length;
+    const dateFmt=new Intl.DateTimeFormat(ctx.locale,{weekday:'short',day:'numeric',month:'short'});
+    const dayLabel=date=>dateFmt.format(new Date(date+'T12:00:00'));
+    const dated=[...byDate].map(([date,items])=>'<div class="cardio-planned-day"><h4>'+esc(dayLabel(date))+'</h4>'+items.map(item=>{
+      const plan=item.plan, title=name(plan), names=item.templateIds.map(id=>templateLabels.get(id)).filter(Boolean);
+      const duration=Number.isInteger(plan.durationMinutes)&&plan.durationMinutes>0?fmt(plan.durationMinutes)+' min':'';
+      const source=names.length?names.join(' · '):t('Fristående','Standalone');
+      const status=item.done?'<span class="cardio-planned-state is-done">'+t('Loggad','Logged')+'</span>':item.date>today?'<span class="cardio-planned-state">'+t('Planerat','Planned')+'</span>':'<button type="button" class="ghost cardio-planned-log" data-cardio-planned-plan="'+esc(plan.id)+'" data-cardio-planned-date="'+esc(date)+'" aria-label="'+esc(t('Logga','Log')+' '+title+' · '+dayLabel(date))+'">'+t('Logga','Log')+'</button>';
+      return '<div class="cardio-planned-row" data-cardio-planned-row="'+esc(plan.id)+'" data-cardio-planned-day="'+esc(date)+'"><div><strong>'+esc(title)+'</strong><small>'+esc([duration,source].filter(Boolean).join(' · '))+'</small></div>'+status+'</div>';
+    }).join('')+'</div>').join('');
+    return '<section class="cardio-planned-week" aria-labelledby="cardioPlannedHeading"><div class="cardio-planned-head"><h3 id="cardioPlannedHeading">'+t('Planerad cardio denna vecka','Planned cardio this week')+'</h3>'+(planRows.length?'<span class="cardio-planned-count">'+fmt(done)+'/'+fmt(planRows.length)+' '+t('loggade','logged')+'</span>':'')+'</div>'+(dated||'<p class="cardio-planned-empty">'+t('Ingen cardio planerad för denna vecka.','No cardio planned for this week.')+'</p>')+(planRows.length>visiblePlanned?'<button type="button" class="ghost cardio-more" data-cardio-planned-more>'+t('Visa fler','Show more')+' ('+Math.min(visiblePlanned,planRows.length)+'/'+planRows.length+')</button>':'')+conditionalPlansNote()+'</section>';
+  }
+  function openPlannedCardio(planId,date){
+    const item=plannedWeek().find(row=>row.plan.id===planId&&row.date===date);
+    if(!item||item.done||date>ctx.localDate())return false;
+    const template=item.templateIds.length===1?templates().find(template=>template.id===item.templateIds[0]):null;
+    return openPlan(item.plan,{date,templateId:template?.id,templateName:template?.name,preventDuplicatePlanDate:true});
+  }
   function renderScreen(){
     const all=rows(), list=filtered(all), days=weekDays(), week=all.filter(row=>row.date>=days[0]&&row.date<=ctx.localDate());
     const sorted=[...list].sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt))||a.id.localeCompare(b.id));
@@ -81,7 +139,7 @@
     sorted.forEach(row=>{if(!groups.has(row.date))groups.set(row.date,[]);groups.get(row.date).push(row);});
     const periods=[['week',t('Vecka','Week')],['month',t('Månad','Month')],['all',t('Alla','All')]];
     const daysInPeriod=dayCount(selectedStart(list),ctx.localDate()), average=daysInPeriod?total(list)*7/daysInPeriod:null,activeDays=new Set(week.map(row=>row.date)).size;
-    el('cardioScreen').innerHTML='<a class="cardio-back" href="'+back+'">'+chevron+(back==='#/'?t('Hem','Home'):back==='#/analysis'?t('Analys','Analysis'):back==='#/cardio/plans'?t('Cardioplan','Cardio plan'):t('Pass','Workouts'))+'</a><div class="cardio-heading"><h2 id="cardioHeading" tabindex="-1">Cardio</h2><button class="primary" data-cardio-add>+ '+t('Logga cardio','Log cardio')+'</button></div><a class="ghost cardio-plan-link" href="#/cardio/plans" data-cardio-plans-origin="history"><span>'+t('Cardioplan','Cardio plan')+'</span>'+chevron+'</a><div class="cardio-filters" role="group" aria-label="'+t('Period','Period')+'">'+periods.map(([v,label])=>'<button type="button" class="ghost" data-cardio-period="'+v+'" aria-pressed="'+(period===v)+'">'+label+'</button>').join('')+'</div><div class="cardio-summary"><div><small>'+t('Totalt vald period','Total selected period')+'</small><strong>'+fmt(total(list))+' <span>min</span></strong><small>'+list.length+' '+t('pass',list.length===1?'session':'sessions')+'</small></div><div><small>'+(period==='week'?t('Veckans fördelning','Weekly breakdown'):t('Snitt min/vecka','Avg min/week'))+'</small><strong>'+(period==='week'?activeDays+'/7':average===null?'–':fmt(average))+' <span>'+(period==='week'?t('dagar','days'):'min')+'</span></strong>'+(period==='week'?bars(week,days):'<small>'+daysInPeriod+' '+t('dagar','days')+'</small>')+'</div></div>'+stepsCard()+'<div class="cardio-undo" role="status" '+(!undo?'hidden':'')+'>'+ (undo?esc(t('Cardiopass raderat','Cardio session deleted'))+'<button type="button" class="ghost" data-cardio-undo>'+t('Ångra','Undo')+'</button>':'')+'</div><h3>'+t('Historik','History')+'</h3>'+([...groups].slice(0,visibleDates).map(([date,entries])=>'<section class="cardio-date"><h4>'+esc(ctx.formatDate(date))+'</h4>'+entries.map(row=>'<button type="button" class="cardio-history-row" data-cardio-edit="'+esc(row.id)+'"><span><strong>'+esc(name(row))+'</strong><small>'+esc(details(row))+'</small></span><b>'+fmt(row.durationMinutes)+' min</b>'+chevron+'</button>').join('')+'</section>').join('')||'<p class="cardio-empty">'+t('Inga cardiopass för perioden.','No cardio sessions for this period.')+'</p>')+(groups.size>visibleDates?'<button type="button" class="ghost cardio-more" data-cardio-more>'+t('Visa fler','Show more')+' ('+Math.min(visibleDates,groups.size)+'/'+groups.size+')</button>':'');
+    el('cardioScreen').innerHTML='<a class="cardio-back" href="'+back+'">'+chevron+(back==='#/'?t('Hem','Home'):back==='#/analysis'?t('Analys','Analysis'):back==='#/cardio/plans'?t('Cardioplan','Cardio plan'):t('Pass','Workouts'))+'</a><div class="cardio-heading"><h2 id="cardioHeading" tabindex="-1">Cardio</h2><button class="primary" data-cardio-add>+ '+t('Logga cardio','Log cardio')+'</button></div><a class="ghost cardio-plan-link" href="#/cardio/plans" data-cardio-plans-origin="history"><span>'+t('Cardioplan','Cardio plan')+'</span>'+chevron+'</a><div class="cardio-filters" role="group" aria-label="'+t('Period','Period')+'">'+periods.map(([v,label])=>'<button type="button" class="ghost" data-cardio-period="'+v+'" aria-pressed="'+(period===v)+'">'+label+'</button>').join('')+'</div><div class="cardio-summary"><div><small>'+t('Totalt vald period','Total selected period')+'</small><strong>'+fmt(total(list))+' <span>min</span></strong><small>'+list.length+' '+t('pass',list.length===1?'session':'sessions')+'</small></div><div><small>'+(period==='week'?t('Veckans fördelning','Weekly breakdown'):t('Snitt min/vecka','Avg min/week'))+'</small><strong>'+(period==='week'?activeDays+'/7':average===null?'–':fmt(average))+' <span>'+(period==='week'?t('dagar','days'):'min')+'</span></strong>'+(period==='week'?bars(week,days):'<small>'+daysInPeriod+' '+t('dagar','days')+'</small>')+'</div></div>'+plannedCardioCard()+stepsCard()+'<div class="cardio-undo" role="status" '+(!undo?'hidden':'')+'>'+ (undo?esc(t('Cardiopass raderat','Cardio session deleted'))+'<button type="button" class="ghost" data-cardio-undo>'+t('Ångra','Undo')+'</button>':'')+'</div><h3>'+t('Historik','History')+'</h3>'+([...groups].slice(0,visibleDates).map(([date,entries])=>'<section class="cardio-date"><h4>'+esc(ctx.formatDate(date))+'</h4>'+entries.map(row=>'<button type="button" class="cardio-history-row" data-cardio-edit="'+esc(row.id)+'"><span><strong>'+esc(name(row))+'</strong><small>'+esc(details(row))+'</small></span><b>'+fmt(row.durationMinutes)+' min</b>'+chevron+'</button>').join('')+'</section>').join('')||'<p class="cardio-empty">'+t('Inga cardiopass för perioden.','No cardio sessions for this period.')+'</p>')+(groups.size>visibleDates?'<button type="button" class="ghost cardio-more" data-cardio-more>'+t('Visa fler','Show more')+' ('+Math.min(visibleDates,groups.size)+'/'+groups.size+')</button>':'');
   }
   function details(row){
     return [templateLinkName(row),...Object.entries(optional).filter(([key])=>Number.isFinite(row[key])).map(([key])=>fmt(row[key])+({speedKmh:' km/h',inclinePercent:' %',level:' '+t('nivå','level'),distanceKm:' km'}[key]))].join(' · ');
@@ -129,7 +187,7 @@
     }
     const planId=row?.planId||plan?.id||'';
     const planActivity=row?.activity||plan?.activity;
-    edit={profile:ctx.profile, original:row?JSON.stringify(row):null,id:row?.id,templateNames,planId,planActivity};
+    edit={profile:ctx.profile, original:row?JSON.stringify(row):null,id:row?.id,templateNames,planId,planActivity,preventDuplicatePlanDate:!row&&prefill.preventDuplicatePlanDate===true};
     const templateOptions='<option value="">'+t('Ingen · fristående','None · standalone')+'</option>'+[...templateNames].map(([key,label])=>'<option value="'+esc(key)+'" '+(selectedTemplateId===key?'selected':'')+'>'+esc(label||liveTemplateNames.get(key)||t('Raderad passmall','Deleted workout template'))+'</option>').join('');
     const planControl=planId?'<label class="cardio-plan-association"><input type="checkbox" id="cardioPlanLink" checked><span><strong>'+t('Koppla till cardioplan','Link to cardio plan')+'</strong><small>'+esc(planLinkName(plan))+'</small></span></label>':'';
     content.innerHTML='<header><h2 id="cardioDialogTitle" tabindex="-1">'+(row?t('Ändra cardio','Edit cardio'):t('Logga cardio','Log cardio'))+'</h2><button type="button" class="ghost cardio-close" data-cardio-close aria-label="'+t('Stäng','Close')+'">×</button></header><form id="cardioForm" novalidate><label>'+t('Aktivitet','Activity')+'<select id="cardioActivity" required><option value="">'+t('Välj aktivitet','Choose activity')+'</option>'+Object.entries(activities).map(([key,[sv,en]])=>'<option value="'+key+'" '+(source.activity===key?'selected':'')+'>'+t(sv,en)+'</option>').join('')+'</select></label><label id="cardioCustomWrap">'+t('Eget namn (valfritt)','Custom name (optional)')+'<input id="cardioCustom" maxlength="80" value="'+esc(source.customName)+'"></label><div class="cardio-form-grid"><label>'+t('Datum','Date')+'<input type="date" id="cardioDate" required value="'+esc(date)+'"></label><label>'+t('Tid (min)','Duration (min)')+'<input id="cardioDuration" type="number" inputmode="numeric" min="1" max="1440" step="1" required value="'+esc(source.durationMinutes)+'"></label></div><div class="cardio-form-grid">'+Object.entries(optional).map(([key,[sv,en,min,max]])=>'<label id="cardioField-'+key+'">'+t(sv,en)+'<input type="number" id="cardioValue-'+key+'" inputmode="decimal" step="any" min="'+min+'" max="'+max+'" value="'+esc(source[key])+'" placeholder="'+t('Valfritt','Optional')+'"></label>').join('')+'</div><label>'+t('Koppla till pass (valfritt)','Link to workout (optional)')+'<select id="cardioTemplate">'+templateOptions+'</select></label>'+planControl+'<label>'+t('Anteckning (valfritt)','Note (optional)')+'<textarea id="cardioNote" maxlength="500" rows="2">'+esc(row?.note)+'</textarea></label><p class="cardio-error" id="cardioError" role="alert"></p><footer><button type="button" class="ghost" data-cardio-close>'+t('Avbryt','Cancel')+'</button><button type="submit" class="primary">'+t('Spara','Save')+'</button></footer>'+(row?'<button type="button" class="ghost cardio-danger" data-cardio-delete>'+t('Radera cardiopass','Delete cardio session')+'</button>':'')+'</form>';
@@ -173,7 +231,11 @@
       const snapshot=state.templateNames.get(linkedTemplate);
       if(snapshot)row.templateName=snapshot;
     }
-    if(state.planId&&el('cardioPlanLink')?.checked)row.planId=state.planId;
+    if(state.planId&&el('cardioPlanLink')?.checked){
+      if(state.preventDuplicatePlanDate&&rows().some(entry=>entry.planId===state.planId&&entry.date===date))
+        return fail(t('Planen är redan loggad för detta datum. Avmarkera planens koppling för att logga ett extra pass.','The plan is already logged for this date. Unlink the plan to log an additional session.'));
+      row.planId=state.planId;
+    }
     for(const [key,[sv,en,min,max]] of Object.entries(optional)){
       const input=el('cardioValue-'+key);
       if(!activities[activity][2].includes(key)){if(current?.activity===activity&&Number.isFinite(current[key]))row[key]=current[key];continue;}
@@ -214,7 +276,9 @@
     const link=event.target.closest('[data-cardio-origin]');if(link){back=link.dataset.cardioOrigin==='home'?'#/':link.dataset.cardioOrigin==='analysis'?'#/analysis':link.dataset.cardioOrigin==='plans'?'#/cardio/plans':'#/templates';return;}
     const button=event.target.closest('button');if(!button)return;
     if(button.hasAttribute('data-cardio-period')){period=button.dataset.cardioPeriod;visibleDates=15;renderScreen();el('cardioScreen').querySelector('[data-cardio-period="'+period+'"]')?.focus();}
+    else if(button.hasAttribute('data-cardio-planned-more')){visiblePlanned+=15;renderScreen();}
     else if(button.hasAttribute('data-cardio-more')){visibleDates+=15;renderScreen();}
+    else if(button.hasAttribute('data-cardio-planned-plan'))openPlannedCardio(button.dataset.cardioPlannedPlan,button.dataset.cardioPlannedDate);
     else if(button.hasAttribute('data-cardio-add'))open();
     else if(button.hasAttribute('data-cardio-edit'))open(button.dataset.cardioEdit);
     else if(button.hasAttribute('data-cardio-close')&&!busy)close();
@@ -225,5 +289,5 @@
     el('cardioDialog').addEventListener('cancel',e=>{if(busy)e.preventDefault();else edit=null;});
     el('cardioDialog').addEventListener('close',()=>{if(!el('cardioDialog').open)edit=null;});
   });
-  window.GymloggCardio={render,renderAnalysis,open,openPlan,leave(){close();clearTimeout(undoTimer);undo=null;},originTab(){return back==='#/'?'overview':back==='#/analysis'?'stopwatch':'templates';},reset(){period='week';visibleDates=15;},refresh:renderScreen};
+  window.GymloggCardio={render,renderAnalysis,open,openPlan,leave(){close();clearTimeout(undoTimer);undo=null;},originTab(){return back==='#/'?'overview':back==='#/analysis'?'stopwatch':'templates';},reset(){period='week';visibleDates=15;visiblePlanned=15;},refresh:renderScreen};
 })();

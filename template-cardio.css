@@ -35,3 +35,16 @@ body #templateCardioError:empty{display:none}
 body #templateEditorForm{display:flex;flex-direction:column}
 body #templateEditorForm>*{flex:0 0 auto;min-width:0}
 body #templateEditorForm #templateEditorDelete{align-self:flex-start}
+/* Each linked plan has its own optional day restriction. */
+body #templateCardioList{max-height:420px}
+body #templateCardio .tc-plan-row{display:flex;flex-direction:column;min-width:0;border:1px solid #343a30;border-radius:9px;background:#10130f}
+body #templateCardio .tc-plan-row .template-cardio-plan{border:0;background:transparent}
+body #templateCardio .tc-schedule-container{padding:0 8px 8px;min-width:0}
+body #templateCardio .tc-schedule-container[hidden]{display:none!important}
+body #templateCardio .tc-schedule{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0}
+body #templateCardio .tc-schedule-label{color:#a8afa1;font-size:12px}
+body #templateCardio .tc-day-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+body #templateCardio .tc-weekdays{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+body #templateCardio .tc-day-modes button,body #templateCardio .tc-weekdays button{width:100%;min-width:0;min-height:44px;font-size:12px;padding:4px;line-height:1.2;background:#22251e;color:#d8dcd4;border:1px solid #33372d;border-radius:9px;white-space:normal;overflow-wrap:anywhere;box-shadow:none}
+body #templateCardio .tc-day-modes button[aria-pressed=true],body #templateCardio .tc-weekdays button[aria-pressed=true]{background:#b7ef45!important;color:#18210b!important;border-color:#b7ef45!important}
+body #templateCardio .tc-schedule small{font-size:11px;color:#a8afa1;line-height:1.35}
