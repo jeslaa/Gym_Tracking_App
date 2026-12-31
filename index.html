@@ -14,33 +14,35 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=139">
-  <link rel="stylesheet" href="mobile.css?v=139">
-  <link rel="stylesheet" href="auth.css?v=139">
-  <link rel="stylesheet" href="language.css?v=139">
-  <script src="i18n.js?v=139" defer></script>
-  <script src="analysis-engine.js?v=139" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=139">
-  <link rel="stylesheet" href="phase2-details.css?v=139">
-  <link rel="stylesheet" href="phase2-volume.css?v=139">
-  <script src="analysis-phase2-engine.js?v=139" defer></script>
-  <script src="phase2-details.js?v=139" defer></script>
-  <script src="phase2-volume.js?v=139" defer></script>
-  <script src="analysis-overview.js?v=139" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=139">
-  <link rel="stylesheet" href="training-phases.css?v=139">
-  <script src="training-phases.js?v=139" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=139">
-  <link rel="stylesheet" href="period-compare.css?v=139">
-  <script src="training-period-engine.js?v=139" defer></script>
-  <script src="period-compare.js?v=139" defer></script>
-  <script src="cardio.js?v=139" defer></script>
-  <link rel="stylesheet" href="template-cardio.css?v=139">
-  <script src="template-cardio.js?v=139" defer></script>
-  <link rel="stylesheet" href="cardio-plans.css?v=139">
-  <script src="cardio-plans.js?v=139" defer></script>
-  <link rel="stylesheet" href="actions.css?v=139">
-  <script src="app.js?v=139" defer></script>
+  <link rel="stylesheet" href="styles.css?v=140">
+  <link rel="stylesheet" href="mobile.css?v=140">
+  <link rel="stylesheet" href="auth.css?v=140">
+  <link rel="stylesheet" href="language.css?v=140">
+  <script src="i18n.js?v=140" defer></script>
+  <script src="analysis-engine.js?v=140" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=140">
+  <link rel="stylesheet" href="phase2-details.css?v=140">
+  <link rel="stylesheet" href="phase2-volume.css?v=140">
+  <script src="analysis-phase2-engine.js?v=140" defer></script>
+  <script src="phase2-details.js?v=140" defer></script>
+  <script src="phase2-volume.js?v=140" defer></script>
+  <script src="analysis-overview.js?v=140" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=140">
+  <link rel="stylesheet" href="training-phases.css?v=140">
+  <script src="training-phases.js?v=140" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=140">
+  <link rel="stylesheet" href="period-compare.css?v=140">
+  <script src="training-period-engine.js?v=140" defer></script>
+  <script src="period-compare.js?v=140" defer></script>
+  <script src="cardio.js?v=140" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=140">
+  <script src="template-cardio.js?v=140" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=140">
+  <script src="cardio-plans.js?v=140" defer></script>
+  <link rel="stylesheet" href="actions.css?v=140">
+  <link rel="stylesheet" href="body-weight.css?v=140">
+  <script src="body-weight-engine.js?v=140" defer></script>
+  <script src="app.js?v=140" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -545,66 +547,61 @@
     </div>
 
     <div id="bodyWeightView" class="view body-weight-view" hidden>
-      <section id="bodyWeightSection" class="card compact-card body-weight-card" aria-labelledby="bodyWeightHeading">
-        <div class="body-weight-topbar">
-          <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka" data-en-aria-label="Back to Garmin" data-en-title="Back">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div>
-            <h2 id="bodyWeightHeading" tabindex="-1"><!--i18n:Body weight-->Kroppsvikt</h2>
-            <p class="categories-subtitle"><!--i18n:Track weight gain and loss over time.-->Följ viktuppgång och viktnedgång över tid.</p>
-          </div>
+      <section id="bodyWeightSection" class="body-weight-page" aria-labelledby="bodyWeightHeading">
+        <button id="bodyWeightBackBtn" class="weight-back" type="button" aria-label="Tillbaka till Garmin" data-en-aria-label="Back to Garmin"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6 9 12 15 18"/></svg>Garmin</button>
+        <div class="weight-heading">
+          <h2 id="bodyWeightHeading" tabindex="-1"><!--i18n:Body weight-->Kroppsvikt</h2>
+          <button id="bodyWeightLogBtn" class="primary" type="button"><!--i18n:+ Log weight-->+ Logga vikt</button>
         </div>
-        <div id="bodyWeightSummary" class="body-weight-summary">
-          <div class="body-weight-stat">
-            <span class="body-weight-stat-label"><!--i18n:Latest-->Senaste</span>
-            <strong id="bodyWeightLatest" class="body-weight-stat-value">–</strong>
-            <span id="bodyWeightLatestDate" class="body-weight-stat-date">–</span>
+        <div id="bodyWeightSummary" class="weight-panel weight-summary">
+          <span class="weight-label"><!--i18n:Latest-->Senaste</span>
+          <strong id="bodyWeightLatest" class="weight-big">–</strong>
+          <small id="bodyWeightLatestDate" class="weight-label">–</small>
+          <div class="weight-metrics">
+            <div><span class="weight-label"><!--i18n:7-day average-->7-dagarssnitt</span><strong id="bodyWeightAverage">–</strong><small id="bodyWeightAverageDetail" class="weight-label"></small></div>
+            <div><span class="weight-label"><!--i18n:Weekly change-->Veckoförändring</span><strong id="bodyWeightChange">–</strong><small id="bodyWeightChangeDetail" class="weight-label"></small></div>
           </div>
-          <div class="body-weight-stat">
-            <span class="body-weight-stat-label"><!--i18n:Since last-->Sedan förra</span>
-            <strong id="bodyWeightChange" class="body-weight-stat-value">–</strong>
-            <span id="bodyWeightChangeDetail" class="body-weight-stat-date">–</span>
-          </div>
+          <button id="bodyWeightInfoBtn" type="button" class="ghost weight-info-btn" aria-expanded="false" aria-controls="bodyWeightMethod" aria-label="Om veckosnitt" data-en-aria-label="About weekly averages">i</button><p id="bodyWeightMethod" class="weight-label weight-method-note" hidden><!--i18n:The last seven calendar days are compared with the previous seven. At least three logged days per week are required; missing weigh-ins are not estimated.-->Senaste sju kalenderdagarna jämförs med föregående sju. Minst tre loggade dagar per vecka krävs; saknade vägningar uppskattas inte.</p>
         </div>
-        <div class="segmented body-weight-range-tabs" role="tablist" aria-label="Välj tidsperiod för viktgrafen" data-en-aria-label="Select weight chart range">
-          <button id="bodyWeightRange1" class="segmented-btn body-weight-range-btn active" type="button" role="tab" data-range-months="1" aria-selected="true"><!--i18n:1 month-->1 månad</button>
-          <button id="bodyWeightRange3" class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="3" aria-selected="false"><!--i18n:3 months-->3 månader</button>
-          <button id="bodyWeightRange6" class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="6" aria-selected="false"><!--i18n:6 months-->6 månader</button>
-        </div>
-        <div id="bodyWeightChart" class="body-weight-chart" role="img" aria-label="Graf över kroppsvikt över tid" data-en-aria-label="Body weight chart over time"></div>
-        <p id="bodyWeightEmpty" class="empty body-weight-empty"><!--i18n:Log your first body weight to see the chart here.-->Logga din första kroppsvikt så visas grafen här.</p>
-        <form id="bodyWeightForm" class="body-weight-form">
-          <div class="field">
-            <label for="bodyWeightDate"><!--i18n:Date-->Datum</label>
-            <input id="bodyWeightDate" name="bodyWeightDate" type="date" required>
+        <section class="weight-panel weight-graph-panel" aria-labelledby="bodyWeightGraphHeading">
+          <h3 id="bodyWeightGraphHeading"><!--i18n:Weight trend-->Viktutveckling</h3>
+          <div class="weight-periods" role="group" aria-label="Välj period" data-en-aria-label="Choose period">
+            <button type="button" data-weight-range="1" aria-pressed="false"><!--i18n:1 mo-->1 mån</button>
+            <button type="button" data-weight-range="3" aria-pressed="true"><!--i18n:3 mo-->3 mån</button>
+            <button type="button" data-weight-range="6" aria-pressed="false"><!--i18n:6 mo-->6 mån</button>
+            <button type="button" data-weight-range="0" aria-pressed="false"><!--i18n:All-->Alla</button>
           </div>
-          <div class="field">
-            <label for="bodyWeightInput"><!--i18n:Weight (kg)-->Vikt (kg)</label>
-            <input id="bodyWeightInput" name="bodyWeightKg" type="text" inputmode="decimal" placeholder="T.ex. 82,5" autocomplete="off" required data-en-placeholder="E.g. 82.5">
+          <div id="bodyWeightLegend" class="weight-legend"><span><i class="weight-raw-swatch"></i><!--i18n:Logged weight-->Loggad vikt</span><span><i class="weight-trend-swatch"></i><!--i18n:7-day average-->7-dagarssnitt</span></div>
+          <div id="bodyWeightChart" class="weight-trend-chart"></div>
+          <p id="bodyWeightEmpty" class="weight-label"></p>
+          <div id="bodyWeightPointControls" class="weight-point-controls" hidden>
+            <button id="bodyWeightPointPrev" type="button" class="ghost" aria-label="Föregående mätning" data-en-aria-label="Previous measurement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12 15 18"/></svg></button>
+            <span id="bodyWeightPointLabel" aria-live="polite"></span>
+            <button id="bodyWeightPointNext" type="button" class="ghost" aria-label="Nästa mätning" data-en-aria-label="Next measurement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 15 12 9 18"/></svg></button>
           </div>
-          <button id="bodyWeightSave" class="primary body-weight-save" type="submit"><!--i18n:Save-->Spara</button>
-        </form>
-        <p id="bodyWeightError" class="muted body-weight-status" aria-live="polite"></p>
-        <div class="body-weight-history-wrap">
-          <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="Visa historik" data-en-aria-label="Show history">
-            <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading"><!--i18n:History-->Historik</span>
-            <span id="bodyWeightHistoryCount" class="body-weight-history-count history-count"></span>
-            <span class="body-weight-history-chevron history-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          </button>
-          <p id="bodyWeightHistoryLatestSummary" class="muted body-weight-history-latest-summary history-latest-summary"></p>
-          <div id="bodyWeightHistoryContent" class="body-weight-history-content history-content" hidden>
-            <ul id="bodyWeightHistory" class="body-weight-history"></ul>
-            <p id="bodyWeightHistoryStatus" class="muted body-weight-history-status history-status" aria-live="polite"></p>
-            <div id="bodyWeightHistorySentinel" class="body-weight-history-sentinel history-sentinel" aria-hidden="true"></div>
-            <div class="button-row wrap body-weight-history-actions history-actions">
-              <button id="bodyWeightHistoryMoreBtn" class="ghost" type="button" hidden><!--i18n:Show more-->Visa fler</button>
-              <button id="bodyWeightHistoryAllBtn" class="ghost" type="button" hidden><!--i18n:Show all-->Visa alla</button>
-              <button id="bodyWeightHistoryCollapseBtn" class="ghost" type="button"><!--i18n:Collapse-->Fäll ihop</button>
-            </div>
+          <div id="bodyWeightPeriodSummary" class="weight-period-summary"></div>
+        </section>
+        <section class="weight-panel weight-history-panel">
+          <button id="bodyWeightHistoryToggle" class="weight-history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent"><strong><!--i18n:History-->Historik</strong><small id="bodyWeightHistoryCount"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 12 15 18 9"/></svg></button>
+          <p id="bodyWeightHistoryLatestSummary" class="weight-label"></p>
+          <div id="bodyWeightHistoryContent" hidden>
+            <ul id="bodyWeightHistory" class="weight-history-list"></ul>
+            <div class="weight-history-pager"><button id="bodyWeightHistoryPrevBtn" class="btn-ghost" type="button"><!--i18n:Newer-->Nyare</button><span id="bodyWeightHistoryStatus" aria-live="polite"></span><button id="bodyWeightHistoryMoreBtn" class="btn-ghost" type="button"><!--i18n:Older-->Äldre</button></div>
           </div>
-        </div>
+        </section>
       </section>
+      <dialog id="bodyWeightDialog" class="weight-dialog" aria-labelledby="bodyWeightDialogTitle">
+        <div class="weight-dialog-inner">
+          <div class="weight-dialog-title"><h2 id="bodyWeightDialogTitle"><!--i18n:Log weight-->Logga vikt</h2><button id="bodyWeightDialogClose" type="button" class="btn-ghost" aria-label="Stäng" data-en-aria-label="Close">×</button></div>
+          <form id="bodyWeightForm">
+            <label for="bodyWeightDate"><!--i18n:Date-->Datum</label><input id="bodyWeightDate" type="date" required>
+            <label for="bodyWeightInput"><!--i18n:Weight (kg)-->Vikt (kg)</label><input id="bodyWeightInput" type="text" inputmode="decimal" autocomplete="off" placeholder="T.ex. 82,5" data-en-placeholder="E.g. 82.5" required>
+            <p id="bodyWeightError" role="alert"></p>
+            <button id="bodyWeightSave" type="submit" class="primary"><!--i18n:Save-->Spara</button>
+            <button id="bodyWeightDeleteBtn" type="button" class="danger" hidden><!--i18n:Delete weight-->Ta bort vikt</button>
+          </form>
+        </div>
+      </dialog>
     </div>
 
     <div id="exerciseView" class="view exercise-view" hidden>
