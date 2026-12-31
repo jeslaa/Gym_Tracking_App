@@ -257,3 +257,29 @@ body #quickLogDialog .quick-log-clock-sticky .log-clock{margin:0!important}
   body #quickLogDialog .quick-log-clock-sticky .log-clock-reset{grid-row:1!important;grid-column:2!important}
   body #quickLogDialog .quick-log-clock-sticky .log-clock-toggle{grid-row:1!important;grid-column:3!important}
 }
+
+/* Optional per-set RIR and an unobtrusive comparable reference. */
+.set-row .set-extra{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin-top:8px;padding-top:5px;border-top:1px solid #30362a}
+body #quickLogDialog #quickLogSets .set-extra{grid-column:1/-1;margin-top:0}
+.set-row .set-reference{min-width:0;color:#aab1a2;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.set-row .set-rir-label{display:flex;align-items:center;gap:6px;color:#aab1a2;font-size:11px;font-weight:650;flex:0 0 auto}
+.set-row .set-rir-label .set-rir{width:63px!important;min-width:63px!important;height:33px!important;min-height:33px!important;padding:4px 6px!important;font-size:13px!important;border-radius:8px!important;background:#22261e!important;color:#f3f5ef!important}
+.training-detail-set-rir{display:block;color:#aab1a2;font-weight:500;font-size:10px}
+.set-progress-comparison{margin:12px 0;padding:10px;border:1px solid #30362a;border-radius:12px;background:#151811;min-width:0}
+.set-progress-comparison[hidden]{display:none!important}
+.set-progress-comparison summary{cursor:pointer;font-size:14px;font-weight:650;min-height:30px;line-height:30px}
+.set-progress-context,.set-progress-help{font-size:11px;line-height:1.4;color:#aab1a2;margin:6px 0}
+.set-progress-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 22px;gap:5px;align-items:center;text-align:left;padding:7px 0;border-bottom:1px solid #30362a;font-size:11px;font-variant-numeric:tabular-nums}
+.set-progress-row>span,.set-progress-row>strong{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.set-progress-head{font-size:10px;color:#aab1a2}
+.set-progress-before{color:#aab1a2}
+.set-progress-after{color:#f3f5ef}
+.set-progress-direction{font-size:16px;text-align:center;color:#aab1a2}
+.set-progress-direction.up{color:#b7ef45}.set-progress-direction.down{color:#ff9d8a}
+.set-history-details{margin-top:8px;border-top:1px solid #30362a;padding-top:5px}
+.set-history-details summary{font-size:12px}
+.set-history-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#aab1a2}
+.set-history-label select{width:auto;min-width:100px;height:36px;min-height:36px;padding:4px 8px}
+.set-history-list{display:grid;gap:2px}
+.set-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #30362a;font-size:11px;color:#aab1a2}
+.set-history-row strong{color:#f3f5ef;text-align:right;font-size:12px}

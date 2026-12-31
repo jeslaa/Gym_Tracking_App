@@ -9,7 +9,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='120';
+  const APP_VERSION='121';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -58,6 +58,16 @@
   const DATA_OWNER_KEY = profileKey(PRIMARY_OWNER_KEY);
   const HISTORY_BATCH_SIZE = 20;
   const MUSCLE_GROUPS = ['Bröst', 'Rygg', 'Ben', 'Axlar', 'Biceps', 'Triceps', 'Mage', 'Övrigt'];
+  const MUSCLE_REGIONS = {
+    'Bröst': ['Övre bröst', 'Mellersta bröst', 'Nedre bröst'],
+    'Rygg': ['Lats', 'Övre rygg', 'Nedre rygg'],
+    'Ben': ['Framsida lår', 'Baksida lår', 'Säte', 'Vader', 'Adduktorer'],
+    'Axlar': ['Främre axel', 'Sida axel', 'Bakre axel'],
+    'Biceps': ['Biceps', 'Brachialis', 'Brachioradialis'],
+    'Triceps': ['Långa huvudet', 'Laterala huvudet', 'Mediala huvudet'],
+    'Mage': ['Framsida bål', 'Sida bål'],
+    'Övrigt': ['Underarmar', 'Höftböjare', 'Nacke'],
+  };
   const DB_NAME = profileKey('gymlogg-db');
   const DB_VERSION = 1;
   const $ = (id) => document.getElementById(id);
@@ -380,6 +390,26 @@
     return inferMuscleFromName(exerciseName) || 'Övrigt';
   }
 
+  function normalizeMuscleRegion(value, muscle) {
+    return typeof value === 'string' && (MUSCLE_REGIONS[muscle] || []).includes(value) ? value : '';
+  }
+
+  function refreshMuscleRegionSelect(regionSelect, muscleSelect, nameInput, selected = regionSelect?.value) {
+    if (!regionSelect) return;
+    const group = normalizeMuscle(muscleSelect?.value, nameInput?.value);
+    const previous = normalizeMuscleRegion(selected, group);
+    regionSelect.replaceChildren(new Option('Ej angivet', ''),
+      ...(MUSCLE_REGIONS[group] || []).map(region => new Option(region, region)));
+    regionSelect.value = previous;
+  }
+
+  function bindMuscleRegionSelect(regionSelect, muscleSelect, nameInput) {
+    const refresh = () => refreshMuscleRegionSelect(regionSelect, muscleSelect, nameInput);
+    muscleSelect?.addEventListener('change', refresh);
+    nameInput?.addEventListener('input', refresh);
+    refresh();
+  }
+
   function normalizeNote(value) {
     return String(value ?? '').trim().slice(0, 500);
   }
@@ -404,8 +434,8 @@
     if (!field && noteEl) {
       const wrap = document.createElement('div');
       wrap.className = 'field rir-field';
-      wrap.innerHTML = `<label for="${id}">RIR (reps kvar) · valfritt</label>
-        <select id="${id}" name="${id}" class="rir-select" aria-label="RIR, reps kvar efter passet, valfritt">
+      wrap.innerHTML = `<label for="${id}">RIR för övningen · valfritt</label>
+        <select id="${id}" name="${id}" class="rir-select" aria-label="RIR för övningen, valfritt">
           <option value="">Ej angiven</option>
           ${[0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5].map((v) =>
             `<option value="${v}">${String(v).replace('.', ',')}${v === 5 ? '+' : ''}</option>`).join('')}
@@ -413,6 +443,11 @@
       const noteWrap = noteEl.closest('.field') || noteEl;
       noteWrap.parentNode?.insertBefore(wrap, noteWrap);
       field = $(id);
+    }
+    if (field) {
+      const current=normalizeRir(field.value);
+      field.replaceChildren(new Option('Ej angiven',''), ...Array.from({length:21},(_,i)=>new Option(String(i/2).replace('.',','),String(i/2))));
+      field.value=current===null?'':String(current);
     }
     return field;
   }
@@ -648,10 +683,13 @@
       // A re-save from the prefilled form repeats the earlier sets (maybe
       // with sets added/removed): the latest snapshot is the whole pass.
       // Otherwise two partial logs the same day are one pass with all sets.
-      existing.sets = (setsArePrefix(existing.sets, workout.sets)
-        || setsArePrefix(workout.sets, existing.sets))
-        ? workout.sets.map((set) => ({ ...set }))
-        : [...existing.sets, ...workout.sets.map((set) => ({ ...set }))];
+      const sameSnapshot = setsArePrefix(existing.sets, workout.sets) || setsArePrefix(workout.sets, existing.sets);
+      existing.sets = sameSnapshot ? workout.sets.map((set,index)=>{
+        const prior=existing.sets[index];
+        return {...set,...(prior && prior.reps===set.reps && prior.weight===set.weight && set.rir===undefined && prior.rir!==undefined?{rir:prior.rir}:{})};
+      }) : [...existing.sets, ...workout.sets.map((set) => ({ ...set }))];
+      if (sameSnapshot && workout.templateId) Object.assign(existing,workoutTemplateContext(workout));
+      else if (!sameSnapshot && existing.templateId!==workout.templateId) { delete existing.templateId; delete existing.templateName; }
       if (normalizeNote(workout.note)) existing.note = normalizeNote(workout.note);
       if (normalizeRir(workout.rir) !== null) existing.rir = normalizeRir(workout.rir);
     }
@@ -670,6 +708,18 @@
     return plan?.setCounts && Object.hasOwn(plan.setCounts, id) ? plan.setCounts[id] : null;
   }
 
+  function sanitizeSet(set) {
+    const rir=normalizeRir(set.rir);
+    return {reps:Number(set.reps),weight:Number(set.weight),...(rir!==null?{rir}:{})};
+  }
+
+  function workoutTemplateContext(value) {
+    // Mallen kan ha raderats senare; historiska pass behåller sitt id.
+    const id=typeof value?.templateId==='string' && value.templateId.length<=128?value.templateId:'';
+    const name=typeof value?.templateName==='string'?value.templateName.trim().slice(0,80):'';
+    return id?{templateId:id,...(name?{templateName:name}:{})}:{};
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error('Ogiltig data');
@@ -685,10 +735,13 @@
       if (exerciseIds.has(id)) continue;
       exerciseIds.add(id);
       const exerciseNote = normalizeNote(item.note ?? item.exerciseNote ?? item.permanentNote);
+      const muscle = normalizeMuscle(item.muscle, name);
+      const muscleRegion = normalizeMuscleRegion(item.muscleRegion, muscle);
       exercises.push({
         id,
         name,
-        muscle: normalizeMuscle(item.muscle, name),
+        muscle,
+        ...(muscleRegion ? { muscleRegion } : {}),
         favorite: item.favorite === true,
         order: item.order === null || item.order === undefined || item.order === ''
           ? null : (Number.isFinite(Number(item.order)) ? Number(item.order) : null),
@@ -704,10 +757,10 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(item.sets)) continue;
       const sets = item.sets
         .filter(isPlainObject)
-        .map((set) => ({ reps: Number(set.reps), weight: Number(set.weight) }))
+        .map(sanitizeSet)
         .filter((set) => Number.isInteger(set.reps) && set.reps > 0 && Number.isFinite(set.weight) && set.weight >= 0);
       if (!sets.length) continue;
-      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets };
+      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets, ...workoutTemplateContext(item) };
       const note = normalizeNote(item.note);
       if (note) workout.note = note;
       const rir = normalizeRir(item.rir);
@@ -756,7 +809,7 @@
       for (const item of Array.isArray(rawDraft.draftWorkouts) ? rawDraft.draftWorkouts : []) {
         if (!isPlainObject(item) || !draftIds.has(String(item.exerciseId)) || draftSeen.has(String(item.exerciseId))) continue;
         const sets = (Array.isArray(item.sets) ? item.sets : []).filter(isPlainObject)
-          .map(set => ({ reps: Number(set.reps), weight: Number(set.weight) }))
+          .map(sanitizeSet)
           .filter(set => Number.isInteger(set.reps) && set.reps > 0 && set.reps <= 1000 && Number.isFinite(set.weight) && set.weight >= 0 && set.weight <= 2000).slice(0,100);
         if (!sets.length) continue;
         draftSeen.add(String(item.exerciseId));
@@ -834,6 +887,8 @@
   function compactExercise(exercise) {
     const created = Date.parse(exercise.createdAt);
     const record = { i: exercise.id, n: exercise.name, m: normalizeMuscle(exercise.muscle, exercise.name) };
+    const region = normalizeMuscleRegion(exercise.muscleRegion, record.m);
+    if (region) record.g = region;
     if (exercise.favorite) record.f = 1;
     if (Number.isFinite(exercise.order)) record.o = exercise.order;
     if (Number.isFinite(created)) record.c = created;
@@ -847,12 +902,14 @@
       i: workout.id,
       x: workout.exerciseId,
       d: workout.date,
-      s: workout.sets.map((set) => [set.reps, set.weight]),
+      s: workout.sets.map((set) => normalizeRir(set.rir)===null?[set.reps,set.weight]:[set.reps,set.weight,normalizeRir(set.rir)]),
     };
     const note = normalizeNote(workout.note);
     if (note) record.n = note;
     const rir = normalizeRir(workout.rir);
     if (rir !== null) record.r = rir;
+    if (workout.templateId) record.t = workout.templateId;
+    if (workout.templateName) record.q = workout.templateName;
     return record;
   }
 
@@ -874,6 +931,7 @@
         id: item.i,
         name: item.n,
         muscle: item.m || '',
+        muscleRegion: item.g,
         favorite: item.f === 1,
         order: item.o,
         note: item.p,
@@ -885,9 +943,10 @@
         date: item.d,
         note: item.n,
         rir: item.r,
+        templateId: item.t, templateName: item.q,
         sets: Array.isArray(item.s)
           ? item.s.map((set) => Array.isArray(set)
-            ? { reps: set[0], weight: set[1] }
+            ? { reps: set[0], weight: set[1], rir: set[2] }
             : set)
           : [],
       })),
@@ -1167,6 +1226,31 @@
     return exerciseWorkouts(exerciseId)[0] || null;
   }
 
+  function comparableWorkout(exerciseId, beforeDate, templateId=null) {
+    const candidates=exerciseWorkouts(exerciseId).filter(w=>!beforeDate||w.date<beforeDate);
+    const same=templateId?candidates.find(w=>w.templateId===templateId):null;
+    return {workout:same||candidates[0]||null,sameTemplate:Boolean(same)};
+  }
+
+  function setRir(set,workout) {
+    return normalizeRir(set?.rir) ?? normalizeRir(workout?.rir);
+  }
+  function setResultText(set,workout) {
+    if (!set) return '–';
+    const rir=setRir(set,workout);
+    return `${formatKg(set.weight)} × ${set.reps}${rir!==null?' · '+formatRir(rir):''}`;
+  }
+  function compareSetScore(current,previous,currentWorkout,previousWorkout) {
+    if (!current||!previous) return null;
+    const aRir=setRir(current,currentWorkout),bRir=setRir(previous,previousWorkout);
+    // Compare effort only when both values are known; never reward someone
+    // simply for starting to log RIR.
+    const comparableRir=aRir!==null&&bRir!==null;
+    const a=progressionScore(current.weight,current.reps,comparableRir?aRir:0);
+    const b=progressionScore(previous.weight,previous.reps,comparableRir?bRir:0);
+    return {delta:a-b,rirComparable:comparableRir};
+  }
+
   function workoutForDate(exerciseId, date) {
     return data.workouts.find((workout) => workout.exerciseId === exerciseId && workout.date === date) || null;
   }
@@ -1187,16 +1271,16 @@
 
   function estimatedOneRm(workout) {
     return workout.sets.reduce((best, set) =>
-      Math.max(best, progressionScore(set.weight, set.reps, workout.rir)), 0);
+      Math.max(best, progressionScore(set.weight, set.reps, setRir(set,workout))), 0);
   }
 
   function bestSetByOneRm(workout) {
     let best = null;
     for (const set of workout.sets) {
-      const estimate = progressionScore(set.weight, set.reps, workout.rir);
+      const estimate = progressionScore(set.weight, set.reps, setRir(set,workout));
       if (!best || estimate > best.estimate
         || (estimate === best.estimate && set.reps > best.reps)) {
-        best = { ...set, estimate };
+        best = { ...set, estimate, effectiveRir:setRir(set,workout) };
       }
     }
     return best;
@@ -1222,7 +1306,7 @@
 
   function formatSets(workout) {
     return workout.sets
-      .map((set) => `${set.reps}×${numberFormat.format(set.weight)} kg`)
+      .map((set) => `${set.reps}×${numberFormat.format(set.weight)} kg${normalizeRir(set.rir)!==null?' ('+formatRir(set.rir)+')':''}`)
       .join(' · ');
   }
 
@@ -1393,15 +1477,22 @@
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6);
     const start = localDateString(monday); const end = localDateString(sunday);
-    const totals = new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0, volume: 0 }]));
+    const totals = new Map(MUSCLE_GROUPS.map((group) => [group, { sets: 0, volume: 0, regions: new Map() }]));
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     for (const workout of data.workouts) {
       if (workout.date < start || workout.date > end) continue;
       const exercise = byId.get(workout.exerciseId);
       if (!exercise) continue;
-      const total = totals.get(normalizeMuscle(exercise.muscle, exercise.name));
+      const group = normalizeMuscle(exercise.muscle, exercise.name);
+      const total = totals.get(group);
+      const volume = workoutVolume(workout);
       total.sets += workout.sets.length;
-      total.volume += workoutVolume(workout);
+      total.volume += volume;
+      const region = normalizeMuscleRegion(exercise.muscleRegion, group);
+      const detail = total.regions.get(region) || { sets: 0, volume: 0 };
+      detail.sets += workout.sets.length;
+      detail.volume += volume;
+      total.regions.set(region, detail);
     }
     return totals;
   }
@@ -1410,6 +1501,7 @@
     // Recurring weekday assignments constitute the plan for the current
     // Monday–Sunday week. An unscheduled template is not counted twice.
     const totals = new Map(MUSCLE_GROUPS.map(group => [group, 0]));
+    const regions = new Map(MUSCLE_GROUPS.map(group => [group, new Map()]));
     const exercises = new Map(data.exercises.map(exercise => [exercise.id, exercise]));
     const latest = new Map();
     for (const workout of data.workouts) {
@@ -1428,9 +1520,12 @@
         const count = explicit || latest.get(id)?.sets.length || 3;
         const group = normalizeMuscle(exercise.muscle, exercise.name);
         totals.set(group, totals.get(group) + count * days);
+        const region = normalizeMuscleRegion(exercise.muscleRegion, group);
+        const details = regions.get(group);
+        details.set(region, (details.get(region) || 0) + count * days);
       }
     }
-    return { totals, scheduledPasses, autoExercises };
+    return { totals, regions, scheduledPasses, autoExercises };
   }
 
   function renderWeeklySummary() {
@@ -1444,25 +1539,44 @@
     const plannedTotal = [...plan.totals.values()].reduce((sum, sets) => sum + sets, 0);
     const hasPlan = plan.scheduledPasses > 0;
     const maxSets = Math.max(1, ...MUSCLE_GROUPS.map(group => Math.max(totals.get(group).sets, plan.totals.get(group))));
+    const openRegions = new Set([...target.querySelectorAll('.weekly-region-group[open]')].map(element => element.dataset.regionGroup));
     target.innerHTML = `<div class="weekly-compare-head"><span>Muskelgrupp</span><span>Loggat</span><span>Planerat</span></div>` +
       MUSCLE_GROUPS.map(group => {
         const actual = totals.get(group), planned = plan.totals.get(group);
         const actualWidth = Math.round(actual.sets / maxSets * 100);
         const plannedWidth = Math.round(planned / maxSets * 100);
-        return `<div class="weekly-compare-row" data-weekly-group="${escapeHtml(group)}">
-          <span class="weekly-compare-name">${escapeHtml(group)}<small>${escapeHtml(formatKg(actual.volume))}</small></span>
+        const expandable = actual.sets > 0 || planned > 0;
+        const rowTag = expandable ? 'summary' : 'div';
+        const row = `<${rowTag} class="weekly-compare-row" data-weekly-group="${escapeHtml(group)}">
+          <span class="weekly-compare-name">${escapeHtml(group)}${expandable ? '<span class="weekly-region-chevron" aria-hidden="true">⌄</span>' : ''}<small>${escapeHtml(formatKg(actual.volume))}</small></span>
           <strong class="weekly-compare-actual">${actual.sets}<small> set</small></strong>
           <span class="weekly-compare-plan">${hasPlan ? planned + '<small> set</small>' : '–'}</span>
           <span class="weekly-compare-track" aria-hidden="true">
             <span class="weekly-compare-planned-bar" style="width:${plannedWidth}%"></span>
             <span class="weekly-compare-actual-bar" style="width:${actualWidth}%"></span>
           </span>
-        </div>`;
+        </${rowTag}>`;
+        if (!expandable) return row;
+        const details = [...MUSCLE_REGIONS[group], ''].map(region => {
+          const logged = actual.regions.get(region)?.sets || 0;
+          const plannedSets = plan.regions.get(group).get(region) || 0;
+          if (!logged && !plannedSets) return '';
+          return `<div class="weekly-region-row" data-weekly-region="${escapeHtml(region)}">
+            <span>${escapeHtml(region || 'Ej angivet')}</span>
+            <strong>${logged}<small> set</small></strong>
+            <span>${hasPlan ? plannedSets + '<small> set</small>' : '–'}</span>
+          </div>`;
+        }).join('');
+        return `<details class="weekly-region-group" data-region-group="${escapeHtml(group)}"${openRegions.has(group) ? ' open' : ''}>
+          ${row}<div class="weekly-region-rows">${details}</div>
+        </details>`;
       }).join('');
     if (summary) {
       summary.textContent = hasPlan ? `${actualSets} av ${plannedTotal} set loggade` : `${actualSets} set loggade`;
       summary.hidden = false;
     }
+    const regionNote = $('weeklyRegionNote');
+    if (regionNote) regionNote.hidden = !actualSets && !plannedTotal;
     const note = $('weeklyPlanNote');
     if (note) {
       note.innerHTML = hasPlan
@@ -1980,9 +2094,9 @@
       if (!best) continue;
       let point;
       if (currentMetric === 'volume') {
-        point = { date: workout.date, value: workoutVolume(workout), weight: best.weight, reps: best.reps, score: best.estimate };
+        point = { date: workout.date, value: workoutVolume(workout), weight: best.weight, reps: best.reps, score: best.estimate, rir:best.effectiveRir };
       } else { // 'strength' (Vikt + reps): combined score of the best set
-        point = { date: workout.date, value: best.estimate, weight: best.weight, reps: best.reps, score: best.estimate };
+        point = { date: workout.date, value: best.estimate, weight: best.weight, reps: best.reps, score: best.estimate, rir:best.effectiveRir };
       }
       const previous = byDate.get(workout.date);
       if (!previous) {
@@ -1990,7 +2104,7 @@
       } else if (currentMetric === 'volume') {
         byDate.set(workout.date, {
           ...previous, value: previous.value + point.value,
-          ...(point.score > previous.score ? { weight: point.weight, reps: point.reps, score: point.score } : {}),
+          ...(point.score > previous.score ? { weight: point.weight, reps: point.reps, score: point.score, rir:point.rir } : {}),
         });
       } else if (point.value > previous.value
         || (point.value === previous.value && point.score > previous.score)) {
@@ -2183,8 +2297,8 @@
   function progressionInsight(exercise, points) {
     const latestWorkoutForExercise = latestWorkout(exercise.id);
     const best = latestWorkoutForExercise ? bestSetByOneRm(latestWorkoutForExercise) : null;
-    const rirText = latestWorkoutForExercise && normalizeRir(latestWorkoutForExercise.rir) !== null
-      ? `, ${formatRir(latestWorkoutForExercise.rir)}` : '';
+    const rirText = best?.effectiveRir !== null && best?.effectiveRir !== undefined
+      ? `, ${formatRir(best.effectiveRir)}` : '';
     const base = best
       ? `Bästa set senast: ${formatWeightReps(best)}${rirText}${best.weight > 0 ? ` ≈ ${formatKg(best.estimate)} 1RM` : ''}.`
       : '';
@@ -2203,8 +2317,63 @@
     return `${base} Trend: ${trendText}. ${advice}`.trim();
   }
 
+  function renderIndividualSetProgress(exercise) {
+    const section=$('setProgressComparison'), content=$('setProgressContent');
+    if(!section||!content)return;
+    const latest=exercise?latestWorkout(exercise.id):null;
+    section.hidden=!latest;
+    if(!latest){content.innerHTML='';return;}
+    const reference=comparableWorkout(exercise.id,latest.date,latest.templateId);
+    const previous=reference.workout;
+    const currentLabel=latest.templateName? ' · '+latest.templateName:'';
+    const oldName=previous?.templateName?' · '+previous.templateName:'';
+    const context=reference.sameTemplate?'Jämför med samma passmall':latest.templateId?'Ingen tidigare logg i samma mall – jämför senaste övningspasset':'Jämför senaste två övningspassen';
+    const count=Math.max(latest.sets.length,previous?.sets.length||0);
+    const rows=Array.from({length:count},(_,index)=>{
+      const now=latest.sets[index],before=previous?.sets[index];
+      const cmp=compareSetScore(now,before,latest,previous);
+      const direction=cmp&&Math.abs(cmp.delta)>.00001?(cmp.delta>0?'up':'down'):'flat';
+      const arrow=direction==='up'?'↑':direction==='down'?'↓':'–';
+      return `<div class="set-progress-row" data-set-progress-index="${index+1}">
+        <span class="set-progress-index">${index+1}</span>
+        <span class="set-progress-before">${escapeHtml(setResultText(before,previous))}</span>
+        <strong class="set-progress-after">${escapeHtml(setResultText(now,latest))}</strong>
+        <span class="set-progress-direction ${direction}" aria-label="${direction==='up'?'Progression':direction==='down'?'Lägre prestation':'Oförändrat eller ej jämförbart'}">${arrow}</span>
+      </div>`;
+    }).join('');
+    const all=exerciseWorkouts(exercise.id);
+    // Keep comparisons within the selected workout type when there is a known
+    // template history; use all sessions for legacy logs.
+    const history=latest.templateId ? all.filter(w=>w.templateId===latest.templateId) : all;
+    const historyCount=Math.max(1,...history.map(w=>w.sets.length));
+    const previousState=content.dataset.exercise===exercise.id;
+    const expanded=previousState&&content.querySelector('.set-history-details')?.open;
+    const selected=previousState?Number(content.querySelector('.set-history-select')?.value)||0:0;
+    const historyIndex=Math.min(selected,historyCount-1);
+    content.dataset.exercise=exercise.id;
+    if(!previousState)section.open=false;
+    content.innerHTML=`<p class="set-progress-context">${escapeHtml(previous?context:'Logga ett pass till för att jämföra.')}</p>
+      <div class="set-progress-row set-progress-head"><span>Set</span><span>${previous?escapeHtml(formatDayMonth(previous.date)+oldName):'Förra'}</span><span>${escapeHtml(formatDayMonth(latest.date)+currentLabel)}</span><span></span></div>${rows}
+      <p class="set-progress-help">Set jämförs i ordning. RIR ingår när det finns i båda seten.</p>
+      <details class="set-history-details" ${expanded?'open':''}>
+        <summary>Historik per set</summary>
+        <label class="set-history-label">Välj set <select class="set-history-select" aria-label="Välj set för historik">${Array.from({length:historyCount},(_,i)=>`<option value="${i}" ${i===historyIndex?'selected':''}>Set ${i+1}</option>`).join('')}</select></label>
+        <p class="set-progress-help">${latest.templateId?'Samma passmall':'Alla pass'} · senaste 5 med detta set</p>
+        <div class="set-history-list"></div>
+      </details>`;
+    const select=content.querySelector('.set-history-select'), list=content.querySelector('.set-history-list');
+    const renderHistoryRows=()=>{
+      const index=Number(select.value);
+      const points=history.filter(w=>w.sets[index]).slice(0,5);
+      list.innerHTML=points.map(w=>`<div class="set-history-row"><span>${escapeHtml(formatDate(w.date))}</span><strong>${escapeHtml(setResultText(w.sets[index],w))}</strong></div>`).join('') || '<p class="muted">Inga set loggade ännu.</p>';
+    };
+    select.addEventListener('change',renderHistoryRows);
+    renderHistoryRows();
+  }
+
   function renderProgression() {
     renderMetricButtons();
+    renderIndividualSetProgress(selectedExercise());
     renderPrSummary();
     const exercise = selectedExercise();
     const points = exercise ? progressionPoints(exercise.id, metric) : [];
@@ -2518,8 +2687,10 @@
       const points = progressionPoints(exercise.id, 'strength');
       if (!points.length) return null;
       const latest = points[points.length - 1];
-      const previous = points.length > 1 ? points[points.length - 2] : null;
-      return { exercise, latest, previous };
+      const latestLog=workoutForDate(exercise.id,latest.date);
+      const reference=comparableWorkout(exercise.id,latest.date,latestLog?.templateId);
+      const previous=reference.workout?points.find(p=>p.date===reference.workout.date)||null:null;
+      return { exercise, latest, previous, sameTemplate:reference.sameTemplate };
     }).filter(Boolean);
     entries.sort((a, b) => b.latest.date.localeCompare(a.latest.date)
       || ((b.previous ? b.latest.value - b.previous.value : 0)
@@ -2528,8 +2699,10 @@
     return entries.slice(0, limit);
   }
 
-  function progressionRowHtml(prefix, dataAttribute, { exercise, latest, previous }) {
-    const change = previous ? (latest.weight === previous.weight
+  function progressionRowHtml(prefix, dataAttribute, { exercise, latest, previous, sameTemplate }) {
+    const rirOnly=previous&&latest.weight===previous.weight&&latest.reps===previous.reps
+      && latest.rir!==null&&latest.rir!==undefined&&previous.rir!==null&&previous.rir!==undefined&&latest.rir!==previous.rir;
+    const change = previous ? (rirOnly ? 'RIR '+(latest.rir>previous.rir?'+':'')+numberFormat.format(latest.rir-previous.rir) : latest.weight === previous.weight
       ? formatSigned(latest.reps - previous.reps, Math.abs(latest.reps - previous.reps) === 1 ? 'rep' : 'reps')
       : formatWeightRepsChange(previous, latest)) : 'Första passet';
     const direction = !previous ? 'is-first'
@@ -2539,7 +2712,7 @@
         ${progressIconPlate(`${prefix}-icon`)}
         <span class="${prefix}-main">
           <strong class="${prefix}-name">${escapeHtml(exercise.name)}</strong>
-          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))}</span>
+          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))}${sameTemplate?' · Samma mall':''}</span>
         </span>
         <span class="${prefix}-change ${direction}">${escapeHtml(change)}</span>
         ${circleChevron(`${prefix}-chevron`)}
@@ -2612,7 +2785,8 @@
     const setTotal = workouts.reduce((sum, workout) => sum + workout.sets.length, 0);
     const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
     $('trainingDetailTitle').textContent = formatDate(date);
-    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${setTotal} arbetsset · ${formatKg(volume)}`;
+    const templateNames=[...new Set(workouts.map(w=>w.templateName).filter(Boolean))];
+    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${setTotal} arbetsset · ${formatKg(volume)}${templateNames.length===1?' · '+templateNames[0]:''}`;
     $('trainingDetailList').innerHTML = workouts.map(workout => {
       const exercise = byId.get(workout.exerciseId);
       const note = normalizeNote(workout.note), rir = formatRir(workout.rir);
@@ -2621,7 +2795,7 @@
         <p class="training-detail-muscle">${escapeHtml(normalizeMuscle(exercise.muscle,exercise.name))}${rir ? ' · ' + escapeHtml(rir) : ''}</p>
         <div class="training-detail-sets">
           <div class="training-detail-set heading"><span>Set</span><span>Vikt</span><span>Reps</span></div>
-          ${workout.sets.map((set,index)=>`<div class="training-detail-set"><span>${index+1}</span><strong>${escapeHtml(formatKg(set.weight))}</strong><strong>${set.reps}</strong></div>`).join('')}
+          ${workout.sets.map((set,index)=>`<div class="training-detail-set"><span>${index+1}</span><strong>${escapeHtml(formatKg(set.weight))}</strong><strong>${set.reps}${setRir(set,workout)!==null?`<small class="training-detail-set-rir">${escapeHtml(formatRir(setRir(set,workout)))}</small>`:''}</strong></div>`).join('')}
         </div>
         ${note ? `<p class="training-detail-note">${escapeHtml(note)}</p>` : ''}
       </article>`;
@@ -2842,11 +3016,23 @@
     }
   }
 
+  const setReferenceByContainer = new WeakMap();
+  function setRirOptions(value) {
+    const current=normalizeRir(value);
+    const options=Array.from({length:21},(_,i)=>i/2);
+    return '<option value="">–</option>'+options.map(rir=>`<option value="${rir}" ${rir===current?'selected':''}>${numberFormat.format(rir)}</option>`).join('');
+  }
+
   function renumberSets(container = els.setsContainer) {
     if (!container) return;
     [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
       row.querySelector('.set-number').textContent = `Set ${number}`;
+      const rirControl=row.querySelector('.set-rir');
+      if(rirControl) rirControl.setAttribute('aria-label',`RIR för set ${number} (valfritt)`);
+      const reference=row.querySelector('.set-reference');
+      const prior=setReferenceByContainer.get(container);
+      if(reference) reference.textContent=prior?.sets[index]?`Förra: ${setResultText(prior.sets[index],prior)}`:'Förra: –';
       row.querySelector('.set-check')?.setAttribute('aria-label', 'Markera set ' + number + ' klart och starta vilan');
       row.querySelector('.remove-set-btn')
         .setAttribute('aria-label', `Ta bort set ${number}`);
@@ -2909,26 +3095,32 @@
       });
       row.append(check);
     }
+    const extra=document.createElement('div');
+    extra.className='set-extra';
+    extra.innerHTML=`<span class="set-reference"></span><label class="set-rir-label">RIR <select class="set-rir">${setRirOptions(values.rir)}</select></label>`;
+    row.append(extra);
     container.appendChild(row);
     renumberSets(container);
     return row;
   }
 
-  function resetSets(sets = null, container = els.setsContainer) {
+  function resetSets(sets = null, container = els.setsContainer, referenceWorkout = null) {
     if (!container) return;
+    if(referenceWorkout) setReferenceByContainer.set(container,referenceWorkout);
+    else setReferenceByContainer.delete(container);
     container.innerHTML = '';
     // Exakt antal rader som angivna sets: förra passet med 2 sets ger 2 rader.
     if (Array.isArray(sets) && sets.length) {
-      sets.forEach((set) => createSetRow({ reps: set?.reps ?? '', weight: set?.weight ?? '' }, container));
+      sets.forEach((set) => createSetRow({ reps: set?.reps ?? '', weight: set?.weight ?? '', rir:set?.rir }, container));
     } else { createSetRow({}, container); createSetRow({}, container); createSetRow({}, container); }
   }
 
-  function prefillSetsFromLatest(exercise, container = els.setsContainer) {
-    const latest = exercise ? latestWorkout(exercise.id) : null;
+  function prefillSetsFromLatest(exercise, container = els.setsContainer, referenceWorkout = undefined) {
+    const latest = referenceWorkout !== undefined ? referenceWorkout : exercise ? latestWorkout(exercise.id) : null;
     const previousSets = Array.isArray(latest?.sets) && latest.sets.length
       ? latest.sets.map((set) => ({ reps: set.reps, weight: set.weight }))
       : null;
-    resetSets(previousSets, container);
+    resetSets(previousSets, container, latest);
     return latest;
   }
 
@@ -2953,7 +3145,8 @@
       }
       repsInput.removeAttribute('aria-invalid');
       weightInput.removeAttribute('aria-invalid');
-      sets.push({ reps, weight });
+      const rir=normalizeRir(row.querySelector('.set-rir')?.value);
+      sets.push({ reps, weight, ...(rir!==null?{rir}:{}) });
     }
     if (!sets.length) {
       const firstReps = container?.querySelector('.reps');
@@ -2978,8 +3171,8 @@
         ? '' : String(normalizeRir(todaysWorkout.rir));
     }
     if (els.exerciseNote) els.exerciseNote.value = exercise ? normalizeNote(exercise.note) : '';
-    if (todaysWorkout) resetSets(todaysWorkout.sets);
-    else prefillSetsFromLatest(exercise);
+    if (todaysWorkout) resetSets(todaysWorkout.sets,els.setsContainer,comparableWorkout(exercise.id,today,todaysWorkout.templateId).workout);
+    else prefillSetsFromLatest(exercise,els.setsContainer,exercise?comparableWorkout(exercise.id,today).workout:null);
   }
 
   function showView(view) {
@@ -3203,23 +3396,28 @@
     ) || null;
   }
 
-  async function addOrSelectExercise(name, muscle) {
+  async function addOrSelectExercise(name, muscle, muscleRegion = '') {
     const resolvedMuscle = muscle
       ? normalizeMuscle(muscle, name)
       : (inferMuscleFromName(name) || 'Övrigt');
     const existing = findExerciseByName(name);
     if (existing) {
       const previousMuscle = existing.muscle;
+      const previousRegion = existing.muscleRegion;
       const previousOrder = existing.order;
       const previousSelected = data.selectedExerciseId;
       if (existing.muscle === 'Övrigt' && resolvedMuscle !== 'Övrigt') {
         existing.muscle = resolvedMuscle;
+        delete existing.muscleRegion;
         existing.order = nextExerciseOrder(resolvedMuscle);
       }
+      const region = normalizeMuscleRegion(muscleRegion, existing.muscle);
+      if (region && !existing.muscleRegion) existing.muscleRegion = region;
       data.selectedExerciseId = existing.id;
       openCategoryGroup = normalizeMuscle(existing.muscle, existing.name);
       if (!await saveData()) {
         existing.muscle = previousMuscle;
+        if (previousRegion) existing.muscleRegion = previousRegion; else delete existing.muscleRegion;
         existing.order = previousOrder;
         data.selectedExerciseId = previousSelected;
         render();
@@ -3229,7 +3427,8 @@
       showToast(`${existing.name} finns under ${normalizeMuscle(existing.muscle, existing.name)}.`);
       return existing;
     }
-    const exercise = { id: uid(), name, muscle: resolvedMuscle, favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
+    const region = normalizeMuscleRegion(muscleRegion, resolvedMuscle);
+    const exercise = { id: uid(), name, muscle: resolvedMuscle, ...(region ? { muscleRegion: region } : {}), favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
     const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
     data.selectedExerciseId = exercise.id;
@@ -3259,6 +3458,7 @@
     $('addExerciseToggle').textContent = form.hidden ? '＋ Lägg till' : 'Stäng';
     if (!form.hidden) els.exerciseName.focus();
   });
+  bindMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName);
   els.exerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = els.exerciseName.value.trim();
@@ -3268,8 +3468,9 @@
       return;
     }
     els.exerciseName.removeAttribute('aria-invalid');
-    await addOrSelectExercise(name, muscle);
+    await addOrSelectExercise(name, muscle, $('exerciseMuscleRegion')?.value);
     els.exerciseForm.reset();
+    refreshMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName, '');
   });
 
 
@@ -3685,7 +3886,7 @@
     if (!await persistExerciseNote(exercise, els.exerciseNote?.value ?? exercise.note)) return;
     if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
       els.workoutDate.value = date;
-      resetSets(sets);
+      resetSets(sets,els.setsContainer,comparableWorkout(exercise.id,date,workoutForDate(exercise.id,date)?.templateId).workout);
     }
   });
 
@@ -3726,14 +3927,18 @@
     if (hint) hint.textContent = onSaved ? '(sparas med passet)' : '(sparas alltid)';
     const sessionDraft = onSaved ? draftWorkout(exercise.id) : null;
     const sameDateWorkout = onSaved ? sessionDraft : workoutForDate(exercise.id, logDate);
-    const latest = latestWorkout(exercise.id);
+    const session = onSaved && data.activeTemplateSession;
+    const reference = comparableWorkout(exercise.id,logDate,session?.templateId||sameDateWorkout?.templateId);
+    const latest = reference.workout;
+    const todaySaved = onSaved ? workoutForDate(exercise.id,logDate) : null;
+    const prefillWorkout = latest || todaySaved;
     if (els.quickLogTitle) { els.quickLogTitle.textContent = exercise.name; els.quickLogTitle.classList.remove('truncate'); }
     if (els.quickLogMeta) {
       els.quickLogMeta.textContent = sameDateWorkout
         ? `${normalizeMuscle(exercise.muscle, exercise.name)} · ${onSaved ? "Redigerar utkast" : "Redigerar passet"} ${formatDate(logDate)}`
         : latest
-          ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
-          : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
+          ? `${normalizeMuscle(exercise.muscle, exercise.name)} · ${reference.sameTemplate?'Förra i samma mall':'Senast loggade'}: ${formatDate(latest.date)}`
+          : `${normalizeMuscle(exercise.muscle, exercise.name)} · ${todaySaved?'Förifyllt från dagens tidigare logg':'Inga pass ännu'}`;
     }
     if (els.quickLogDate) {
       els.quickLogDate.value = logDate;
@@ -3746,15 +3951,16 @@
         ? '' : String(normalizeRir(sameDateWorkout.rir));
     }
     if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = sessionDraft ? sessionDraft.exerciseNote : normalizeNote(exercise.note);
-    const session = onSaved && data.activeTemplateSession;
     const targetCount = plannedSets(session, exercise.id);
     // Reopening a saved draft must retain the actual set count, even if it differs from the plan.
-    if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets);
+    if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets, latest);
     else if (targetCount) {
-      const previous = latest?.sets || [];
+      const previous = prefillWorkout?.sets || [];
       // Keep previous values for overlapping rows, leave newly planned rows empty.
-      resetSets(Array.from({ length: targetCount }, (_, index) => previous[index] || {}), els.quickLogSets);
-    } else prefillSetsFromLatest(exercise, els.quickLogSets);
+      resetSets(Array.from({ length: targetCount }, (_, index) => previous[index] ? {reps:previous[index].reps,weight:previous[index].weight} : {}), els.quickLogSets, latest);
+    } else if (prefillWorkout && prefillWorkout!==latest) {
+      resetSets(prefillWorkout.sets.map(set=>({reps:set.reps,weight:set.weight})),els.quickLogSets,latest);
+    } else prefillSetsFromLatest(exercise, els.quickLogSets, latest);
     const context = $('sessionContext');
     context.textContent = '';
     if (session) {
@@ -3838,8 +4044,9 @@
         ? '' : String(normalizeRir(sameDateWorkout.rir));
     }
     if (refs.exerciseNote) refs.exerciseNote.value = normalizeNote(exercise.note);
-    if (sameDateWorkout) resetSets(sameDateWorkout.sets, refs.sets);
-    else prefillSetsFromLatest(exercise, refs.sets);
+    const reference=comparableWorkout(exercise.id,today,sameDateWorkout?.templateId).workout;
+    if (sameDateWorkout) resetSets(sameDateWorkout.sets, refs.sets, reference);
+    else prefillSetsFromLatest(exercise, refs.sets, reference);
   }
 
   // Sätter aria-expanded/.is-log-open per kort och placerar panelen:
@@ -4100,6 +4307,10 @@
                 ${MUSCLE_GROUPS.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join('')}
               </select>
             </div>
+            <div class="field" style="margin-top:12px">
+              <label for="templateSessionNewMuscleRegion">Primärt fokus (valfritt)</label>
+              <select id="templateSessionNewMuscleRegion"><option value="">Ej angivet</option></select>
+            </div>
           </div>
           <p class="template-session-note" id="templateSessionHint" aria-live="polite"></p>
           <div class="template-session-actions">
@@ -4127,6 +4338,7 @@
         // ska bara öppnas när användaren själv trycker i fältet.
       });
     });
+    bindMuscleRegionSelect($('templateSessionNewMuscleRegion'), $('templateSessionNewMuscle'), $('templateSessionNewName'));
     $('templateSessionExerciseForm')?.addEventListener('submit', applyTemplateSessionExercise);
     return backdrop;
   }
@@ -4219,6 +4431,9 @@
     const nameInput = $('templateSessionNewName');
     if (nameInput) { nameInput.value = ''; nameInput.removeAttribute('aria-invalid'); }
     const backdrop = ensureTemplateSessionEditor();
+    const muscleSelect = $('templateSessionNewMuscle');
+    if (muscleSelect) muscleSelect.value = '';
+    refreshMuscleRegionSelect($('templateSessionNewMuscleRegion'), muscleSelect, $('templateSessionNewName'), '');
     refreshTemplateSessionEditor();
     openModal(backdrop, $('templateSessionExerciseDialog'));
     // Autofokusera aldrig namn-fältet för helt ny övning (t.ex. när inga
@@ -4267,8 +4482,9 @@
         const muscle = muscleValue
           ? normalizeMuscle(muscleValue, name)
           : (inferMuscleFromName(name) || 'Övrigt');
+        const muscleRegion = normalizeMuscleRegion($('templateSessionNewMuscleRegion')?.value, muscle);
         exercise = {
-          id: uid(), name, muscle, favorite: false,
+          id: uid(), name, muscle, ...(muscleRegion ? { muscleRegion } : {}), favorite: false,
           order: nextExerciseOrder(muscle), createdAt: new Date().toISOString(),
         };
         session.draftExercises = [...(session.draftExercises || []), exercise];
@@ -4409,6 +4625,9 @@
             data.workouts.push(workout);
           }
           workout.sets = draft.sets.map(set => ({...set}));
+          workout.templateId = session.templateId;
+          const templateName=templateById(session.templateId)?.name;
+          if(templateName) workout.templateName=templateName; else delete workout.templateName;
           if (draft.note) workout.note = draft.note; else delete workout.note;
           if (draft.rir !== null) workout.rir = draft.rir; else delete workout.rir;
           if (draft.exerciseNote) exercise.note = draft.exerciseNote; else delete exercise.note;
@@ -4599,6 +4818,7 @@
     if (els.editExerciseMuscle) {
       els.editExerciseMuscle.value = normalizeMuscle(exercise.muscle, exercise.name);
     }
+    refreshMuscleRegionSelect($('editExerciseMuscleRegion'), els.editExerciseMuscle, els.editExerciseName, exercise.muscleRegion || '');
     openModal(els.editExerciseBackdrop, els.editExerciseDialog);
     window.requestAnimationFrame(() => {
       els.editExerciseName?.focus({ preventScroll: true });
@@ -4613,6 +4833,7 @@
     focusReturn(trigger, '#editExerciseBtn');
   }
 
+  bindMuscleRegionSelect($('editExerciseMuscleRegion'), els.editExerciseMuscle, els.editExerciseName);
   els.editExerciseBtn?.addEventListener('click', () => openEditExercise(els.editExerciseBtn));
   els.editExerciseCancel?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -4639,14 +4860,17 @@
       if (els.editExerciseName) markInvalid(els.editExerciseName, 'En annan övning har redan det namnet.');
       return;
     }
-    const previous = { name: exercise.name, muscle: exercise.muscle, order: exercise.order };
+    const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, order: exercise.order };
     const previousGroup = normalizeMuscle(previous.muscle, previous.name);
     exercise.name = name;
     exercise.muscle = normalizeMuscle(els.editExerciseMuscle?.value || exercise.muscle, name);
+    const region = normalizeMuscleRegion($('editExerciseMuscleRegion')?.value, exercise.muscle);
+    if (region) exercise.muscleRegion = region; else delete exercise.muscleRegion;
     if (exercise.muscle !== previousGroup) exercise.order = nextExerciseOrder(exercise.muscle);
     if (!await saveData()) {
       exercise.name = previous.name;
       exercise.muscle = previous.muscle;
+      if (previous.muscleRegion) exercise.muscleRegion = previous.muscleRegion; else delete exercise.muscleRegion;
       exercise.order = previous.order;
       render();
       return;
@@ -4671,7 +4895,7 @@
     }
     if (els.editWorkoutNote) els.editWorkoutNote.value = workout.note || '';
     if (els.editWorkoutRir) els.editWorkoutRir.value = normalizeRir(workout.rir) === null ? '' : String(normalizeRir(workout.rir));
-    resetSets(workout.sets, els.editWorkoutSets);
+    resetSets(workout.sets, els.editWorkoutSets, comparableWorkout(workout.exerciseId,workout.date,workout.templateId).workout);
     openModal(els.editWorkoutBackdrop, els.editWorkoutDialog);
     window.requestAnimationFrame(() => {
       els.editWorkoutDate?.focus({ preventScroll: true });
@@ -6370,7 +6594,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 2 },
         session,
       });
       let { revision } = parseServerSync(payload);

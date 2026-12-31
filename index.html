@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=120">
-  <link rel="stylesheet" href="mobile.css?v=120">
-  <link rel="stylesheet" href="auth.css?v=120">
-  <script src="app.js?v=120" defer></script>
+  <link rel="stylesheet" href="styles.css?v=121">
+  <link rel="stylesheet" href="mobile.css?v=121">
+  <link rel="stylesheet" href="auth.css?v=121">
+  <script src="app.js?v=121" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -130,6 +130,7 @@
           <p id="weeklySummary" class="weekly-summary" aria-live="polite"></p>
           <p id="weeklyPlanNote" class="weekly-plan-note"></p>
           <div id="weeklyList" class="weekly-list"></div>
+          <p id="weeklyRegionNote" class="weekly-region-note muted" hidden>Tryck på en muskelgrupp för detaljer. Varje set räknas till övningens primära fokus.</p>
           <section id="weeklyHistorySection" class="weekly-history-section" aria-labelledby="weeklyHistoryHeading">
             <div class="weekly-history-head">
               <h3 id="weeklyHistoryHeading" class="weekly-history-heading">Pass-historik</h3>
@@ -235,6 +236,10 @@
               <option value="Mage">Mage</option>
               <option value="Övrigt">Övrigt</option>
             </select>
+          </div>
+          <div class="field">
+            <label for="exerciseMuscleRegion">Primärt fokus (valfritt)</label>
+            <select id="exerciseMuscleRegion" name="exerciseMuscleRegion"><option value="">Ej angivet</option></select>
           </div>
           <button class="primary" type="submit">Lägg till</button>
         </form>
@@ -559,6 +564,10 @@
             <div id="progressionFill" class="progression-fill"></div>
           </div>
           <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass – en punkt per pass med vikt och reps"></div>
+          <details id="setProgressComparison" class="set-progress-comparison" hidden>
+            <summary>Progression per set</summary>
+            <div id="setProgressContent"></div>
+          </details>
           <div id="progressionLegend" class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">
             <span class="legend-item legend-item--combined" data-series="combined"><span class="legend-swatch legend-swatch--combined" aria-hidden="true"></span><strong>Vikt + reps</strong></span>
           </div>
@@ -621,7 +630,7 @@
           </div>
           <div id="setsContainer" class="sets-container"></div>
           <div class="field rir-field">
-            <label for="workoutRir">RIR <span class="rir-optional">(valfritt)</span></label>
+            <label for="workoutRir">RIR för övningen <span class="rir-optional">(valfritt)</span></label>
             <select id="workoutRir" name="workoutRir" class="rir-select" aria-describedby="workoutRirHint">
               <option value="">Ej angiven</option>
               <option value="0">0 – till failure</option>
@@ -631,7 +640,7 @@
               <option value="4">4 reps kvar</option>
               <option value="5">5+ reps kvar</option>
             </select>
-            <p id="workoutRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
+            <p id="workoutRirHint" class="rir-hint">Gäller set där du inte har angett individuellt RIR.</p>
           </div>
           <div class="field exercise-note-field permanent-note-field">
             <label for="exerciseNote">Övningsanteckning <span class="exercise-note-optional">(sparas alltid)</span></label>
@@ -719,7 +728,7 @@
         <div class="set-heading">Arbetsset</div>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
         <div class="field rir-field">
-            <label for="quickLogRir">RIR <span class="rir-optional">(valfritt)</span></label>
+            <label for="quickLogRir">RIR för övningen <span class="rir-optional">(valfritt)</span></label>
             <select id="quickLogRir" name="quickLogRir" class="rir-select" aria-describedby="quickLogRirHint">
               <option value="">Ej angiven</option>
               <option value="0">0 – till failure</option>
@@ -729,7 +738,7 @@
               <option value="4">4 reps kvar</option>
               <option value="5">5+ reps kvar</option>
             </select>
-            <p id="quickLogRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
+            <p id="quickLogRirHint" class="rir-hint">Gäller set där du inte har angett individuellt RIR.</p>
           </div>
           <div class="field exercise-note-field permanent-note-field">
           <label for="quickLogExerciseNote">Övningsanteckning <span class="exercise-note-optional">(sparas alltid)</span></label>
@@ -771,6 +780,10 @@
               <option value="Övrigt">Övrigt</option>
           </select>
         </div>
+        <div class="field">
+          <label for="editExerciseMuscleRegion">Primärt fokus (valfritt)</label>
+          <select id="editExerciseMuscleRegion" name="editExerciseMuscleRegion"><option value="">Ej angivet</option></select>
+        </div>
         <div class="button-row modal-actions">
           <button id="editExerciseCancel" class="ghost" type="button">Avbryt</button>
           <button id="editExerciseSave" class="primary grow-button" type="submit">Spara</button>
@@ -789,7 +802,7 @@
         </div>
         <div id="editWorkoutSets" class="sets-container edit-workout-sets"></div>
         <div class="field rir-field">
-            <label for="editWorkoutRir">RIR <span class="rir-optional">(valfritt)</span></label>
+            <label for="editWorkoutRir">RIR för övningen <span class="rir-optional">(valfritt)</span></label>
             <select id="editWorkoutRir" name="editWorkoutRir" class="rir-select" aria-describedby="editWorkoutRirHint">
               <option value="">Ej angiven</option>
               <option value="0">0 – till failure</option>
@@ -799,7 +812,7 @@
               <option value="4">4 reps kvar</option>
               <option value="5">5+ reps kvar</option>
             </select>
-            <p id="editWorkoutRirHint" class="rir-hint">Reps in reserve – hur många reps du hade kvar.</p>
+            <p id="editWorkoutRirHint" class="rir-hint">Gäller set där du inte har angett individuellt RIR.</p>
           </div>
           <div class="field note-field">
           <label for="editWorkoutNote">Kommentar</label>
