@@ -1,0 +1,37 @@
+# Gymlogg CI
+
+Run from the root of the repository with Node 24:
+
+```sh
+npm --prefix .github/ci run test:node
+npm --prefix .github/ci ci
+npm --prefix .github/ci exec -- playwright install --with-deps chromium
+npm --prefix .github/ci run test:browser
+```
+
+The tests resolve the **actual source files in this checkout**, never a copied prior release. An optional `GYMLOGG_TEST_CHECKOUT` absolute path is for running this test suite against another local checkout. `GYMLOGG_CHROMIUM_PATH` optionally selects an existing local Chromium executable instead of Playwright's pinned browser. Neither is required in GitHub Actions.
+
+The browser test dependencies are confined to this directory; the app is still dependency-free. The calculation tests include large historical datasets. Worker tests use in-memory SQLite (real SQL from the current `sync-schema.sql`), a thin D1 compatibility adapter, fake Brevo send, and generated in-process credentials. The app integration test intercepts its sync requests and executes the same Worker locally. Unexpected external traffic fails the tests. Do not supply real credentials, production URLs, or production data as test inputs.
+
+The security backup tests require the final production Worker to enable primary encryption and remove the temporary readiness endpoint. They exercise the one-off Stage A rollout by deriving exactly one changed boolean from the **current** final Worker in a temporary test module. The final Worker is tested directly for encrypted primary reads/writes, migration of plaintext legacy rows, authenticated restore, concurrent revision guards, 30-day daily retention, invalid keys/tampered frames, backup transaction failures, and account deletion. The temporary rollout source is removed after import; neither a duplicate Worker nor a production key is committed. A few generic Worker error log lines are expected because the tests deliberately inject corrupt data and failures.
+
+The metadata test aborts the actual IndexedDB sidecar write, after the main store has changed. It compares all persisted records before and after, checks that cloud sync did not run, reloads the previous data, and retries successfully. Both the workout-template editor and JSON import are tested; the latter also verifies a fresh export immediately after the failure (before reloading) equals the original in-memory model.
+
+The focused backup restore browser test executes the real encrypted Worker and simulates a lost response **after** its authenticated restore transaction commits. It verifies the local pending marker survives reload, neither auto-upload nor restore replay takes place, Cancel leaves cloud and local data unchanged, and explicit cloud download persists the restored (including empty) history and clears the marker.
+
+## Deployment gate (one-time repository configuration)
+
+GitHub Actions runs on PRs into `main`, and on `main` pushes. Running a check on a `main` push does **not** prevent the independent GitHub Pages and Cloudflare Workers Builds auto-deployments triggered by that push.
+
+To make this a deploy gate while retaining existing deploy commands:
+
+1. Verify Cloudflare's production branch remains `main`. Disable non-production previews if they could access production bindings/data; don't run CI tests against real services.
+2. Run the workflow on a non-production branch PR; verify it passes. A deliberate failing change belongs on a disposable non-production branch, never `main`.
+3. Configure the GitHub `main` protection/ruleset to require a pull request, the workflow's observed required check name (job `required` under workflow `CI`), and branches up to date. Restrict force pushes/deletion and disable admin/bypass exemptions. A solo maintainer can require CI without requiring a second approval.
+4. Verify a failing PR is blocked and a green PR is mergeable. On merge, existing Pages and Worker auto-deployments proceed from `main`; no deployment credentials or build-command modifications are included in this CI workflow.
+5. Check Pages and Cloudflare independently after every deployment. CI does not emulate Cloudflare execution limits or validate an actual D1 migration. Apply required migrations before deploying a Worker that needs them, using the established production procedure, and keep client/server compatibility during rollouts.
+
+Documentation:
+- https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
+- https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/
+- https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
