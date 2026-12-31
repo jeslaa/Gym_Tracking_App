@@ -14,10 +14,11 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=123">
-  <link rel="stylesheet" href="mobile.css?v=123">
-  <link rel="stylesheet" href="auth.css?v=123">
-  <script src="app.js?v=123" defer></script>
+  <link rel="stylesheet" href="styles.css?v=124">
+  <link rel="stylesheet" href="mobile.css?v=124">
+  <link rel="stylesheet" href="auth.css?v=124">
+  <script src="analysis-engine.js?v=124" defer></script>
+  <script src="app.js?v=124" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -202,6 +203,16 @@
           <div class="field">
             <label for="exerciseMuscleRegion">Primärt fokus (valfritt)</label>
             <select id="exerciseMuscleRegion" name="exerciseMuscleRegion"><option value="">Ej angivet</option></select>
+          </div>
+          <div class="field">
+            <label for="exerciseLoadType">Belastningstyp (valfritt)</label>
+            <select id="exerciseLoadType" name="exerciseLoadType" aria-describedby="exerciseLoadTypeHelp">
+              <option value="unknown">Ej angiven</option>
+              <option value="external">Extern vikt</option>
+              <option value="bodyweight">Kroppsvikt / extra vikt</option>
+              <option value="assisted">Assisterad övning</option>
+            </select>
+            <small class="muted" id="exerciseLoadTypeHelp">Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt.</small>
           </div>
           <button class="primary" type="submit">Lägg till</button>
         </form>
@@ -570,54 +581,52 @@
         <p id="progressEmpty" class="empty">Logga ett pass så visas progressionen.</p>
 
         <div id="progressContent" hidden>
-          <div class="progress-top">
-            <div class="segmented progression-metric-toggle" role="group" aria-label="Visa progression som">
-              <button id="metricStrengthBtn" class="segmented-btn active" type="button" aria-pressed="true" title="En linje för vikt + reps: tyngre vikt eller fler reps flyttar grafen upp">Vikt + reps</button>
-              <button id="metricVolumeBtn" class="segmented-btn" type="button" aria-pressed="false">Volym</button>
-            </div>
+          <div class="phase-progress-heading"><h3>Progression</h3><button id="phaseFilterOpen" type="button" class="ghost phase-filter-button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6"/></svg> Filter <span id="phaseFilterCount" hidden></span></button></div>
+          <div id="phasePeriodTabs" class="phase-period-tabs" role="group" aria-label="Period">
+            <button type="button" data-phase-period="1" aria-pressed="false">1 mån</button><button type="button" data-phase-period="3" aria-pressed="true">3 mån</button><button type="button" data-phase-period="6" aria-pressed="false">6 mån</button><button type="button" data-phase-period="12" aria-pressed="false">12 mån</button><button type="button" data-phase-period="all" aria-pressed="false">Alla</button><button type="button" data-phase-period="custom" aria-pressed="false" hidden>Egen</button>
           </div>
-
-          <div class="kpi-row" aria-label="Progression i siffror">
-            <div class="kpi-item">
-              <span>Senaste</span>
-              <strong id="kpiLatest">–</strong>
+          <section class="phase-chart-panel">
+            <div class="phase-chart-top"><span id="phaseMetricLabel" class="phase-muted">Vikt + reps</span><span id="phaseSetLabel" class="phase-set-badge">Bästa set</span></div>
+            <strong id="phaseLatest" class="phase-latest">–</strong>
+            <div class="phase-chart-top phase-compare"><span id="phaseCompare" class="phase-muted"></span><strong id="phaseChange"></strong></div>
+            <div class="phase-chart-top phase-axis-heading"><span id="phaseAxisLabel" class="phase-muted"></span><button id="phaseFormulaButton" type="button" class="phase-info-button" aria-expanded="false" aria-controls="phaseFormula" aria-label="Förklaring av beräkning">i</button></div>
+            <p id="phaseFormula" class="phase-note" hidden></p>
+            <div id="progressionChart" class="progression-chart phase-chart" aria-label="Interaktiv progressionsgraf"></div>
+            <div id="phaseLegend" class="phase-legend"></div>
+            <div class="phase-point-controls" hidden id="phasePointControls">
+              <button type="button" id="phasePointPrev" class="ghost" aria-label="Föregående mätpunkt">‹</button><div id="phasePointInfo" class="phase-point-info" aria-live="polite"></div><button type="button" id="phasePointNext" class="ghost" aria-label="Nästa mätpunkt">›</button>
             </div>
-            <div class="kpi-item">
-              <span>Förändring</span>
-              <strong id="kpiChange">–</strong>
-            </div>
-            <div class="kpi-item">
-              <span>Bästa</span>
-              <strong id="kpiBest">–</strong>
-            </div>
-          </div>
-
-          <div id="prSummary" class="pr-summary" aria-label="Personliga rekord">
-            <div class="pr-item"><span>Max-PR</span><strong id="prMax">–</strong><small id="prMaxDate" class="pr-date"></small></div>
-            <div class="pr-item"><span>Reps-PR</span><strong id="prReps">–</strong><small id="prRepsDate" class="pr-date"></small></div>
-            <div class="pr-item"><span>Volym-PR</span><strong id="prVolume">–</strong><small id="prVolumeDate" class="pr-date"></small></div>
-          </div>
-
-          <div id="nextGoal"></div>
-          <div class="progression-track" aria-hidden="true">
-            <div id="progressionFill" class="progression-fill"></div>
-          </div>
-          <div id="progressionChart" class="progression-chart" aria-label="Diagram över progression per pass – en punkt per pass med vikt och reps"></div>
+            <p id="phaseCoverage" class="phase-coverage"></p>
+          </section>
+          <details id="phaseStats" class="phase-analysis-section"><summary>Statistik</summary><div id="phaseStatsBody" class="phase-section-body"></div></details>
+          <details id="phaseRecords" class="phase-analysis-section"><summary>Personliga rekord</summary><div id="phaseRecordsBody" class="phase-section-body"></div></details>
           <details id="setProgressComparison" class="set-progress-comparison" hidden>
             <summary>Progression per set</summary>
             <div id="setProgressContent"></div>
           </details>
-          <div id="progressionLegend" class="progression-legend chart-legend" aria-label="Förklaring till progressionsgrafen">
-            <span class="legend-item legend-item--combined" data-series="combined"><span class="legend-swatch legend-swatch--combined" aria-hidden="true"></span><strong>Vikt + reps</strong></span>
-          </div>
-
-          <!-- v80: bara "Läs beskrivning" (knapp skapas i app.js) – ett klick visar texten. -->
-          <div class="progression-read-body">
-            <p id="progressionText" class="progression-text" hidden></p>
-            <p id="progressionInsight" class="progression-insight" aria-live="polite" hidden></p>
-          </div>
-
         </div>
+
+        <dialog id="phaseFilterDialog" class="phase-filter-dialog" aria-labelledby="phaseFilterTitle">
+          <div class="phase-filter-inner">
+            <div class="phase-filter-handle" aria-hidden="true"></div>
+            <div class="phase-progress-heading"><h2 id="phaseFilterTitle" tabindex="-1">Filtrera progression</h2><button id="phaseFilterClose" type="button" class="ghost phase-filter-x" aria-label="Stäng filter">×</button></div>
+            <form id="phaseFilterForm">
+              <label>Period<select id="phasePeriod"><option value="1">1 månad</option><option value="3">3 månader</option><option value="6">6 månader</option><option value="12">12 månader</option><option value="all">All historik</option><option value="custom">Anpassad period</option></select></label>
+              <div id="phaseCustomRange" class="phase-custom-range" hidden><label>Från<input id="phaseFrom" type="date"></label><label>Till<input id="phaseTo" type="date"></label></div>
+              <label>Passmall<select id="phaseTemplate"></select></label>
+              <label id="phaseTypeField" hidden>Belastningstyp<select id="phaseLoadType"></select></label>
+              <label>Set<select id="phaseSet"></select></label>
+              <p class="phase-filter-hint">Set 1 är det första loggade arbetssetet i varje pass. Samtliga visas som separata linjer.</p>
+              <label>Mätvärde<select id="phaseMetric"><option value="performance">Vikt + reps</option><option value="weight">Vikt</option><option value="reps">Repetitioner</option><option value="e1rm">Uppskattat 1RM</option><option value="volume">Total volym</option><option value="rir">RIR</option></select></label>
+              <label>Specifik vikt<select id="phaseWeight"></select></label>
+              <label>Trendlinje · rullande medelvärde<select id="phaseTrend"><option value="0">Av</option><option value="3">3 pass</option><option value="5">5 pass</option><option value="10">10 pass</option></select></label>
+              <label class="phase-check"><span>RIR-justerad progression<small>Endast set med individuellt registrerad RIR.</small></span><input id="phaseAdjusted" type="checkbox"></label>
+              <p id="phaseFilterCompat" class="phase-filter-hint"></p>
+              <p id="phaseFilterError" class="phase-filter-error" role="alert"></p>
+              <div class="phase-filter-actions"><button type="button" id="phaseFilterReset" class="ghost">Återställ</button><button type="submit" class="primary">Visa resultat</button></div>
+            </form>
+          </div>
+        </dialog>
 
         <!-- v86: övningsanteckningen synlig direkt under "Läs beskrivning"
              på övningssidan (även utan loggade pass). Texten fylls i app.js;
@@ -707,12 +716,12 @@
         <div id="historyContent" class="history-content" hidden>
           <div id="historyList" class="history-list"></div>
           <p id="historyStatus" class="muted history-status" aria-live="polite"></p>
-          <div id="historySentinel" class="history-sentinel" aria-hidden="true"></div>
-          <div class="button-row wrap history-actions">
-            <button id="historyMoreBtn" class="ghost" type="button" hidden>Visa fler</button>
-            <button id="historyAllBtn" class="ghost" type="button" hidden>Visa alla</button>
-            <button id="historyCollapseBtn" class="ghost" type="button">Fäll ihop</button>
+          <div id="historyPager" class="exercise-history-pager" hidden>
+            <button id="historyPrevBtn" class="ghost" type="button">‹ Nyare 15</button>
+            <span id="historyPageNumber" aria-live="polite"></span>
+            <button id="historyMoreBtn" class="ghost" type="button">Äldre 15 ›</button>
           </div>
+          <button id="historyCollapseBtn" class="ghost exercise-history-collapse" type="button">Fäll ihop</button>
         </div>
       </section>
     </div>
@@ -822,6 +831,16 @@
         <div class="field">
           <label for="editExerciseMuscleRegion">Primärt fokus (valfritt)</label>
           <select id="editExerciseMuscleRegion" name="editExerciseMuscleRegion"><option value="">Ej angivet</option></select>
+        </div>
+        <div class="field">
+          <label for="editExerciseLoadType">Belastningstyp (valfritt)</label>
+          <select id="editExerciseLoadType" name="editExerciseLoadType" aria-describedby="editExerciseLoadTypeHelp">
+            <option value="unknown">Ej angiven</option>
+            <option value="external">Extern vikt</option>
+            <option value="bodyweight">Kroppsvikt / extra vikt</option>
+            <option value="assisted">Assisterad övning</option>
+          </select>
+          <small class="muted" id="editExerciseLoadTypeHelp">Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt. Vald typ används även för äldre loggar utan sparad typ. Redan typmärkta pass ändras inte.</small>
         </div>
         <div class="button-row modal-actions">
           <button id="editExerciseCancel" class="ghost" type="button">Avbryt</button>
