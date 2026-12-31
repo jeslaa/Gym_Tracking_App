@@ -84,7 +84,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '4',
+  'X-Gymlogg-Data-Schema': '5',
 };
 
 function corsHeaders(request) {
@@ -325,13 +325,15 @@ async function authenticate(request, db) {
 // client's own sanitizeData().
 
 const SYNC_TOP_LEVEL_KEYS = new Set([
-  'exercises', 'workouts', 'templates', 'activeTemplateSession', 'selectedExerciseId', 'bodyWeights',
+  'exercises', 'workouts', 'templates', 'activeTemplateSession', 'selectedExerciseId', 'bodyWeights', 'trainingPhases', 'cardioEntries',
 ]);
 const LIMITS = {
   exercises: 2000,
   workouts: 20000,
   templates: 500,
   bodyWeights: 5000,
+  trainingPhases: 500,
+  cardioEntries: 20000,
   setsPerWorkout: 100,
   exerciseIdsPerList: 500,
   idLength: 128,
@@ -402,6 +404,59 @@ function validExerciseIndex(value) {
   return Number.isInteger(value) && value >= 0 && value < LIMITS.exerciseIdsPerList;
 }
 
+// v5 manual cardio and training phases use separate stable IDs and never
+// contain Garmin fields. The same strict whitelist applies to every row.
+const CARDIO_ACTIVITIES = new Set(['treadmill_walk','treadmill_run','bike','stair_climber','elliptical','rower','outdoor_walk','outdoor_run','other']);
+const CARDIO_NUMERIC_FIELDS = Object.freeze({speedKmh:[0,100], inclinePercent:[-30,100], level:[0,1000], distanceKm:[0,1000]});
+function validOptionalText(value,max) {
+  return value === undefined || (typeof value === 'string' && value.length <= max);
+}
+function validateTrainingPhases(raw) {
+  if (!Array.isArray(raw) || raw.length > LIMITS.trainingPhases) return null;
+  const ids = new Set(), phases = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)
+        || !hasOnlyKeys(item,['id','name','startDate','endDate','description','createdAt','updatedAt'])
+        || !validId(item.id) || ids.has(item.id)
+        || typeof item.name !== 'string' || !item.name.trim() || item.name.length > LIMITS.templateNameLength
+        || !validDateString(item.startDate)
+        || (item.endDate !== undefined && (!validDateString(item.endDate) || item.endDate < item.startDate))
+        || !validOptionalText(item.description,LIMITS.noteLength)
+        || !validTimestamp(item.createdAt) || !validTimestamp(item.updatedAt)) return null;
+    ids.add(item.id);
+    phases.push({id:item.id,name:item.name.trim(),startDate:item.startDate,
+      ...(item.endDate !== undefined ? {endDate:item.endDate} : {}),
+      ...(item.description?.trim() ? {description:item.description.trim()} : {}),
+      createdAt:item.createdAt,updatedAt:item.updatedAt});
+  }
+  return phases;
+}
+function validateCardioEntries(raw) {
+  if (!Array.isArray(raw) || raw.length > LIMITS.cardioEntries) return null;
+  const ids = new Set(), entries = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)
+        || !hasOnlyKeys(item,['id','date','activity','customName','durationMinutes',...Object.keys(CARDIO_NUMERIC_FIELDS),'note','createdAt','updatedAt'])
+        || !validId(item.id) || ids.has(item.id) || !validDateString(item.date)
+        || !CARDIO_ACTIVITIES.has(item.activity)
+        || (item.customName !== undefined && (item.activity !== 'other' || !validOptionalText(item.customName,LIMITS.templateNameLength)))
+        || !Number.isInteger(item.durationMinutes) || item.durationMinutes < 1 || item.durationMinutes > 1440
+        || !validOptionalText(item.note,LIMITS.noteLength)
+        || !validTimestamp(item.createdAt) || !validTimestamp(item.updatedAt)) return null;
+    const entry = {id:item.id,date:item.date,activity:item.activity,
+      ...(item.customName?.trim() ? {customName:item.customName.trim()} : {}),durationMinutes:item.durationMinutes};
+    for (const [field,[min,max]] of Object.entries(CARDIO_NUMERIC_FIELDS)) {
+      if (item[field] === undefined) continue;
+      if (!Number.isFinite(item[field]) || item[field] < min || item[field] > max) return null;
+      entry[field] = item[field];
+    }
+    if (item.note?.trim()) entry.note = item.note.trim();
+    entry.createdAt = item.createdAt; entry.updatedAt = item.updatedAt;
+    ids.add(item.id); entries.push(entry);
+  }
+  return entries;
+}
+
 // Returns a rebuilt, whitelisted copy of the sync data, or null if invalid.
 function validateSyncData(data) {
   if (!isPlainObject(data)) return null;
@@ -412,6 +467,10 @@ function validateSyncData(data) {
   const rawBodyWeights = data.bodyWeights === undefined ? [] : data.bodyWeights;
   if (!Array.isArray(rawTemplates) || rawTemplates.length > LIMITS.templates) return null;
   if (!Array.isArray(rawBodyWeights) || rawBodyWeights.length > LIMITS.bodyWeights) return null;
+
+  const trainingPhases = validateTrainingPhases(data.trainingPhases === undefined ? [] : data.trainingPhases);
+  const cardioEntries = validateCardioEntries(data.cardioEntries === undefined ? [] : data.cardioEntries);
+  if (!trainingPhases || !cardioEntries) return null;
 
   const exercises = [];
   const exerciseIds = new Set();
@@ -557,7 +616,7 @@ function validateSyncData(data) {
     bodyWeights.push({ id: item.id, date: item.date, weight: item.weight });
   }
 
-  return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights };
+  return { exercises, workouts, templates, activeTemplateSession, selectedExerciseId, bodyWeights, trainingPhases, cardioEntries };
 }
 
 // Stored data was validated on write; re-validate on read so nothing outside
@@ -576,7 +635,14 @@ function parseStoredSyncData(serialized) {
   if (!isPlainObject(parsed)) return null;
   const filtered = {};
   for (const key of SYNC_TOP_LEVEL_KEYS) {
-    if (key in parsed) filtered[key] = parsed[key];
+    if (!(key in parsed)) continue;
+    if (key === 'trainingPhases') {
+      const phases = validateTrainingPhases(parsed[key]);
+      if (phases) filtered[key] = phases;
+    } else if (key === 'cardioEntries') {
+      const entries = validateCardioEntries(parsed[key]);
+      if (entries) filtered[key] = entries;
+    } else filtered[key] = parsed[key];
   }
   return filtered;
 }
@@ -1025,9 +1091,15 @@ async function conflictResponse(request, db, userId) {
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = [2,3,4].includes(dataSchemaVersion);
-  const knowsV3 = [3,4].includes(dataSchemaVersion);
-  const knowsV4 = dataSchemaVersion === 4;
+  const knowsV2 = [2,3,4,5].includes(dataSchemaVersion);
+  const knowsV3 = [3,4,5].includes(dataSchemaVersion);
+  const knowsV4 = [4,5].includes(dataSchemaVersion);
+  // Whole collections are unknown to legacy clients. An older client can
+  // update its strength/bodyweight data, but cannot delete these arrays.
+  if (dataSchemaVersion !== 5) {
+    incoming.trainingPhases = previous.trainingPhases ?? [];
+    incoming.cardioEntries = previous.cardioEntries ?? [];
+  }
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
     const old = priorExercises.get(exercise.id);
@@ -1092,7 +1164,7 @@ async function handlePutSync(request, db, userId) {
   }
   let validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
-  if (baseRevision > 0 && dataSchemaVersion !== 4) {
+  if (baseRevision > 0 && dataSchemaVersion !== 5) {
     const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
     if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
     const previous = parseStoredSyncData(row.data);
