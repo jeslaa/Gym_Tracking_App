@@ -84,7 +84,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '2',
+  'X-Gymlogg-Data-Schema': '3',
 };
 
 function corsHeaders(request) {
@@ -383,6 +383,14 @@ function validMuscleRegion(group,value) {
   return typeof value==='string' && Object.hasOwn(MUSCLE_REGIONS,group) && MUSCLE_REGIONS[group].includes(value);
 }
 
+const LOAD_TYPES = new Set(['external', 'bodyweight', 'assisted', 'unknown']);
+function validLoadType(value) {
+  return typeof value === 'string' && LOAD_TYPES.has(value);
+}
+function validExerciseIndex(value) {
+  return Number.isInteger(value) && value >= 0 && value < LIMITS.exerciseIdsPerList;
+}
+
 // Returns a rebuilt, whitelisted copy of the sync data, or null if invalid.
 function validateSyncData(data) {
   if (!isPlainObject(data)) return null;
@@ -398,11 +406,12 @@ function validateSyncData(data) {
   const exerciseIds = new Set();
   for (const item of data.exercises) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'favorite', 'order', 'createdAt', 'note'])
+      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'favorite', 'order', 'createdAt', 'note'])
       || !validId(item.id) || exerciseIds.has(item.id)
       || typeof item.name !== 'string' || !item.name.trim() || item.name.length > LIMITS.nameLength
       || (item.muscle !== undefined && (typeof item.muscle !== 'string' || item.muscle.length > LIMITS.muscleLength))
       || (item.muscleRegion !== undefined && !validMuscleRegion(item.muscle,item.muscleRegion))
+      || (item.loadType !== undefined && !validLoadType(item.loadType))
       || (item.favorite !== undefined && typeof item.favorite !== 'boolean')
       || (item.order !== undefined && item.order !== null && !Number.isFinite(item.order))
       || (item.createdAt !== undefined && !validTimestamp(item.createdAt))
@@ -420,6 +429,7 @@ function validateSyncData(data) {
     };
     if (item.note) exercise.note = item.note;
     if (item.muscleRegion) exercise.muscleRegion = item.muscleRegion;
+    if (item.loadType) exercise.loadType = item.loadType;
     exercises.push(exercise);
   }
 
@@ -427,12 +437,14 @@ function validateSyncData(data) {
   const workoutIds = new Set();
   for (const item of data.workouts) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName'])
+      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName', 'loadType', 'exerciseIndex'])
       || !validId(item.id) || workoutIds.has(item.id)
       || !validId(item.exerciseId)
       || !validDateString(item.date)
       || (item.templateId !== undefined && !validId(item.templateId))
       || (item.templateName !== undefined && (!item.templateId || typeof item.templateName !== 'string' || !item.templateName.trim() || item.templateName.length > LIMITS.templateNameLength))
+      || (item.loadType !== undefined && !validLoadType(item.loadType))
+      || (item.exerciseIndex !== undefined && (!item.templateId || !validExerciseIndex(item.exerciseIndex)))
       || !Array.isArray(item.sets) || item.sets.length < 1 || item.sets.length > LIMITS.setsPerWorkout
       || (item.note !== undefined && (typeof item.note !== 'string' || item.note.length > LIMITS.noteLength))
       || (item.rir !== undefined && item.rir !== null
@@ -456,6 +468,8 @@ function validateSyncData(data) {
     if (item.rir !== undefined && item.rir !== null) workout.rir = item.rir;
     if (item.templateId) workout.templateId = item.templateId;
     if (item.templateName) workout.templateName = item.templateName;
+    if (item.loadType) workout.loadType = item.loadType;
+    if (item.exerciseIndex !== undefined) workout.exerciseIndex = item.exerciseIndex;
     workouts.push(workout);
   }
 
@@ -984,23 +998,36 @@ async function conflictResponse(request, db, userId) {
   });
 }
 
-// Old installed clients do not know the newly added optional data fields.
-// Preserve them on unchanged records from the same revision; never revive a
-// deleted exercise/workout or carry RIR over to a changed set.
-function retainNewFieldsOnLegacyWrite(incoming, previous) {
+// Installed clients write full snapshots. Older versions do not know all
+// optional fields, so preserve only the metadata that they cannot express,
+// and only for still-present records with the same stable identity.
+// v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
+function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
+  const knowsV2 = dataSchemaVersion === 2 || dataSchemaVersion === 3;
+  const knowsV3 = dataSchemaVersion === 3;
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
     const old = priorExercises.get(exercise.id);
-    if (!exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
+    if (!knowsV2 && !exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
+    if (!knowsV3 && exercise.loadType === undefined && old?.loadType !== undefined) exercise.loadType = old.loadType;
   }
   const priorWorkouts = new Map((previous.workouts || []).map(item=>[item.id,item]));
   for (const workout of incoming.workouts) {
     const old = priorWorkouts.get(workout.id);
-    if (!old || old.exerciseId !== workout.exerciseId || old.date !== workout.date) continue;
-    if (!workout.templateId && old.templateId) {
+    if (!old || old.exerciseId !== workout.exerciseId) continue;
+    // Editing a historical date keeps the same workout id. The v3 load
+    // snapshot still belongs to that record, not today's exercise setting.
+    if (!knowsV3 && workout.loadType === undefined && old.loadType !== undefined) workout.loadType = old.loadType;
+    if (!knowsV2 && old.date === workout.date && !workout.templateId && old.templateId) {
       workout.templateId = old.templateId;
       if (old.templateName) workout.templateName = old.templateName;
     }
+    // A v2 client may move/clear a template reference, but can't supply
+    // the exercise position. Never attach the old index to a different
+    // template (or to independent workouts).
+    if (!knowsV3 && workout.exerciseIndex === undefined && workout.templateId
+      && workout.templateId === old.templateId && old.exerciseIndex !== undefined) workout.exerciseIndex = old.exerciseIndex;
+    if (knowsV2 || old.date !== workout.date) continue;
     const previousSets=old.sets||[];
     const same=(a,b)=>a && b && a.reps===b.reps && a.weight===b.weight;
     // A changed length with a nonmatching prefix may be a removal/reorder;
@@ -1025,12 +1052,12 @@ async function handlePutSync(request, db, userId) {
   }
   let validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
-  if (baseRevision > 0 && dataSchemaVersion !== 2) {
+  if (baseRevision > 0 && dataSchemaVersion !== 3) {
     const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
     if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
     const previous = parseStoredSyncData(row.data);
     if (previous) {
-      validated=validateSyncData(retainNewFieldsOnLegacyWrite(validated,previous));
+      validated=validateSyncData(retainNewFieldsOnLegacyWrite(validated,previous,dataSchemaVersion));
       if (!validated) return error(request,400,'invalid_data');
     }
   }
