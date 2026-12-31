@@ -46,7 +46,7 @@ const server=createServer((req,res)=>{
    if(width===390&&lang==='sv'){
      if(process.env.GYMLOGG_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.GYMLOGG_SCREENSHOT_DIR,'v138-progress-expanded.png')});
      await detail.locator('[data-p2-ex="ex0"]').click();await view('#exerciseView');await view('#progressContent');assert.match(await page.locator('#phaseLatest').innerText(),/85|95/);
-     await route('#/analysis/progress');await p.waitFor();assert.equal(await detail.count(),1);
+     assert.equal(await page.locator('#backBtn').innerText(),'Analys');await page.locator('#backBtn').click();await p.waitFor();assert.equal(await detail.count(),1);
    }
    await row('ex0').click();assert.equal(await detail.count(),0);
    await p.locator('[data-p2-field="query"]').fill('Lutande hantelpress');await row('ex1').waitFor();

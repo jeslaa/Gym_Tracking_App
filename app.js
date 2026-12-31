@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='141';
+  const APP_VERSION='142';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2250,9 +2250,14 @@
     }
     if (els.detailMeta) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
-      els.detailMeta.textContent = exercise
-        ? `${uiMuscle(exercise.muscle || 'Övrigt')} · ${latest ? t(`Senast ${formatDate(latest.date)}: ${formatSets(latest)}`,`Latest ${formatDate(latest.date)}: ${formatSets(latest)}`) : t("Inga pass ännu","No workouts yet")}`
-        : '';
+      if(!exercise){els.detailMeta.replaceChildren();els.detailMeta.removeAttribute('title');}
+      else {
+        const group=uiMuscle(exercise.muscle||'Övrigt');
+        const context=latest?group+' · '+t("Senast","Latest")+' '+formatDate(latest.date)+' · '+latest.sets.length+' '+t('set',latest.sets.length===1?'set':'sets'):group+' · '+t("Inga pass ännu","No workouts yet");
+        const preview=latest?latest.sets.slice(0,2).map(set=>setProgressRaw(set,analysisLoadType(latest))+(normalizeRir(set.rir)!==null?' · '+formatRir(set.rir):'')).join('  ·  ')+(latest.sets.length>2?' · +'+(latest.sets.length-2)+' '+t('set','sets'):''):'';
+        els.detailMeta.innerHTML='<span class="detail-context-line">'+escapeHtml(context)+'</span>'+(preview?'<span class="detail-sets-preview">'+escapeHtml(preview)+'</span>':'');
+        els.detailMeta.title=latest?formatSets(latest):'';
+      }
     }
     if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
     let deleteExerciseBtn = document.getElementById('deleteExerciseBtn');
@@ -2274,9 +2279,10 @@
       deleteExerciseBtn.setAttribute('aria-label', exercise ? t(`Ta bort ${exercise.name}`,`Delete ${exercise.name}`) : t("Ta bort övning","Delete exercise"));
     }
     if (els.backBtn) {
-      els.backBtn.innerHTML = '<span class="back-icon" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
-      els.backBtn.setAttribute('aria-label', t("Tillbaka","Back"));
-      els.backBtn.title = t("Tillbaka","Back");
+      const destination=['analysis','analysisDetail','periodCompare'].includes(returnView)?t('Analys','Analysis'):returnView==='categories'?t('Övningar','Exercises'):['templates','templateRun'].includes(returnView)?t('Pass','Workouts'):t('Hem','Home');
+      els.backBtn.innerHTML='<span class="back-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><path d="M15 6 9 12 15 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="detail-back-label">'+escapeHtml(destination)+'</span>';
+      els.backBtn.setAttribute('aria-label',t('Tillbaka till ','Back to ')+destination);
+      els.backBtn.title=t('Tillbaka till ','Back to ')+destination;
     }
   }
 
