@@ -283,3 +283,61 @@ body #quickLogDialog #quickLogSets .set-extra{grid-column:1/-1;margin-top:0}
 .set-history-list{display:grid;gap:2px}
 .set-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #30362a;font-size:11px;color:#aab1a2}
 .set-history-row strong{color:#f3f5ef;text-align:right;font-size:12px}
+
+/* Veckovyn från Hem – sparade träningsdagar + återkommande passplan. */
+body #overviewView .home-week-open{position:relative;text-decoration:none!important;text-align:left;cursor:pointer;touch-action:manipulation}
+body #overviewView .home-week-open .home-week-stat-label{display:flex;align-items:center;justify-content:space-between;gap:3px;white-space:normal}
+body #overviewView .home-week-open-chevron{flex:0 0 14px;width:14px;height:14px;color:#b7ef45;background:none!important;border:0!important}
+body #overviewView .home-week-open-chevron svg{width:14px!important;height:14px!important}
+body #overviewView .home-week-open:hover{border-color:#61733b!important}
+body #overviewView .home-week-open:focus-visible,body #weekView :is(button,a):focus-visible{outline:2px solid #b7ef45!important;outline-offset:3px}
+body #weekView{color:#f3f5ef;--week-muted:#a2a79c;--week-line:#292d24}
+body #weekView .week-view-top{display:grid;gap:6px;min-width:0}
+body #weekView .week-back{display:inline-flex;align-items:center;gap:5px;width:max-content;min-height:44px;color:var(--week-muted)!important;text-decoration:none;font-size:14px;font-weight:650}
+body #weekView .week-back svg,body #weekView .week-arrow svg,body #weekView .week-pass-tick svg,body #weekView .week-day-marker svg{height:20px;width:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+body #weekView #weekHeading{font-size:26px!important;letter-spacing:-.7px!important;margin:0!important;line-height:1.16;font-weight:750!important}
+body #weekView .week-pager{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;margin:2px 0}
+body #weekView .week-arrow{display:grid;place-items:center;min-height:44px;min-width:44px;padding:0!important;color:#f3f5ef!important;background:#151713!important;border:1px solid var(--week-line)!important;border-radius:10px!important;box-shadow:none!important}
+body #weekView .week-period{display:grid;gap:3px;text-align:center;min-width:0;line-height:1.3}
+body #weekView .week-period strong{font-size:16px;font-weight:700}
+body #weekView .week-period span{font-size:12px;color:var(--week-muted)}
+body #weekView .week-summary{background:#151713!important;border:1px solid var(--week-line)!important;border-radius:14px;padding:15px;display:grid;gap:9px;min-width:0}
+body #weekView .week-summary-row{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--week-muted);font-size:13px;font-weight:500;line-height:1.35}
+body #weekView .week-summary-row strong{color:#f3f5ef;font-size:14px;font-weight:700}
+body #weekView .week-summary-row .week-accent{color:#b7ef45;font-size:12px;text-align:right}
+body #weekView .week-total{display:flex;align-items:baseline;gap:7px;line-height:1.1;color:var(--week-muted)}
+body #weekView .week-total strong{font-size:32px;font-weight:800;letter-spacing:-1px;color:#f3f5ef;font-variant-numeric:tabular-nums}
+body #weekView .week-total span{font-size:14px}
+body #weekView .week-progress{height:7px;background:#303528;border-radius:9px;overflow:hidden}
+body #weekView .week-progress i{height:100%;display:block;background:#b7ef45;border-radius:9px;transition:width .2s ease}
+body #weekView .week-plan-stat{margin:0!important;font-size:12px;color:var(--week-muted);line-height:1.3}
+body #weekView .week-set-total{padding-top:2px}
+body #weekView .week-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding-top:7px}
+body #weekView .week-day{display:grid;justify-items:center;gap:5px;line-height:1.1;font-size:11px;color:var(--week-muted)}
+body #weekView .week-day small{font-size:11px}
+body #weekView .week-day-marker{width:min(100%,36px);aspect-ratio:1;border:1px solid #30362a;border-radius:10px;background:#1a1d17;display:grid;place-items:center;color:#777e70;font-size:16px;font-weight:750}
+body #weekView .week-day.logged .week-day-marker{background:#b7ef45;color:#18200b;border-color:#b7ef45}
+body #weekView .week-day.planned .week-day-marker{color:#b7ef45;border:1px dashed #7b8d4a}
+body #weekView .week-day.today small{color:#b7ef45;font-weight:800}
+body #weekView .week-day.today .week-day-marker{outline:1px solid #b7ef45;outline-offset:2px}
+body #weekView .week-section{display:grid;gap:8px;min-width:0;margin-top:8px}
+body #weekView .week-section h3{font-size:16px!important;font-weight:700!important;letter-spacing:-.2px;margin:0 0 2px!important}
+body #weekView .week-section h3 span{color:var(--week-muted);font-size:13px;margin-left:4px;font-weight:500}
+body #weekView .week-list{display:grid;gap:7px;min-width:0}
+body #weekView .week-pass-row,body #weekView .week-planned-row{display:flex;align-items:center;text-align:left;gap:11px;width:100%;min-width:0;min-height:67px;padding:11px 12px!important;background:#151713!important;border:1px solid var(--week-line)!important;border-radius:12px!important;color:#f3f5ef!important;box-shadow:none!important}
+body #weekView .week-pass-row:hover{border-color:#657344!important}
+body #weekView .week-pass-date{min-width:43px;flex-shrink:0;border-right:1px solid #303529;padding-right:10px;text-align:center;display:grid;gap:2px;color:var(--week-muted);font-size:11px;line-height:1.05}
+body #weekView .week-pass-date strong{font-size:20px;font-weight:750;color:#f3f5ef}
+body #weekView .week-pass-main{display:grid;flex:1;min-width:0;gap:5px;overflow-wrap:anywhere;line-height:1.3}
+body #weekView .week-pass-main strong{font-size:15px;font-weight:700}
+body #weekView .week-pass-main small{font-size:12px;color:var(--week-muted);font-weight:500}
+body #weekView .week-pass-tick{color:#b7ef45;display:grid;place-items:center;flex-shrink:0}
+body #weekView .week-pass-chevron{color:var(--week-muted);background:none!important;border:0!important;flex:0 0 16px;width:16px;height:16px}
+body #weekView .week-pass-chevron svg{width:16px!important;height:16px!important}
+body #weekView .week-planned-row{min-height:58px;background:#11130f!important}
+body #weekView .week-plan-badge{max-width:45%;text-align:right;color:#b7ef45;background:#202719;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:650;line-height:1.3}
+body #weekView .week-plan-badge.overdue{color:#a2a79c;background:#20231c}
+body #weekView .week-empty{background:#151713;border:1px solid var(--week-line);border-radius:11px;color:var(--week-muted);padding:13px;margin:0!important;font-size:13px;line-height:1.45}
+body #weekView .week-plan-note{color:var(--week-muted);font-size:12px;margin:1px 0 0!important;line-height:1.45}
+@media (max-width:340px){body #weekView .week-pass-row{gap:7px}body #weekView .week-pass-tick{display:none}body #weekView .week-summary{padding:12px}}
+@media (prefers-reduced-motion:reduce){body #weekView .week-progress i{transition:none}}

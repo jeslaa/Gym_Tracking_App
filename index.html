@@ -14,10 +14,10 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=121">
-  <link rel="stylesheet" href="mobile.css?v=121">
-  <link rel="stylesheet" href="auth.css?v=121">
-  <script src="app.js?v=121" defer></script>
+  <link rel="stylesheet" href="styles.css?v=122">
+  <link rel="stylesheet" href="mobile.css?v=122">
+  <link rel="stylesheet" href="auth.css?v=122">
+  <script src="app.js?v=122" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden>
@@ -148,66 +148,28 @@
       </section>
 
 
-      <section class="card compact-card data-card" aria-labelledby="dataHeading">
-        <div class="section-heading data-heading-row">
-          <h2 id="dataHeading">Data &amp; uppdatering</h2>
-          <p id="appVersion" class="app-version" aria-live="polite">Version –</p>
-        </div>
-        <p class="muted data-note">Sparas lokalt på mobilen — exportera för backup.</p>
-        <div class="button-row wrap">
-          <button id="demoBtn" class="ghost" type="button">Demo-data</button>
-          <button id="exportBtn" class="ghost" type="button">Exportera</button>
-          <button id="importBtn" class="ghost" type="button">Importera</button>
-          <button id="checkUpdateBtn" class="ghost" type="button">Sök uppdatering</button>
-          <input id="importInput" type="file" accept="application/json" hidden>
-        </div>
-        <p id="storageInfo" class="storage-info" aria-live="polite"></p>
 
-        <div class="account-section" aria-labelledby="accountHeading">
-          <div class="account-heading-row">
-            <h3 id="accountHeading" class="account-heading">Konto &amp; molnsynk</h3>
-            <span id="accountBadge" class="account-badge">Synk</span>
-          </div>
-          <p id="accountNote" class="muted account-note">Din träningsdata synkas mellan dina enheter när du är online.</p>
-          <div id="accountGuestPanel" class="account-logged-in" hidden>
-            <p class="muted account-note">Skapa konto om du vill synka mellan enheter. Exportera din lokala data som backup.</p>
-            <div class="account-actions">
-              <button id="accountGuestCreate" class="primary account-btn" type="button">Skapa konto</button>
-              <button id="accountGuestLogin" class="ghost account-btn" type="button">Logga in</button>
-            </div>
-          </div>
+    </div>
 
-          <div id="accountLoggedIn" class="account-logged-in" hidden>
-            <p class="account-user">
-              <span class="account-user-dot" aria-hidden="true"></span>
-              <span id="accountUserEmail" class="account-user-email"></span>
-            </p>
-            <div class="account-actions">
-              <button id="accountSyncBtn" class="primary account-btn" type="button">
-                <span class="account-sync-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 3v4h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                Synka nu
-              </button>
-              <button id="accountLogoutBtn" class="ghost account-btn" type="button">Logga ut</button>
-            </div>
-            <div class="account-security">
-              <h4>Kontohantering</h4>
-              <details id="accountPasswordDetails">
-                <summary>Byt lösenord</summary>
-                <form id="accountChangePasswordForm" class="account-security-form">
-                  <div class="field"><label for="accountCurrentPassword">Nuvarande lösenord</label><input id="accountCurrentPassword" type="password" autocomplete="current-password" maxlength="256" required></div>
-                  <div class="field"><label for="accountNewPassword">Nytt lösenord</label><input id="accountNewPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
-                  <div class="field"><label for="accountNewPasswordConfirm">Upprepa nytt lösenord</label><input id="accountNewPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
-                  <p class="muted">Minst 8 tecken. Andra enheter loggas ut.</p>
-                  <button id="accountChangePasswordBtn" class="primary account-btn" type="submit">Spara lösenord</button>
-                </form>
-              </details>
-              <button id="accountExportAllBtn" class="ghost account-btn" type="button">Exportera allt</button>
-              <button id="accountDeleteBtn" class="ghost account-btn account-danger" type="button">Radera konto</button>
-            </div>
-          </div>
-
-          <p id="accountStatus" class="account-status" aria-live="polite"></p>
-        </div>
+    <div id="weekView" class="view week-view" hidden>
+      <div class="week-view-top">
+        <a class="week-back" href="#/" aria-label="Tillbaka till Hem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Hem</a>
+        <h2 id="weekHeading" tabindex="-1">Pass denna vecka</h2>
+      </div>
+      <div class="week-pager">
+        <button id="weekPrev" type="button" class="week-arrow" aria-label="Föregående vecka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <div class="week-period" aria-live="polite"><strong id="weekDateRange"></strong><span id="weekNumber"></span></div>
+        <button id="weekNext" type="button" class="week-arrow" aria-label="Nästa vecka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+      <section id="weekSummary" class="week-summary" aria-label="Veckans träning"></section>
+      <section class="week-section" aria-labelledby="weekCompletedTitle">
+        <h3 id="weekCompletedTitle">Genomförda pass <span id="weekCompletedCount"></span></h3>
+        <div id="weekCompletedList" class="week-list"></div>
+      </section>
+      <section class="week-section" aria-labelledby="weekPlannedTitle">
+        <h3 id="weekPlannedTitle">Planerade pass <span id="weekPlannedCount"></span></h3>
+        <div id="weekPlannedList" class="week-list"></div>
+        <p id="weekPlanNote" class="week-plan-note"></p>
       </section>
     </div>
 
@@ -340,11 +302,88 @@
 
     <div id="accountView" class="view account-view" hidden>
       <section class="card compact-card account-card" aria-labelledby="accountViewHeading">
+        <a class="account-back" href="#/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Hem</a>
         <div class="section-heading">
-          <h2 id="accountViewHeading" tabindex="-1">Konto</h2>
+          <h2 id="accountViewHeading" tabindex="-1">Konto &amp; inställningar</h2>
         </div>
-        <p class="categories-subtitle account-subtitle">Konto, synk och inställningar.</p>
-        <div id="accountContent" class="account-content"></div>
+        <p class="categories-subtitle account-subtitle">Hantera ditt konto och din träningsdata.</p>
+        <div id="accountContent" class="account-content">
+          <div class="account-panel account-profile">
+            <div id="accountLoggedIn" class="account-profile-main" hidden>
+              <span class="account-avatar" aria-hidden="true"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
+              <div class="account-profile-text">
+                <strong class="account-profile-title">Ditt konto</strong>
+                <span id="accountUserEmail" class="account-profile-email"></span>
+                <span id="accountBadge" class="account-verify-badge"></span>
+              </div>
+            </div>
+            <div id="accountGuestPanel" hidden>
+              <div class="account-profile-main">
+                <span class="account-avatar" aria-hidden="true"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
+                <div class="account-profile-text">
+                  <strong class="account-profile-title">Gäst</strong>
+                  <span class="account-profile-email">Gratis · Lokal träningsdata</span>
+                </div>
+              </div>
+              <div class="account-actions">
+                <button id="accountGuestCreate" class="primary account-btn" type="button">Skapa konto</button>
+                <button id="accountGuestLogin" class="ghost account-btn" type="button">Logga in</button>
+              </div>
+            </div>
+          </div>
+          <section class="account-group" aria-labelledby="accountHeading">
+            <h3 id="accountHeading" class="account-group-heading">Molnsynk</h3>
+            <div class="account-panel account-sync-panel">
+              <div class="account-sync-top">
+                <div class="account-sync-text">
+                  <strong id="accountSyncState" class="account-sync-state" data-state="local">Lokalt läge</strong>
+                  <p id="accountLastSync" class="account-last-sync" hidden></p>
+                </div>
+                <button id="accountSyncBtn" class="ghost account-sync-button" type="button" hidden>
+                  <svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg><span>Synka nu</span>
+                </button>
+              </div>
+              <p id="accountNote" class="account-note">Dina pass sparas lokalt på den här enheten.</p>
+              <div id="accountSyncFeedback"><p id="accountStatus" class="account-status" aria-live="polite"></p></div>
+            </div>
+          </section>
+          <section class="account-group" aria-labelledby="accountTrainingHeading">
+            <h3 id="accountTrainingHeading" class="account-group-heading">Träning</h3>
+            <div class="account-panel account-row-panel">
+              <button id="accountShowHomePass" class="ghost account-setting-row" role="switch" aria-checked="true" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></svg><span class="account-row-label">Visa pass på startsidan</span><span class="account-switch" aria-hidden="true"></span></button>
+            </div>
+          </section>
+          <section class="account-group" aria-labelledby="dataHeading">
+            <h3 id="dataHeading" class="account-group-heading">Data &amp; uppdatering</h3>
+            <div class="account-panel account-row-panel">
+              <button id="exportBtn" class="ghost account-setting-row" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="account-row-label">Exportera data</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              <button id="accountExportAllBtn" class="ghost account-setting-row" type="button" hidden><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="account-row-label">Exportera allt</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              <button id="importBtn" class="ghost account-setting-row" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/></svg><span class="account-row-label">Importera data</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              <button id="checkUpdateBtn" class="ghost account-setting-row" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></svg><span class="account-row-label">Sök uppdatering</span><span id="appVersion" class="account-row-meta" aria-live="polite">Version –</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              <button id="demoBtn" class="ghost account-setting-row" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg><span class="account-row-label">Demo-data</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              <input id="importInput" type="file" accept="application/json" hidden>
+            </div>
+            <p id="storageInfo" class="storage-info" aria-live="polite"></p>
+          </section>
+          <section id="accountSecurityPanel" class="account-group account-security-group" aria-labelledby="accountSecurityHeading" hidden>
+            <h3 id="accountSecurityHeading" class="account-group-heading">Konto &amp; säkerhet</h3>
+            <div class="account-panel account-row-panel">
+              <details id="accountPasswordDetails">
+                <summary class="account-setting-row"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><span class="account-row-label">Byt lösenord</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                <form id="accountChangePasswordForm" class="account-security-form">
+                  <div class="field"><label for="accountCurrentPassword">Nuvarande lösenord</label><input id="accountCurrentPassword" type="password" autocomplete="current-password" maxlength="256" required></div>
+                  <div class="field"><label for="accountNewPassword">Nytt lösenord</label><input id="accountNewPassword" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
+                  <div class="field"><label for="accountNewPasswordConfirm">Upprepa nytt lösenord</label><input id="accountNewPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
+                  <p class="muted">Minst 8 tecken. Andra enheter loggas ut.</p>
+                  <button id="accountChangePasswordBtn" class="primary account-btn" type="submit">Spara lösenord</button>
+                </form>
+              </details>
+              <button id="accountLogoutBtn" class="ghost account-setting-row" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H4v18h6m4-14 5 5-5 5m-5-5h10"/></svg><span class="account-row-label">Logga ut</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+              <button id="accountDeleteBtn" class="ghost account-setting-row account-danger" type="button"><svg class="account-row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span class="account-row-label">Radera konto</span><svg class="account-row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+            </div>
+            <div id="accountSecurityFeedback"></div>
+          </section>
+        </div>
       </section>
     </div>
 

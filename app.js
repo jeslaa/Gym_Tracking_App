@@ -9,7 +9,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='121';
+  const APP_VERSION='122';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -872,6 +872,13 @@
       const days = JSON.parse(localStorage.getItem(profileKey('gymlogg-days-' + id)));
       return weekdays.map((_, i) => i).filter(i => Array.isArray(days) && days.includes(i));
     } catch { return []; }
+  }
+
+  // Enhetens visningsval följer lokal profil, men skickas aldrig till molnet.
+  const HOME_PASS_SETTING = profileKey('gymlogg-show-home-pass');
+  function showHomePass() {
+    try { return localStorage.getItem(HOME_PASS_SETTING) !== 'false'; }
+    catch { return true; }
   }
 
   function homePasses() {
@@ -2587,20 +2594,7 @@
     if (analysisContent && weeklySection && !analysisContent.contains(weeklySection)) {
       analysisContent.appendChild(weeklySection);
     }
-    const accountContent = els.accountContent || $('accountContent');
-    if (accountContent) {
-      const dataCard = document.querySelector('.data-card')
-        || $('dataHeading')?.closest('section');
-      const accountSection = document.querySelector('.account-section')
-        || $('accountHeading')?.closest('.account-section');
-      // Konto-sektionen ligger normalt inne i data-kortet och följer då med;
-      // ligger de separat flyttas båda, i ordning, utan att bryta ID:n.
-      for (const section of [dataCard, accountSection]) {
-        if (section && !accountContent.contains(section)) {
-          accountContent.appendChild(section);
-        }
-      }
-    }
+    // Kontosektionerna ligger direkt i kontovyn; samma ID:n och lyssnare.
     // Analys-posten i bottennaven är navStopwatch (ID oförändrat).
     const analysisNav = els.navStopwatch || $('navStopwatch');
     if (analysisNav) {
@@ -2903,6 +2897,8 @@
   function renderHomeNextPass() {
     const target = els.homeNextPass || $('homeNextPass');
     if (!target) return;
+    target.hidden = !showHomePass();
+    if (target.hidden) return;
     const byId = new Map(sessionExercises().map((exercise) => [exercise.id, exercise]));
     const session = data.activeTemplateSession;
     const sessionTemplate = session ? templateById(session.templateId) : null;
@@ -2974,8 +2970,8 @@
         <a class="home-section-link" href="#/analysis">Visa analys ${circleChevron('home-section-link-chevron')}</a>
       </div>
       <div class="home-week-summary">
-        <div class="home-week-stat">
-          <span class="home-week-stat-label">Pass denna vecka</span>
+        <a class="home-week-stat home-week-open" href="#/week" aria-label="Pass denna vecka, ${passDates.size}. Visa veckans pass">
+          <span class="home-week-stat-label">Pass denna vecka ${circleChevron('home-week-open-chevron')}</span>
           <strong class="home-week-stat-value">${passDates.size}</strong>
           <div class="home-week-dots" role="list" aria-label="Träningsdagar den här veckan">
             ${days.map((date, index) => {
@@ -2986,7 +2982,7 @@
               </span>`;
             }).join('')}
           </div>
-        </div>
+        </a>
         <div class="home-week-stat">
           <span class="home-week-stat-label">Arbetsset</span>
           <strong class="home-week-stat-value">${workingSets}</strong>
@@ -2994,6 +2990,95 @@
         </div>
       </div>`;
   }
+
+  // Veckodetaljer – samma datum-baserade passbegrepp som på Hem.
+  // Planen är en återkommande enhetslokal mallplan, inte historiska snapshots.
+  let weekOffset = 0;
+  const weekShortDays = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
+
+  function selectedWeek(now = new Date()) {
+    const monday = mondayOf(now);
+    monday.setDate(monday.getDate() + 7 * weekOffset);
+    const dates = Array.from({length: 7}, (_, i) => {
+      const date = new Date(monday); date.setDate(date.getDate() + i);
+      return localDateString(date);
+    });
+    const groups = new Map(dates.map(date => [date, []]));
+    for (const workout of data.workouts) groups.get(workout.date)?.push(workout);
+    const plan = [];
+    for (const template of data.templates || []) {
+      for (const day of trainingDays(template.id)) {
+        const workouts = groups.get(dates[day]);
+        // Motsvarande mall-ID är säker match. Äldre, otaggade loggar kan
+        // inte säkert kopplas till en mall; de syns som loggat datum nedan.
+        const done = workouts.some(w => w.templateId === template.id);
+        plan.push({ date: dates[day], day, template, done });
+      }
+    }
+    // Äldre datum kan räknas till planen om endast EN mall är planerad på
+    // dagen och alla dess övningar faktiskt finns bland otaggade loggar.
+    for (const item of plan) {
+      if (item.done || plan.filter(p => p.date === item.date).length !== 1) continue;
+      const workouts = groups.get(item.date);
+      const untagged = new Set(workouts.filter(w => !w.templateId).map(w => w.exerciseId));
+      if (item.template.exerciseIds.length && item.template.exerciseIds.every(id => untagged.has(id))) item.done = true;
+    }
+    plan.sort((a,b) => a.day - b.day || a.template.name.localeCompare(b.template.name,'sv'));
+    return { monday, dates, groups, plan, today: localDateString(now) };
+  }
+
+  function weekIsoLabel(monday) {
+    // UTC-kalenderdagar undviker DST-fel runt midnatt. ISO-år = torsdagen.
+    const thursday = new Date(Date.UTC(monday.getFullYear(),monday.getMonth(),monday.getDate()+3));
+    const year = thursday.getUTCFullYear();
+    const week = Math.ceil(((thursday - Date.UTC(year,0,1))/86400000 + 1)/7);
+    return `v.${week} · ${year}`;
+  }
+
+  function weekPassTitle(workouts) {
+    const names = [...new Set(workouts.map(w => w.templateName || templateById(w.templateId)?.name).filter(Boolean))];
+    return names.length ? names.join(' / ') : 'Träningspass';
+  }
+
+  function renderWeekView() {
+    if (currentView !== 'week') return;
+    const {monday, dates, groups, plan, today} = selectedWeek();
+    const completed = [...groups].filter(([,workouts]) => workouts.length);
+    const workingSets = completed.reduce((sum,[,workouts]) => sum+workouts.reduce((n,w)=>n+w.sets.length,0),0);
+    const fulfilled = plan.filter(p => p.done).length;
+    const pending = plan.filter(p => !p.done);
+    const percent = plan.length ? Math.round(100 * fulfilled / plan.length) : 0;
+    $('weekHeading').textContent = weekOffset === 0 ? 'Pass denna vecka' : 'Veckans pass';
+    $('weekDateRange').textContent = `${formatShortDate(dates[0])} – ${formatShortDate(dates[6])}`;
+    $('weekNumber').textContent = weekIsoLabel(monday) + (weekOffset === 0 ? ' · Denna vecka' : '');
+    const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
+    $('weekSummary').innerHTML = `<div class="week-summary-row"><span>Genomförda pass</span>${plan.length ? `<strong class="week-accent">${percent}% av planen</strong>` : ''}</div>
+      <div class="week-total"><strong>${completed.length}</strong><span> ${completed.length===1?'träningsdag':'träningsdagar'}</span></div>
+      ${plan.length ? `<div class="week-progress" role="progressbar" aria-label="Genomförda planerade pass" aria-valuemin="0" aria-valuemax="${plan.length}" aria-valuenow="${fulfilled}"><i style="width:${percent}%"></i></div><p class="week-plan-stat">${fulfilled} av ${plan.length} planerade pass genomförda</p>` : ''}
+      <div class="week-summary-row week-set-total"><span>Arbetsset</span><strong>${workingSets} set</strong></div>
+      <div class="week-calendar" role="list" aria-label="Veckans träningsdagar">${dates.map((date,i)=>{
+        const logged = groups.get(date).length > 0;
+        const scheduled = plan.some(p=>p.date===date);
+        const state = logged?'logged':scheduled?'planned':'rest';
+        return `<div class="week-day ${state}${date===today?' today':''}" role="listitem" aria-label="${weekdays[i]} ${formatShortDate(date)}, ${logged?'tränat':scheduled?'planerat':'ingen plan'}${date===today?', i dag':''}"><span>${weekShortDays[i]}</span><span class="week-day-marker">${logged?tick:scheduled?'•':'–'}</span><small>${Number(date.slice(-2))}</small></div>`;
+      }).join('')}</div>`;
+    $('weekCompletedCount').textContent = completed.length;
+    $('weekPlannedCount').textContent = pending.length;
+    $('weekCompletedList').innerHTML = completed.length ? completed.map(([date,workouts])=>{
+      const count = workouts.reduce((n,w)=>n+w.sets.length,0);
+      const title = weekPassTitle(workouts);
+      const day = dates.indexOf(date);
+      return `<button type="button" class="week-pass-row" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="Visa ${escapeHtml(title)}, ${formatDate(date)}"><span class="week-pass-date"><span>${weekShortDays[day]}</span><strong>${Number(date.slice(-2))}</strong><span>${escapeHtml(new Intl.DateTimeFormat('sv-SE',{month:'short'}).format(new Date(date+'T00:00:00')))}</span></span><span class="week-pass-main"><strong>${escapeHtml(title)}</strong><small>${workouts.length} ${workouts.length===1?'övning':'övningar'} · ${count} set</small></span><span class="week-pass-tick">${tick}</span>${circleChevron('week-pass-chevron')}</button>`;
+    }).join('') : '<p class="week-empty">Inga sparade pass den här veckan.</p>';
+    $('weekPlannedList').innerHTML = pending.length ? pending.map(item=>`<div class="week-planned-row"><div class="week-pass-main"><strong>${escapeHtml(item.template.name)}</strong><small>${weekShortDays[item.day]} ${escapeHtml(formatShortDate(item.date))}</small></div><span class="week-plan-badge${item.date<today?' overdue':''}">${item.date<today?(groups.get(item.date).length?'Ej matchat':'Ej loggat'):'Planerat'}</span></div>`).join('') : `<p class="week-empty">${plan.length?'Alla planerade pass är genomförda.':'Inga planerade pass. Koppla träningsdagar till dina passmallar.'}</p>`;
+    $('weekPlanNote').textContent = plan.length ? 'Planen utgår från ditt nuvarande veckoschema. Flera loggar på samma datum visas som en träningsdag.' : 'Träningsdagar hämtas från sparade övningsloggar.';
+  }
+
+  $('weekPrev')?.addEventListener('click', () => { weekOffset--; renderWeekView(); });
+  $('weekNext')?.addEventListener('click', () => { weekOffset++; renderWeekView(); });
+  $('homeWeekStats')?.addEventListener('click', event => {
+    if (event.target.closest('.home-week-open')) overviewScrollY = window.scrollY;
+  });
 
   function renderHomeLatestProgress() {
     const target = els.homeLatestProgress || $('homeLatestProgress');
@@ -3011,7 +3096,7 @@
 
   function render() {
     if (trainingDetailDate && $('trainingDetailDialog')?.open && !renderTrainingDetail(trainingDetailDate)) closeTrainingDetail();
-    for (const renderPart of [renderHome, renderCategories, renderWeeklySummary, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
+    for (const renderPart of [renderHome, renderWeekView, renderCategories, renderWeeklySummary, renderAnalysisExtra, renderTemplates, renderTemplateRun, renderDetail, renderLog, renderProgression, renderHistory, renderBodyWeight]) {
       try { renderPart(); } catch { /* keep other views rendering */ }
     }
   }
@@ -3190,6 +3275,8 @@
     const templateRunView = els.templateRunView || $('templateRunView');
     if (templatesView) templatesView.hidden = view !== 'templates';
     if (templateRunView) templateRunView.hidden = view !== 'templateRun';
+    const weekView = $('weekView');
+    if (weekView) weekView.hidden = view !== 'week';
     const analysisView = els.analysisView || $('analysisView');
     const accountView = els.accountView || $('accountView');
     if (analysisView) analysisView.hidden = view !== 'analysis';
@@ -3199,6 +3286,7 @@
     // aktiv bottennav. Stoppursrouten delar samma navpost som Analys.
     const activeTab = view === 'exercise' ? (returnView === 'analysis' ? 'stopwatch' : returnView === 'templateRun' ? 'templates' : returnView)
       : view === 'templateRun' ? 'templates'
+      : view === 'week' ? 'overview'
       : view === 'weight' ? 'garmin'
       : view === 'analysis' || view === 'stopwatch' ? 'stopwatch'
       : view === 'account' ? null
@@ -3288,6 +3376,15 @@
       window.requestAnimationFrame(() => {
         window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
         (els.templateRunHeading || $('templateRunHeading'))?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    if (window.location.hash === '#/week') {
+      if (currentView !== 'week') weekOffset = 0;
+      showView('week'); render();
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        $('weekHeading')?.focus({ preventScroll: true });
       });
       return;
     }
@@ -5291,7 +5388,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       renderStopwatch();
-      if (currentView === 'overview' && homeDate !== localDateString()) render();
+      if ((currentView === 'overview' || currentView === 'week') && homeDate !== localDateString()) render();
     }
   });
   ensureInlineStopwatches();
@@ -5960,6 +6057,36 @@
   let accountMaintenance = false;
   let resumeAccountSync = false;
   let accountSyncing = false;
+  // Endast i minnet och knutet till aktuell session. Visa aldrig en
+  // påhittad synktid eller en föregående användares synkstatus.
+  const accountSyncResults = new WeakMap();
+  function accountSyncResult(session = accountSession) {
+    if (!session) return null;
+    if (!accountSyncResults.has(session)) accountSyncResults.set(session, { lastSyncAt: 0, pending: false, confirmed: false });
+    return accountSyncResults.get(session);
+  }
+  function updateAccountSyncState() {
+    const status = accountEl('accountSyncState'), last = accountEl('accountLastSync');
+    if (!status || !last) return;
+    const session = accountSession, result = accountSyncResult(session);
+    let text = 'Lokalt läge', state = 'local';
+    if (session?.token) {
+      if (session.emailVerified === false) { text = 'E-post ej verifierad'; state = 'waiting'; }
+      else if (session.emailVerified !== true) { text = 'Kontrollerar konto'; state = 'waiting'; }
+      else if (accountSyncing) { text = 'Synkar…'; state = 'waiting'; }
+      else if (!navigator.onLine) { text = 'Offline'; state = 'waiting'; }
+      else if (accountCooldownMs() > 0) { text = 'Synk pausad'; state = 'waiting'; }
+      else if (result?.pending) { text = 'Väntar på synk'; state = 'waiting'; }
+      else if (result?.confirmed) { text = 'Synkad'; state = 'synced'; }
+      else { text = 'Ej synkad'; state = 'waiting'; }
+    }
+    status.textContent = text;
+    status.dataset.state = state;
+    last.hidden = !result?.lastSyncAt;
+    last.textContent = last.hidden ? '' : 'Senast synkad ' + new Intl.DateTimeFormat('sv-SE', {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(result.lastSyncAt));
+  }
   let accountQueuedMode = null;
   let accountQueuedPrompt = false;
   let accountSuppressSync = false;
@@ -6289,6 +6416,11 @@
       if (secret && secret.length >= 4) text = text.split(secret).join('•••');
     }
     status.textContent = text;
+    // Synkmeddelanden hör till synkkortet; säkerhetsåtgärder får återkoppling
+    // nära sina knappar även när användaren scrollat ned.
+    const securityVisible = accountSession?.token && (accountMaintenance || accountEl('accountPasswordDetails')?.open);
+    const feedback = accountEl(securityVisible ? 'accountSecurityFeedback' : 'accountSyncFeedback');
+    if (feedback && status.parentElement !== feedback) feedback.appendChild(status);
     if (!accountSession?.token && !(!authOverlay && guestMode)) {
       const target = accountEl(landingMode === 'start' ? 'landingIntroStatus' : 'landingAuthStatus');
       if (target) target.textContent = text;
@@ -6308,7 +6440,17 @@
     const note = accountEl('accountNote');
     if (note) note.textContent = loggedIn ? (pending ? 'Bekräfta din e-postadress för att aktivera molnsynk.' : 'Din träningsdata synkas mellan dina enheter när du är online.') : 'Du använder Gymlogg gratis. Dina pass sparas lokalt på den här enheten.';
     const badge = accountEl('accountBadge');
-    if (badge) badge.textContent = loggedIn ? (pending ? 'Ej verifierad' : 'Synk') : 'Gratis';
+    if (badge) {
+      badge.textContent = loggedIn ? (accountSession.emailVerified === true ? '✓ Verifierad e-post' : pending ? 'E-post ej verifierad' : 'Verifieringsstatus kontrolleras') : '';
+      badge.dataset.state = loggedIn && accountSession.emailVerified === true ? 'verified' : 'unknown';
+    }
+    for (const id of ['accountSyncBtn', 'accountExportAllBtn', 'accountSecurityPanel']) {
+      const control = accountEl(id);
+      if (control) control.hidden = !loggedIn;
+    }
+    const showPass = accountEl('accountShowHomePass');
+    if (showPass) showPass.setAttribute('aria-checked', String(showHomePass()));
+    updateAccountSyncState();
     if (els.accountNavBtn) els.accountNavBtn.title = loggedIn ? 'Konto och inställningar' : 'Gratis · Konto och inställningar';
     const form = accountEl('accountForm');
     const panel = accountEl('accountLoggedIn');
@@ -6504,6 +6646,9 @@
   function setAccountRevision(revision, session = accountSession) {
     if (!session || accountSession !== session || !Number.isFinite(revision)) return;
     session.revision = revision;
+    const result = accountSyncResult(session);
+    result.lastSyncAt = Date.now();
+    result.confirmed = !result.pending;
     saveAccountSession();
   }
 
@@ -6772,6 +6917,9 @@
       return false;
     }
     accountSyncing = true;
+    const syncResult = accountSyncResult(session);
+    syncResult.confirmed = false;
+    syncResult.pending = false;
     renderAccount('Synkar…');
     try {
       claimLocalDataForSession(session);
@@ -6825,6 +6973,10 @@
   scheduleAccountSync = () => {
     if (!accountSession?.token || accountSession.emailVerified !== true || accountSuppressSync || accountMaintenance) return;
     const session = accountSession;
+    const syncResult = accountSyncResult(session);
+    syncResult.confirmed = false;
+    syncResult.pending = true;
+    updateAccountSyncState();
     claimLocalDataForSession(session);
     // Annat kontos data: schemalägg aldrig automatisk uppladdning.
     if (localDataOwnerMismatch(session)) {
@@ -7011,7 +7163,7 @@
       localStorage.removeItem(STORAGE_KEY);
       const scheduleKeys = [...Array(localStorage.length)].map((_,i)=>localStorage.key(i))
         .filter(key => key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
-      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, profileKey('gymlogg-stopwatch-v1')]) localStorage.removeItem(key);
+      for (const key of [...scheduleKeys, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, profileKey('gymlogg-stopwatch-v1'), HOME_PASS_SETTING]) localStorage.removeItem(key);
       const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
       if (retained?.profile === DATA_PROFILE) localStorage.removeItem(RETAINED_PROFILE_KEY);
       // Anonymize owner marker; leave other profiles isolated.
@@ -7332,8 +7484,16 @@
     accountEl('accountDeleteDialog')?.addEventListener('cancel', event=>{if(accountMaintenance)event.preventDefault();else clearAccountSecurityFields();});
     accountEl('accountDeleteForm')?.addEventListener('submit', deleteAccountConfirmed);
     accountEl('accountExportAllBtn')?.addEventListener('click', exportAllAccountData);
+    accountEl('accountShowHomePass')?.addEventListener('click', () => {
+      try { localStorage.setItem(HOME_PASS_SETTING, String(!showHomePass())); }
+      catch { showToast('Inställningen kunde inte sparas på den här enheten.'); }
+      const showPass = accountEl('accountShowHomePass');
+      if (showPass) showPass.setAttribute('aria-checked', String(showHomePass()));
+      renderHomeNextPass();
+    });
     accountEl('accountSyncBtn')?.addEventListener('click', () => syncAccount('reconcile', true));
-    window.addEventListener('online', () => { if (accountSession?.token) syncAccount('reconcile'); });
+    window.addEventListener('offline', updateAccountSyncState);
+    window.addEventListener('online', () => { updateAccountSyncState(); if (accountSession?.token) syncAccount('reconcile'); });
     // Session kan ha gått ut medan appen var i bakgrunden.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') armSessionExpiryTimer();

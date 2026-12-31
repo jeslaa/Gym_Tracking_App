@@ -79,3 +79,68 @@ body.account-required > #templateSessionExerciseBackdrop { display:none!importan
 #accountLanding #landingReset .reset-desc{margin:12px 0 30px}
 #accountLanding #resetForm{display:block;margin:0}
 #accountGuestPanel .account-actions #accountGuestCreate{background:var(--lime)!important;color:#18210b!important;border:1px solid var(--lime)!important;font-weight:750}
+
+/* Konto & inställningar – kompakt, flat layout; övriga vyer påverkas inte. */
+#accountView .account-content{display:grid;gap:22px;min-width:0}
+#accountView .account-card>.section-heading h2{font-size:clamp(22px,6vw,27px)!important;letter-spacing:-.7px!important}
+#accountView .account-back{display:flex;align-items:center;gap:4px;width:max-content;min-height:32px;margin:-6px 0 -7px;color:#a6ac9c;text-decoration:none;font-size:13px;font-weight:650}
+#accountView .account-back svg{width:19px;height:19px}
+#accountView .account-group{display:grid;gap:8px;min-width:0}
+#accountView .account-group-heading{margin:0;padding:0 2px;color:#a2a79c;font-size:12px;font-weight:700;letter-spacing:.065em;line-height:1.35;text-transform:uppercase}
+#accountView .account-panel{background:#151713!important;background-image:none!important;border:1px solid #292e24!important;border-radius:14px!important;box-shadow:none!important;min-width:0;overflow:hidden}
+#accountView .account-profile{padding:14px}
+#accountView .account-profile-main{display:flex;align-items:center;gap:12px;min-width:0}
+#accountView .account-avatar{display:grid;place-items:center;flex:0 0 46px;width:46px;height:46px;color:#b7ef45;background:#29351c;border-radius:50%}
+#accountView .account-avatar svg{width:25px;height:25px;color:inherit}
+#accountView .account-profile-text{display:grid;gap:4px;min-width:0}
+#accountView .account-profile-title{color:#f3f5ef;font-size:16px;line-height:1.3}
+#accountView .account-profile-email{color:#aab0a2;font-size:13px;overflow-wrap:anywhere;line-height:1.4}
+#accountView .account-verify-badge{color:#aab0a2;font-size:12px;line-height:1.3}
+#accountView .account-verify-badge[data-state="verified"]{color:#b7ef45}
+#accountView #accountGuestPanel{display:grid;gap:12px}
+#accountView #accountGuestPanel .account-actions{margin-top:0}
+#accountView .account-sync-panel{padding:13px;display:grid;gap:10px}
+#accountView .account-sync-top{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0}
+#accountView .account-sync-text{display:grid;gap:4px;min-width:0}
+#accountView .account-sync-state{display:flex;align-items:center;gap:7px;line-height:1.3;font-size:15px;overflow-wrap:anywhere}
+#accountView .account-sync-state::before{content:"";width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#7d8477}
+#accountView .account-sync-state[data-state="synced"]::before{background:#b7ef45}
+#accountView .account-sync-state[data-state="waiting"]::before{background:#e3c98f}
+#accountView .account-last-sync{margin:0;color:#a2a79c;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}
+#accountView .account-sync-button{display:flex;align-items:center;gap:6px;min-height:44px!important;padding:8px 10px!important;flex:0 0 auto;color:#b7ef45!important;background:#222d17!important;background-image:none!important;border:1px solid #455a2c!important;border-radius:10px!important;font-weight:700!important;font-size:13px!important}
+#accountView .account-sync-button svg{width:17px;height:17px;color:inherit;flex:none}
+#accountView .account-sync-button:disabled{opacity:.5;cursor:default}
+#accountView .account-note{margin:0;color:#a2a79c!important;font-size:12px;line-height:1.45}
+#accountView .account-status{margin:0!important;overflow-wrap:anywhere}
+#accountView #accountSyncFeedback:empty,#accountView #accountSyncFeedback:has(>p:empty),#accountView #accountSecurityFeedback:empty{display:none}
+#accountView .account-row-panel{display:grid;gap:0}
+#accountView .account-setting-row{width:100%;display:flex!important;align-items:center;justify-content:flex-start!important;gap:11px;min-height:52px!important;padding:10px 13px!important;border:none!important;border-radius:0!important;background:transparent!important;background-image:none!important;box-shadow:none!important;color:#f3f5ef!important;font-size:14px!important;font-weight:600!important;line-height:1.25!important;text-align:left!important;min-width:0;cursor:pointer}
+#accountView .account-row-panel>*+*:not([hidden]){border-top:1px solid #292e24!important}
+#accountView .account-setting-row:hover,#accountView .account-setting-row:focus-visible{background:#1b1e16!important}
+#accountView .account-setting-row:focus-visible{outline-offset:-3px}
+#accountView .account-setting-row:active:not(:disabled){transform:none!important;background:#242a1d!important}
+#accountView .account-setting-row:disabled{opacity:.48;cursor:default}
+#accountView .account-row-icon{width:20px;height:20px;flex:0 0 auto;color:#a2aa99}
+#accountView .account-row-label{flex:1;min-width:0;overflow-wrap:anywhere}
+#accountView .account-row-meta{flex:0 0 auto;color:#959d8e;font-size:11px;font-weight:500;max-width:25%;text-align:right}
+#accountView .account-row-chevron{width:17px;height:17px;color:#7a8273;flex:0 0 auto}
+#accountView .account-danger,#accountView .account-danger .account-row-icon{color:#f28b8b!important}
+#accountView .account-switch{flex:0 0 38px;width:38px;height:22px;border-radius:99px;background:#3b4035;padding:3px;display:flex;align-items:center;transition:background .15s ease}
+#accountView .account-switch::before{content:"";display:block;width:16px;height:16px;background:#a0a698;border-radius:50%;transition:transform .15s ease}
+#accountView [role=switch][aria-checked=true] .account-switch{background:#b7ef45}
+#accountView [role=switch][aria-checked=true] .account-switch::before{background:#18210b;transform:translateX(16px)}
+#accountView #accountPasswordDetails{margin:0;min-width:0;border:0;border-radius:0;padding:0}
+#accountView #accountPasswordDetails summary{list-style:none}
+#accountView #accountPasswordDetails summary::-webkit-details-marker{display:none}
+#accountView #accountPasswordDetails[open] .account-row-chevron{transform:rotate(90deg)}
+#accountView .account-security-form{margin:0;padding:0 13px 15px}
+#accountView .account-security-form .account-btn{width:100%}
+#accountView #storageInfo{margin:0 2px;font-size:11px;color:#91988a;line-height:1.4;overflow-wrap:anywhere}
+#accountView #storageInfo:empty{display:none}
+@media(min-width:650px){#accountView .account-card{max-width:620px;margin-inline:auto!important}}
+@media(max-width:350px){#accountView .account-setting-row{gap:8px;padding-inline:11px!important;font-size:13px!important}#accountView .account-row-meta{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#accountView .account-switch,#accountView .account-switch::before{transition:none}}
+
+#accountView [hidden]{display:none!important}
+body #overviewView #homeNextPass[hidden]{display:none!important}
+#accountView #storageInfo{background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important}
