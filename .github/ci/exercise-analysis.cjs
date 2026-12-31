@@ -19,7 +19,7 @@ const server=createServer((req,res)=>{
  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
 
  const stamp='2026-01-01T00:00:00.000Z';
- const exercises=[['bench','Bänkpress','external'],['bw','Chins','bodyweight'],['unknown','Legacy press','unknown'],['solo','New exercise','external'],['unlinked','Unlinked exercise','external']].map(([id,name,loadType])=>({id,name,loadType,muscle:'Bröst',createdAt:stamp}));
+ const exercises=[['bench','Bänkpress','external'],['bw','Chins','bodyweight'],['unknown','Legacy press','unknown'],['solo','Very long exercise name – bilateral incline machine press','external'],['unlinked','Unlinked exercise','external']].map(([id,name,loadType])=>({id,name,loadType,muscle:'Bröst',createdAt:stamp}));
  const template=(id,name)=>({id,name,exerciseIds:exercises.map(e=>e.id),createdAt:stamp,updatedAt:stamp});
  const t=[template('upper','Upper A'),template('other','Upper B')];
  const set=(weight,reps,rir)=>({weight,reps,...(rir===undefined?{}:{rir})});
@@ -53,6 +53,22 @@ const server=createServer((req,res)=>{
   if(lang==='en'){await route('#/account');await view('#accountView');await page.locator('#accountView [data-language=en]').click();await page.waitForFunction(()=>document.documentElement.lang==='en');await route('#/exercise/bench');await view('#progressContent');}
   for(const width of [360,390,430]){
    await page.setViewportSize({width,height:844});await route('#/exercise/bench');await view('#progressContent');await close(records);await close(sets);
+   const geometry=await page.evaluate(()=>{
+     const rect=id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,scroll:el.scrollWidth,client:el.clientWidth};};
+     const chartPanel=document.querySelector('#progressSection .phase-chart-panel').getBoundingClientRect();
+     const history=document.querySelector('#exerciseView .dropdown-card--history').getBoundingClientRect();
+     return {title:rect('detailTitle'),back:rect('backBtn'),edit:rect('editExerciseBtn'),remove:rect('deleteExerciseBtn'),progress:rect('progressSection'),chart:rect('progressionChart'),stats:rect('phaseStats'),log:rect('logSection'),history:{x:history.x,w:history.width},panel:{x:chartPanel.x,w:chartPanel.width},filter:rect('phaseFilterOpen'),periods:[...document.querySelectorAll('#phasePeriodTabs button:not([hidden])')].map(e=>e.getBoundingClientRect().height),viewBox:document.querySelector('#progressionChart svg')?.getAttribute('viewBox')};
+   });
+   assert.ok(geometry.title.y>=Math.max(geometry.back.bottom,geometry.edit.bottom,geometry.remove.bottom)-1,JSON.stringify(geometry));
+   assert.ok(Math.abs(geometry.title.x-geometry.progress.x)<2,JSON.stringify(geometry));
+   for(const p of [geometry.panel,geometry.stats,geometry.log,geometry.history])assert.ok(Math.abs(p.x-geometry.progress.x)<2&&Math.abs(p.w-geometry.progress.w)<3,JSON.stringify(geometry));
+   for(const p of [geometry.back,geometry.edit,geometry.remove,geometry.filter])assert.ok(p.h>=44&&p.w>=44,JSON.stringify(geometry));
+   assert.ok(geometry.periods.every(h=>h>=44));assert.equal(geometry.viewBox,'0 0 330 160');assert.match(await page.locator('#backBtn').innerText(),/Hem|Home/);
+   assert.ok(geometry.chart.w<geometry.panel.w-27,JSON.stringify(geometry));
+   assert.ok(await page.locator('#logToggle .dropdown-toggle-hint').isHidden());assert.ok(await page.locator('#historyToggle .dropdown-toggle-hint').isHidden());
+   const chevrons=await page.locator('#exerciseView .exercise-section-chevron').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return [r.width,r.height]}));assert.ok(chevrons.every(([w,h])=>Math.abs(w-18)<1&&Math.abs(h-18)<1),JSON.stringify(chevrons));
+   if(width===390&&lang==='sv'){await page.locator('#logToggle').click();await view('#logContent');await page.locator('#logToggle').click();await page.locator('#logContent').waitFor({state:'hidden'});await page.locator('#historyToggle').click();await view('#historyContent');await page.locator('#historyToggle').click();await page.locator('#historyContent').waitFor({state:'hidden'});}
+
    const graph=await page.locator('#progressionChart').innerHTML();await open(page.locator('#phaseStats'));await view('#phaseStatsBody .phase-stat-grid');const stats=await page.locator('#phaseStatsBody').innerHTML();
    await open(records);await rec('weight').waitFor();
    assert.match(await rec('weight').innerText(),/95 kg × 5 reps/);
@@ -74,7 +90,7 @@ const server=createServer((req,res)=>{
    assert.equal(await page.locator('#progressionChart').innerHTML(),graph);assert.equal(await page.locator('#phaseStatsBody').innerHTML(),stats);await close(records);await close(sets);await close(page.locator('#phaseStats'));
    await route('#/exercise/bw');await view('#progressContent');await open(sets);assert.match(await row(1).locator('.set-progress-delta').innerText(),/Olika belastning|Different load/);assert.match(await row(2).locator('.set-progress-delta').innerText(),/\+2 reps/);assert.equal(await row(2).locator('.set-progress-delta.positive').count(),0);await open(records);await rec('weight').waitFor();assert.equal(await rec('e1rm').count(),0);assert.equal(await rec('volume').count(),0);await bounds();
    await route('#/exercise/unknown');await view('#progressContent');await open(sets);assert.equal(await row(1).locator('.set-progress-delta').innerText(),'–');assert.match(await sets.innerText(),/Pass-RIR|Workout RIR/);await bounds();
-   await route('#/exercise/solo');await view('#progressContent');await open(sets);assert.match(await sets.innerText(),/Inget tidigare pass|No earlier workout/);assert.equal(await row(1).locator('.set-progress-delta').innerText(),'–');assert.doesNotMatch(await sets.innerText(),/30 kg × 8/);
+   await route('#/exercise/solo');await view('#progressContent');const long=await page.locator('#detailTitle').evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,scroll:el.scrollWidth,client:el.clientWidth}));assert.ok(long.height>30&&long.scroll<=long.client+1,JSON.stringify(long));await open(sets);assert.match(await sets.innerText(),/Inget tidigare pass|No earlier workout/);assert.equal(await row(1).locator('.set-progress-delta').innerText(),'–');assert.doesNotMatch(await sets.innerText(),/30 kg × 8/);
    await route('#/exercise/unlinked');await view('#progressContent');await open(sets);assert.match(await sets.locator('.set-progress-context').innerText(),/Utan mall|No template/);assert.doesNotMatch(await sets.innerText(),/Old stray name|90 kg/);assert.match(await row(1).locator('.set-progress-delta').innerText(),/\+1 rep/);
   }
  }
