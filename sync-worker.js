@@ -84,7 +84,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '3',
+  'X-Gymlogg-Data-Schema': '4',
 };
 
 function corsHeaders(request) {
@@ -383,6 +383,17 @@ function validMuscleRegion(group,value) {
   return typeof value==='string' && Object.hasOwn(MUSCLE_REGIONS,group) && MUSCLE_REGIONS[group].includes(value);
 }
 
+function validPrimaryMuscle(value) {
+  return typeof value === 'string' && Object.hasOwn(MUSCLE_REGIONS, value);
+}
+function validSecondaryMuscles(value, primary) {
+  return validPrimaryMuscle(primary) && Array.isArray(value) && value.length < Object.keys(MUSCLE_REGIONS).length
+    && new Set(value).size === value.length && value.every(group => validPrimaryMuscle(group) && group !== primary);
+}
+function validRestSeconds(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 86400;
+}
+
 const LOAD_TYPES = new Set(['external', 'bodyweight', 'assisted', 'unknown']);
 function validLoadType(value) {
   return typeof value === 'string' && LOAD_TYPES.has(value);
@@ -406,10 +417,11 @@ function validateSyncData(data) {
   const exerciseIds = new Set();
   for (const item of data.exercises) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'favorite', 'order', 'createdAt', 'note'])
+      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'secondaryMuscles', 'favorite', 'order', 'createdAt', 'note'])
       || !validId(item.id) || exerciseIds.has(item.id)
       || typeof item.name !== 'string' || !item.name.trim() || item.name.length > LIMITS.nameLength
       || (item.muscle !== undefined && (typeof item.muscle !== 'string' || item.muscle.length > LIMITS.muscleLength))
+      || (item.secondaryMuscles !== undefined && !validSecondaryMuscles(item.secondaryMuscles, item.muscle))
       || (item.muscleRegion !== undefined && !validMuscleRegion(item.muscle,item.muscleRegion))
       || (item.loadType !== undefined && !validLoadType(item.loadType))
       || (item.favorite !== undefined && typeof item.favorite !== 'boolean')
@@ -430,6 +442,7 @@ function validateSyncData(data) {
     if (item.note) exercise.note = item.note;
     if (item.muscleRegion) exercise.muscleRegion = item.muscleRegion;
     if (item.loadType) exercise.loadType = item.loadType;
+    if (item.secondaryMuscles !== undefined) exercise.secondaryMuscles = [...item.secondaryMuscles];
     exercises.push(exercise);
   }
 
@@ -437,13 +450,16 @@ function validateSyncData(data) {
   const workoutIds = new Set();
   for (const item of data.workouts) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName', 'loadType', 'exerciseIndex'])
+      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName', 'loadType', 'exerciseIndex', 'primaryMuscle', 'primaryMuscleRegion', 'secondaryMuscles'])
       || !validId(item.id) || workoutIds.has(item.id)
       || !validId(item.exerciseId)
       || !validDateString(item.date)
       || (item.templateId !== undefined && !validId(item.templateId))
       || (item.templateName !== undefined && (!item.templateId || typeof item.templateName !== 'string' || !item.templateName.trim() || item.templateName.length > LIMITS.templateNameLength))
       || (item.loadType !== undefined && !validLoadType(item.loadType))
+      || (item.primaryMuscle !== undefined && (!validPrimaryMuscle(item.primaryMuscle) || !validSecondaryMuscles(item.secondaryMuscles, item.primaryMuscle)))
+      || (item.secondaryMuscles !== undefined && item.primaryMuscle === undefined)
+      || (item.primaryMuscleRegion !== undefined && !validMuscleRegion(item.primaryMuscle, item.primaryMuscleRegion))
       || (item.exerciseIndex !== undefined && (!item.templateId || !validExerciseIndex(item.exerciseIndex)))
       || !Array.isArray(item.sets) || item.sets.length < 1 || item.sets.length > LIMITS.setsPerWorkout
       || (item.note !== undefined && (typeof item.note !== 'string' || item.note.length > LIMITS.noteLength))
@@ -454,13 +470,14 @@ function validateSyncData(data) {
     const sets = [];
     for (const set of item.sets) {
       if (!isPlainObject(set)
-        || !hasOnlyKeys(set, ['reps', 'weight', 'rir'])
+        || !hasOnlyKeys(set, ['reps', 'weight', 'rir', 'restSeconds'])
         || !Number.isInteger(set.reps) || set.reps < 1 || set.reps > 1000
         || !Number.isFinite(set.weight) || set.weight < 0 || set.weight > 2000
+        || (set.restSeconds !== undefined && !validRestSeconds(set.restSeconds))
         || (set.rir !== undefined && set.rir !== null && (!Number.isFinite(set.rir) || set.rir < 0 || set.rir > 10))) {
         return null;
       }
-      sets.push({ reps: set.reps, weight: set.weight, ...(set.rir !== undefined && set.rir !== null ? {rir:set.rir} : {}) });
+      sets.push({ reps: set.reps, weight: set.weight, ...(set.rir !== undefined && set.rir !== null ? {rir:set.rir} : {}), ...(set.restSeconds !== undefined ? {restSeconds:set.restSeconds} : {}) });
     }
     workoutIds.add(item.id);
     const workout = { id: item.id, exerciseId: item.exerciseId, date: item.date, sets };
@@ -470,6 +487,11 @@ function validateSyncData(data) {
     if (item.templateName) workout.templateName = item.templateName;
     if (item.loadType) workout.loadType = item.loadType;
     if (item.exerciseIndex !== undefined) workout.exerciseIndex = item.exerciseIndex;
+    if (item.primaryMuscle !== undefined) {
+      workout.primaryMuscle = item.primaryMuscle;
+      workout.secondaryMuscles = [...item.secondaryMuscles];
+      if (item.primaryMuscleRegion !== undefined) workout.primaryMuscleRegion = item.primaryMuscleRegion;
+    }
     workouts.push(workout);
   }
 
@@ -1003,12 +1025,15 @@ async function conflictResponse(request, db, userId) {
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = dataSchemaVersion === 2 || dataSchemaVersion === 3;
-  const knowsV3 = dataSchemaVersion === 3;
+  const knowsV2 = [2,3,4].includes(dataSchemaVersion);
+  const knowsV3 = [3,4].includes(dataSchemaVersion);
+  const knowsV4 = dataSchemaVersion === 4;
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
     const old = priorExercises.get(exercise.id);
     if (!knowsV2 && !exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
+    if (!knowsV4 && exercise.secondaryMuscles === undefined && validPrimaryMuscle(exercise.muscle) && Array.isArray(old?.secondaryMuscles))
+      exercise.secondaryMuscles = old.secondaryMuscles.filter(group => group !== exercise.muscle);
     if (!knowsV3 && exercise.loadType === undefined && old?.loadType !== undefined) exercise.loadType = old.loadType;
   }
   const priorWorkouts = new Map((previous.workouts || []).map(item=>[item.id,item]));
@@ -1027,15 +1052,30 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
     // template (or to independent workouts).
     if (!knowsV3 && workout.exerciseIndex === undefined && workout.templateId
       && workout.templateId === old.templateId && old.exerciseIndex !== undefined) workout.exerciseIndex = old.exerciseIndex;
-    if (knowsV2 || old.date !== workout.date) continue;
+    if (!knowsV4 && workout.primaryMuscle === undefined && old.primaryMuscle !== undefined) {
+      workout.primaryMuscle = old.primaryMuscle;
+      workout.secondaryMuscles = [...old.secondaryMuscles];
+      if (old.primaryMuscleRegion !== undefined) workout.primaryMuscleRegion = old.primaryMuscleRegion;
+    }
+    if (knowsV4) continue;
     const previousSets=old.sets||[];
     const same=(a,b)=>a && b && a.reps===b.reps && a.weight===b.weight;
-    // A changed length with a nonmatching prefix may be a removal/reorder;
-    // in that case, don't assign RIR to potentially different sets.
-    if (previousSets.length !== workout.sets.length && !workout.sets.slice(0,Math.min(previousSets.length,workout.sets.length)).every((set,i)=>same(set,previousSets[i]))) continue;
+    // Keep v2's established RIR policy. Rest is new to v4; when set order
+    // or count changed, preserve it only for an unambiguous exact match.
+    const compatiblePrefix = workout.sets.slice(0,Math.min(previousSets.length,workout.sets.length)).every((set,i)=>same(set,previousSets[i]));
+    const entireSequence = previousSets.length === workout.sets.length && compatiblePrefix;
     workout.sets.forEach((set,index)=>{
       const before=previousSets[index];
-      if (same(set,before) && set.rir===undefined && before.rir!==undefined) set.rir=before.rir;
+      if (!knowsV2 && old.date === workout.date && (previousSets.length === workout.sets.length || compatiblePrefix)
+          && same(set,before) && set.rir===undefined && before.rir!==undefined) set.rir=before.rir;
+      if (set.restSeconds !== undefined) return;
+      let restSource = entireSequence ? before : undefined;
+      if (!entireSequence) {
+        const oldMatches = previousSets.filter(candidate=>same(set,candidate));
+        const newMatches = workout.sets.filter(candidate=>same(set,candidate));
+        if (oldMatches.length===1 && newMatches.length===1) restSource=oldMatches[0];
+      }
+      if (restSource?.restSeconds !== undefined) set.restSeconds=restSource.restSeconds;
     });
   }
   return incoming;
@@ -1052,7 +1092,7 @@ async function handlePutSync(request, db, userId) {
   }
   let validated = validateSyncData(data);
   if (!validated) return error(request, 400, 'invalid_data');
-  if (baseRevision > 0 && dataSchemaVersion !== 3) {
+  if (baseRevision > 0 && dataSchemaVersion !== 4) {
     const row=await db.prepare('SELECT data, revision FROM sync_data WHERE user_id = ?').bind(userId).first();
     if (!row || row.revision !== baseRevision) return conflictResponse(request,db,userId);
     const previous = parseStoredSyncData(row.data);
