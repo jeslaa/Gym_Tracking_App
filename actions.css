@@ -1,0 +1,118 @@
+/*
+ * Semantic action palette. For new UI use btn-primary, btn-edit, btn-danger or
+ * btn-ghost on buttons/links; existing controls use the same tokens via their
+ * stable semantic selectors. No label matching (the app is bilingual).
+ * Important declarations are intentionally layered: the older mobile/component
+ * styles include many unlayered !important overrides. Scope to action controls,
+ * not navigation cards, tabs, steppers, favorites, or pressed-state selectors.
+ */
+:root {
+  --btn-primary: #b7ef45;
+  --btn-primary-text: #18210b;
+  --btn-primary-border: #b7ef45;
+  --btn-edit: #90b7ff;
+  --btn-edit-bg: rgb(144 183 255 / 12%);
+  --btn-edit-border: rgb(144 183 255 / 42%);
+  --btn-danger: #ff9d8a;
+  --btn-danger-bg: rgb(255 157 138 / 10%);
+  --btn-danger-border: rgb(255 157 138 / 35%);
+  --btn-ghost: #c5cbbe;
+  --btn-ghost-bg: #1c1f1a;
+  --btn-ghost-border: #40463b;
+}
+@layer gymlogg-actions {
+  /* Primary: create, add, save, log and start. The legacy .primary and .cta
+     aliases also make the existing primary markup inherit the same palette. */
+  :is(button,a,summary):is(.btn-primary,.primary,.primary-btn,.cta,
+    #landingCreate,#landingChange,#addExerciseToggle,#addSetBtn,#quickAddSetBtn,#editWorkoutAddSetBtn,
+    [data-exercise-log-add-set],[data-exercise-log-save],.template-add-swap-btn,
+    .log-workout-btn,[data-cardio-suggest-plan],.cardio-home-add,.cardio-planned-log,
+    [data-cp-action="log"],[data-template-cardio-action="new"],[data-template-cardio-action="stage"],
+    [data-start-template-id],[data-home-start-template-id],
+    [data-log-clock-toggle]:not([aria-pressed="true"]),
+    [data-stopwatch-action="toggle"]:not([aria-pressed="true"])) {
+    color: var(--btn-primary-text) !important;
+    background: var(--btn-primary) !important;
+    border: 1px solid var(--btn-primary-border) !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+  /* Neutral view links, cancel/close. Keep the existing layout/radii. */
+  :is(button,a,summary):is(.btn-ghost,
+    #templateCancelBtn,#quickLogCancel,#editExerciseCancel,#editWorkoutCancel,
+    #templateEditorCancel,#accountDeleteCancel,#templateSessionCancel,
+    #phaseFilterClose,#trainingDetailClose,#trainingDeleteClose,[data-exercise-log-cancel],
+    [data-cardio-close],[data-cp-action="cancel"],[data-tp-action="cancel"],
+    [data-template-cardio-action="cancel"],.home-section-link,.cardio-link,
+    .cardio-plan-link,.phase2-link-button,.clock-link,
+    #landingLogin,#accountForgotBtn,#verifyContinueBtn,#landingBack,
+    .training-history-toggle,#historyCollapseBtn,[data-view-logged-template],[data-return-training-log],
+    #verificationResendBtn,#dismissUpdateBtn) {
+    color: var(--btn-ghost) !important;
+    background: var(--btn-ghost-bg) !important;
+    border: 1px solid var(--btn-ghost-border) !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+  /* Edit wins over the primary alias for the active workout's saved draft. */
+  :is(button,a,summary):is(.btn-edit,#editExerciseBtn,[data-edit-template-id],
+    .edit-workout-btn,[data-edit-workout-id],#trainingDetailEdit,
+    .tp-edit,[data-tp-action="edit"],[data-cardio-edit],[data-cp-action="edit"],
+    #accountPasswordDetails > summary) {
+    color: var(--btn-edit) !important;
+    background: var(--btn-edit-bg) !important;
+    border: 1px solid var(--btn-edit-border) !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+  /* Destructive actions, including new phase/cardio controls. No hover needed. */
+  :is(button,a,summary):is(.btn-danger,.danger,.remove-set-btn,.delete-exercise-btn,
+    .delete-exercise-detail-btn,.delete-workout-btn,.body-weight-delete,
+    [data-delete-id],[data-delete-workout-id],[data-template-remove-id],
+    [data-delete-training-date],[data-open-training-delete],
+    #templateEditorDelete,#deleteExerciseBtn,#garminClearSettings,
+    #accountDeleteBtn,#accountDeleteConfirm,[data-cardio-delete],[data-cp-action="delete"],
+    [data-tp-action="delete"]) {
+    color: var(--btn-danger) !important;
+    background: var(--btn-danger-bg) !important;
+    border: 1px solid var(--btn-danger-border) !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+
+  /* Semantic colors also apply to icons with older explicit color rules. */
+  .template-add-swap-btn .template-add-swap-icon {
+    color: var(--btn-primary-text) !important;
+    background: rgb(24 33 11 / 10%) !important;
+  }
+  :is([data-edit-template-id],#accountPasswordDetails > summary,[data-cardio-edit],[data-cp-action="edit"]) svg,
+  #accountPasswordDetails > summary .account-row-label {
+    color: var(--btn-edit) !important;
+  }
+  #accountDeleteBtn :is(.account-row-icon,.account-row-label) {
+    color: var(--btn-danger) !important;
+  }
+  /* Keep the tap targets centered; existing icon shapes and sizes remain intact. */
+  :is(button)[data-edit-template-id],button[data-start-template-id],
+  #phaseFilterClose,#trainingDetailClose,#trainingDeleteClose,.cardio-close {
+    display: grid !important;
+    place-items: center !important;
+  }
+  /* Text actions are real buttons; no effect on navigation cards/chevrons. */
+  :is(.home-section-link,.cardio-link,.clock-link,.cardio-home-add,
+      #landingCreate,#landingLogin,#landingChange,#accountForgotBtn,#verifyContinueBtn) {
+    padding: 8px 10px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+    text-decoration: none !important;
+  }
+  /* A disabled control must still read as unavailable. */
+  :is(button,a,summary):is(.btn-primary,.btn-edit,.btn-danger,.btn-ghost):disabled {
+    opacity: .48 !important;
+    cursor: default !important;
+  }
+  :is(.btn-primary,.btn-edit,.btn-danger,.btn-ghost):focus-visible {
+    outline: 2px solid currentColor !important;
+    outline-offset: 2px !important;
+  }
+}

@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='134';
+  const APP_VERSION='135';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2036,7 +2036,7 @@
           <strong>${escapeHtml(exercise.name)}</strong>
           <span>${escapeHtml(uiMuscle(normalizeMuscle(exercise.muscle, exercise.name)))}${draft ? ' · ' + draft.sets.length + t(" set i utkast"," sets in draft") : targetSets ? ' · ' + targetSets + t(' set',targetSets===1?' set':' sets') : ''}${done ? t(" · Klar"," · Done") : id === nextId ? t(" · Nästa"," · Next") : ''}</span>
         </span>
-        <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">${draft ? t("Redigera","Edit") : t("Logga","Log")}</button>
+        <button type="button" class="primary ${draft ? 'btn-edit' : 'btn-primary'}" data-template-log-id="${escapeHtml(id)}">${draft ? t("Redigera","Edit") : t("Logga","Log")}</button>
       </article>`;
     }).join('');
   }
