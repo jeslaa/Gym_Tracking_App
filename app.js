@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='140';
+  const APP_VERSION='141';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -3713,6 +3713,7 @@
     renderHomeNextPass();
     renderHomeWeekStats(now);
     globalThis.GymloggTrainingPhases?.renderHome($("homeTrainingPhase"),trainingPhaseContext());
+    renderHomeBodyWeight();
     renderHomeLatestProgress();
   }
 
@@ -4274,7 +4275,7 @@
       : (view === 'cardio' || view === 'cardioPlans') ? (globalThis.GymloggCardio?.originTab()||'templates')
       : view === 'templateRun' ? 'templates'
       : (view === 'week' || view === 'trainingPhases') ? 'overview'
-      : view === 'weight' ? 'garmin'
+      : view === 'weight' ? (location.hash==='#/hem/vikt'?'overview':'garmin')
       : view === 'analysis' || view === 'periodCompare' || view === 'analysisDetail' || view === 'stopwatch' ? 'stopwatch'
       : view === 'account' ? null
       : view;
@@ -4455,7 +4456,8 @@
       });
       return;
     }
-    if (window.location.hash === '#/garmin/vikt' || window.location.hash === '#/vikt') {
+    if (window.location.hash === '#/garmin/vikt' || window.location.hash === '#/vikt' || window.location.hash === '#/hem/vikt') {
+      if(window.location.hash==='#/hem/vikt'&&currentView==='overview')overviewScrollY=window.scrollY;
       showView('weight');
       render();
       window.requestAnimationFrame(() => {
@@ -6739,7 +6741,7 @@
 
   // Dedicated bodyweight view. Calendar-day calculations are pure; persistence
   // still uses the existing profile, database and cloud conflict mechanism.
-  let bodyWeightRangeMonths=3,bodyWeightHistoryExpanded=false,bodyWeightHistoryPage=0;
+  let bodyWeightRangeMonths='week',bodyWeightHistoryExpanded=false,bodyWeightHistoryPage=0;
   let bodyWeightSelectedDate=null,bodyWeightModel=null,bodyWeightEditingId=null,bodyWeightBusy=false;
   const BODY_WEIGHT_PAGE_SIZE=15;
   function sortedBodyWeights(){
@@ -6756,10 +6758,17 @@
   function weightCoverage(metric){
     return metric.count+'/7 '+t('mätningar','measurements');
   }
+  function renderHomeBodyWeight(){
+    const host=$('homeBodyWeight'),api=globalThis.GymloggBodyWeight;
+    if(!host||!api||currentView!=='overview')return;
+    const model=api.summarize(data.bodyWeights||[],localDateString(),'week'),latest=model.latest;
+    const trend=latest&&Number.isFinite(model.current.value)?'<span class="home-weight-trend"><small>'+t('7-dagarssnitt','7-day average')+'</small><strong>'+escapeHtml(weightNumber(model.current.value,2))+' kg</strong>'+(Number.isFinite(model.change)?'<small>'+t('Veckoförändring','Weekly change')+' '+escapeHtml(weightDelta(model.change))+'</small>':'')+'</span>':'';
+    host.innerHTML='<a class="home-weight-card" href="#/hem/vikt" aria-label="'+escapeHtml(t('Öppna kroppsvikt','Open body weight'))+'"><span class="home-weight-main"><small>'+t('Kroppsvikt','Body weight')+'</small><strong>'+escapeHtml(latest?formatKg(latest.weight):t('Ingen vikt loggad','No weight logged'))+'</strong><span>'+escapeHtml(latest?formatDate(latest.date):t('Logga din första vikt','Log your first weight'))+'</span></span>'+trend+'<span class="home-weight-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6 15 12 9 18"/></svg></span></a>';
+  }
   function bindBodyWeightNavigation(){
     const bind=(id,fn)=>{const el=$(id);if(!el||el.dataset.weightBound)return;el.dataset.weightBound='1';el.addEventListener('click',fn);};
     bind('bodyWeightOpenBtn',()=>{if(location.hash==='#/garmin/vikt'){showView('weight');renderBodyWeight();}else location.hash='#/garmin/vikt';});
-    bind('bodyWeightBackBtn',()=>{location.hash='#/garmin';});
+    bind('bodyWeightBackBtn',()=>{location.hash=location.hash==='#/hem/vikt'?'#/':'#/garmin';});
     bind('bodyWeightLogBtn',()=>openBodyWeightDialog());
     bind('bodyWeightInfoBtn',()=>{const note=$('bodyWeightMethod');note.hidden=!note.hidden;$('bodyWeightInfoBtn').setAttribute('aria-expanded',String(!note.hidden));});
     bind('bodyWeightDialogClose',()=>{if(!bodyWeightBusy)$('bodyWeightDialog')?.close();});
@@ -6771,7 +6780,7 @@
     bind('bodyWeightPointNext',()=>shiftBodyWeightPoint(1));
     for(const button of document.querySelectorAll('[data-weight-range]')){
       if(button.dataset.weightBound)continue;button.dataset.weightBound='1';
-      button.addEventListener('click',()=>{const months=Number(button.dataset.weightRange);if(![0,1,3,6].includes(months))return;bodyWeightRangeMonths=months;bodyWeightSelectedDate=null;renderBodyWeight();});
+      button.addEventListener('click',()=>{const months=button.dataset.weightRange==='week'?'week':Number(button.dataset.weightRange);if(!['week',0,1,3,6].includes(months))return;bodyWeightRangeMonths=months;bodyWeightSelectedDate=null;renderBodyWeight();});
     }
     const form=$('bodyWeightForm');
     if(form&&!form.dataset.weightBound){
@@ -6790,7 +6799,7 @@
     $('bodyWeightHistoryToggle').disabled=!count;
     $('bodyWeightHistoryCount').textContent=count+' '+t(count===1?'mätning':'mätningar',count===1?'measurement':'measurements');
     const latest=entries.at(-1),summary=$('bodyWeightHistoryLatestSummary');
-    summary.hidden=expanded;
+    summary.hidden=expanded||count>0;
     summary.textContent=latest?formatDate(latest.date)+' · '+formatKg(latest.weight):t('Inga mätningar ännu.','No measurements yet.');
     $('bodyWeightHistoryContent').hidden=!expanded;
     $('bodyWeightHistory').innerHTML=expanded?entries.slice().reverse().slice(start,start+BODY_WEIGHT_PAGE_SIZE).map(r=>
@@ -6861,6 +6870,9 @@
     if($('bodyWeightEntryValue'))$('bodyWeightEntryValue').textContent=latest?formatKg(latest.weight):'–';
     if(currentView!=='weight'||!$('bodyWeightSection'))return;
     const api=globalThis.GymloggBodyWeight;if(!api)return;
+    const back=$('bodyWeightBackBtn'),fromHome=location.hash==='#/hem/vikt';
+    back.setAttribute('aria-label',fromHome?t('Tillbaka till Hem','Back to Home'):t('Tillbaka till Garmin','Back to Garmin'));
+    back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6 9 12 15 18"/></svg>'+ (fromHome?t('Hem','Home'):'Garmin');
     const model=api.summarize(entries,now,bodyWeightRangeMonths);bodyWeightModel=model;
     $('bodyWeightLatest').innerHTML=model.latest?escapeHtml(weightNumber(model.latest.weight))+' <small>kg</small>':'–';
     $('bodyWeightLatestDate').textContent=model.latest?formatDate(model.latest.date):t('Ingen loggad vikt','No logged weight');
@@ -6868,7 +6880,7 @@
     $('bodyWeightAverageDetail').innerHTML=escapeHtml(formatShortDate(model.current.from)+' – '+formatShortDate(model.current.to))+'<br>'+escapeHtml(weightCoverage(model.current));
     $('bodyWeightChange').textContent=weightDelta(model.change);
     $('bodyWeightChangeDetail').innerHTML=(Number.isFinite(model.changePct)?escapeHtml(weightDelta(model.changePct,2,' %')):escapeHtml(t('Otillräckligt underlag','Not enough data')))+'<br>'+escapeHtml(model.current.count+'/7 '+t('mot','vs')+' '+model.previous.count+'/7 '+t('mätningar','measurements'));
-    for(const button of document.querySelectorAll('[data-weight-range]'))button.setAttribute('aria-pressed',String(Number(button.dataset.weightRange)===bodyWeightRangeMonths));
+    for(const button of document.querySelectorAll('[data-weight-range]'))button.setAttribute('aria-pressed',String(button.dataset.weightRange===String(bodyWeightRangeMonths)));
     if(!model.rows.some(r=>r.date===bodyWeightSelectedDate))bodyWeightSelectedDate=model.last?.date||null;
     renderBodyWeightChart(model);
     const summary=$('bodyWeightPeriodSummary'),metric=(label,value,detail)=>'<div><span class="weight-label">'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong><small class="weight-label">'+escapeHtml(detail)+'</small></div>';

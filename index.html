@@ -14,35 +14,35 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=140">
-  <link rel="stylesheet" href="mobile.css?v=140">
-  <link rel="stylesheet" href="auth.css?v=140">
-  <link rel="stylesheet" href="language.css?v=140">
-  <script src="i18n.js?v=140" defer></script>
-  <script src="analysis-engine.js?v=140" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=140">
-  <link rel="stylesheet" href="phase2-details.css?v=140">
-  <link rel="stylesheet" href="phase2-volume.css?v=140">
-  <script src="analysis-phase2-engine.js?v=140" defer></script>
-  <script src="phase2-details.js?v=140" defer></script>
-  <script src="phase2-volume.js?v=140" defer></script>
-  <script src="analysis-overview.js?v=140" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=140">
-  <link rel="stylesheet" href="training-phases.css?v=140">
-  <script src="training-phases.js?v=140" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=140">
-  <link rel="stylesheet" href="period-compare.css?v=140">
-  <script src="training-period-engine.js?v=140" defer></script>
-  <script src="period-compare.js?v=140" defer></script>
-  <script src="cardio.js?v=140" defer></script>
-  <link rel="stylesheet" href="template-cardio.css?v=140">
-  <script src="template-cardio.js?v=140" defer></script>
-  <link rel="stylesheet" href="cardio-plans.css?v=140">
-  <script src="cardio-plans.js?v=140" defer></script>
-  <link rel="stylesheet" href="actions.css?v=140">
-  <link rel="stylesheet" href="body-weight.css?v=140">
-  <script src="body-weight-engine.js?v=140" defer></script>
-  <script src="app.js?v=140" defer></script>
+  <link rel="stylesheet" href="styles.css?v=141">
+  <link rel="stylesheet" href="mobile.css?v=141">
+  <link rel="stylesheet" href="auth.css?v=141">
+  <link rel="stylesheet" href="language.css?v=141">
+  <script src="i18n.js?v=141" defer></script>
+  <script src="analysis-engine.js?v=141" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=141">
+  <link rel="stylesheet" href="phase2-details.css?v=141">
+  <link rel="stylesheet" href="phase2-volume.css?v=141">
+  <script src="analysis-phase2-engine.js?v=141" defer></script>
+  <script src="phase2-details.js?v=141" defer></script>
+  <script src="phase2-volume.js?v=141" defer></script>
+  <script src="analysis-overview.js?v=141" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=141">
+  <link rel="stylesheet" href="training-phases.css?v=141">
+  <script src="training-phases.js?v=141" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=141">
+  <link rel="stylesheet" href="period-compare.css?v=141">
+  <script src="training-period-engine.js?v=141" defer></script>
+  <script src="period-compare.js?v=141" defer></script>
+  <script src="cardio.js?v=141" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=141">
+  <script src="template-cardio.js?v=141" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=141">
+  <script src="cardio-plans.js?v=141" defer></script>
+  <link rel="stylesheet" href="actions.css?v=141">
+  <link rel="stylesheet" href="body-weight.css?v=141">
+  <script src="body-weight-engine.js?v=141" defer></script>
+  <script src="app.js?v=141" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -146,6 +146,7 @@
       <section id="homeWeekStats" class="home-week-stats" aria-label="Din träning denna vecka" data-en-aria-label="Your training this week"></section>
       <section id="cardioHome" aria-label="Cardio"></section>
       <section id="homeTrainingPhase" aria-label="Träningsfas" data-en-aria-label="Training phase"></section>
+      <section id="homeBodyWeight" aria-label="Kroppsvikt" data-en-aria-label="Body weight"></section>
       <section id="homeLatestProgress" class="home-latest-progress" aria-label="Senaste framsteg" data-en-aria-label="Recent progress"></section>
 
     </div>
@@ -566,8 +567,9 @@
         <section class="weight-panel weight-graph-panel" aria-labelledby="bodyWeightGraphHeading">
           <h3 id="bodyWeightGraphHeading"><!--i18n:Weight trend-->Viktutveckling</h3>
           <div class="weight-periods" role="group" aria-label="Välj period" data-en-aria-label="Choose period">
+            <button type="button" data-weight-range="week" aria-pressed="true"><!--i18n:1 wk-->1 v</button>
             <button type="button" data-weight-range="1" aria-pressed="false"><!--i18n:1 mo-->1 mån</button>
-            <button type="button" data-weight-range="3" aria-pressed="true"><!--i18n:3 mo-->3 mån</button>
+            <button type="button" data-weight-range="3" aria-pressed="false"><!--i18n:3 mo-->3 mån</button>
             <button type="button" data-weight-range="6" aria-pressed="false"><!--i18n:6 mo-->6 mån</button>
             <button type="button" data-weight-range="0" aria-pressed="false"><!--i18n:All-->Alla</button>
           </div>
