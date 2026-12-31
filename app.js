@@ -1,6 +1,7 @@
 'use strict';
 
 (() => {
+  const { t, locale: UI_LOCALE, muscleLabel: uiMuscle, regionLabel: uiRegion, weekdayLabel: uiWeekday } = globalThis.GymloggI18n;
   // One primary local database (legacy + primary account), an isolated guest
   // profile when an account already owns that database, and a separate local
   // profile for another account on the same device. Never expose an owner's
@@ -9,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='124';
+  const APP_VERSION='125';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -251,8 +252,8 @@
     weeklySection: $('weeklySection'),
   };
 
-  const numberFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
-  const integerFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
+  const numberFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 1 });
+  const integerFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 0 });
   let toastTimer = null;
   let deferredInstallPrompt = null;
   let weeklyHistoryMonths = 1; // set-historik: default senaste månaden
@@ -394,8 +395,8 @@
     if (!regionSelect) return;
     const group = normalizeMuscle(muscleSelect?.value, nameInput?.value);
     const previous = normalizeMuscleRegion(selected, group);
-    regionSelect.replaceChildren(new Option('Ej angivet', ''),
-      ...(MUSCLE_REGIONS[group] || []).map(region => new Option(region, region)));
+    regionSelect.replaceChildren(new Option(t('Ej angivet', 'Not specified'), ''),
+      ...(MUSCLE_REGIONS[group] || []).map(region => new Option(uiRegion(region), region)));
     regionSelect.value = previous;
   }
 
@@ -430,11 +431,11 @@
     if (!field && noteEl) {
       const wrap = document.createElement('div');
       wrap.className = 'field rir-field';
-      wrap.innerHTML = `<label for="${id}">RIR för övningen · valfritt</label>
-        <select id="${id}" name="${id}" class="rir-select" aria-label="RIR för övningen, valfritt">
-          <option value="">Ej angiven</option>
+      wrap.innerHTML = `<label for="${id}">${t('RIR för övningen · valfritt', 'Exercise RIR · optional')}</label>
+        <select id="${id}" name="${id}" class="rir-select" aria-label="${t('RIR för övningen, valfritt', 'Exercise RIR, optional')}">
+          <option value="">${t('Ej angiven', 'Not specified')}</option>
           ${[0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5].map((v) =>
-            `<option value="${v}">${String(v).replace('.', ',')}${v === 5 ? '+' : ''}</option>`).join('')}
+            `<option value="${v}">${formatWeightInput(v)}${v === 5 ? '+' : ''}</option>`).join('')}
         </select>`;
       const noteWrap = noteEl.closest('.field') || noteEl;
       noteWrap.parentNode?.insertBefore(wrap, noteWrap);
@@ -442,7 +443,7 @@
     }
     if (field) {
       const current=normalizeRir(field.value);
-      field.replaceChildren(new Option('Ej angiven',''), ...Array.from({length:21},(_,i)=>new Option(String(i/2).replace('.',','),String(i/2))));
+      field.replaceChildren(new Option(t('Ej angiven', 'Not specified'),''), ...Array.from({length:21},(_,i)=>new Option(formatWeightInput(i/2),String(i/2))));
       field.value=current===null?'':String(current);
     }
     return field;
@@ -456,9 +457,9 @@
     if (!field && commentEl) {
       const wrap = document.createElement('div');
       wrap.className = 'field exercise-note-field';
-      wrap.innerHTML = `<label for="${id}">Övningsanteckning · permanent</label>
+      wrap.innerHTML = `<label for="${id}">${t('Övningsanteckning · permanent', 'Exercise note · permanent')}</label>
         <textarea id="${id}" name="${id}" rows="2" maxlength="500"
-          placeholder="T.ex. sätesinställning, grepp eller maskininställning"></textarea>`;
+          placeholder="${t('T.ex. sätesinställning, grepp eller maskininställning', 'E.g. seat setting, grip or machine setting')}"></textarea>`;
       const anchor = commentEl.closest('.field') || commentEl;
       // Sit above RIR/comment so the setting is seen before logging sets.
       const rirWrap = anchor.parentNode?.querySelector('.rir-field');
@@ -468,7 +469,7 @@
     if (field) {
       if (!field.getAttribute('maxlength')) field.setAttribute('maxlength', '500');
       if (!field.getAttribute('placeholder')) {
-        field.setAttribute('placeholder', 'T.ex. sätesinställning, grepp eller maskininställning');
+        field.setAttribute('placeholder', t('T.ex. sätesinställning, grepp eller maskininställning', 'E.g. seat setting, grip or machine setting'));
       }
     }
     return field;
@@ -503,7 +504,7 @@
       display = document.createElement('p');
       display.id = 'exerciseNoteDisplay';
       display.className = 'exercise-note-display';
-      display.innerHTML = '<span class="exercise-note-display-label">Övningsanteckning</span>'
+      display.innerHTML = `<span class="exercise-note-display-label">${t('Övningsanteckning', 'Exercise note')}</span>`
         + '<span id="exerciseNoteDisplayText" class="exercise-note-display-text"></span>';
       anchor.after(display);
       els.exerciseNoteDisplay = display;
@@ -674,7 +675,7 @@
 
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
-      throw new Error('Ogiltig data');
+      throw new Error(t('Ogiltig data', 'Invalid data'));
     }
 
     const exercises = [];
@@ -954,7 +955,7 @@
   function openDatabase() {
     return new Promise((resolve, reject) => {
       if (!('indexedDB' in window)) {
-        reject(new Error('IndexedDB saknas'));
+        reject(new Error(t('IndexedDB saknas', 'IndexedDB unavailable')));
         return;
       }
       const request = window.indexedDB.open(DB_NAME, DB_VERSION);
@@ -973,15 +974,15 @@
         }
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error('IndexedDB-fel'));
-      request.onblocked = () => reject(new Error('IndexedDB blockerad'));
+      request.onerror = () => reject(request.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
+      request.onblocked = () => reject(new Error(t('IndexedDB blockerad', 'IndexedDB blocked')));
     });
   }
 
   function idbRequest(request) {
     return new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error('IndexedDB-fel'));
+      request.onerror = () => reject(request.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
     });
   }
 
@@ -1017,8 +1018,8 @@
       meta.put({ k: 'activeTemplateSession', v: data.activeTemplateSession || null });
       meta.put({ k: 'bodyWeights', v: (data.bodyWeights || []).map(compactBodyWeight) });
       tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error || new Error('IndexedDB-fel'));
-      tx.onabort = () => reject(tx.error || new Error('IndexedDB avbruten'));
+      tx.onerror = () => reject(tx.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
+      tx.onabort = () => reject(tx.error || new Error(t('IndexedDB avbruten', 'IndexedDB aborted')));
     });
   }
 
@@ -1034,11 +1035,11 @@
     };
     const bytes = new Blob([JSON.stringify(compact)]).size;
     const kb = bytes / 1024;
-    let text = `Data: ca ${numberFormat.format(kb)} KB lokalt i ${usingIndexedDb ? 'databasen' : 'webbläsaren'}`;
+    let text = t(`Data: ca ${numberFormat.format(kb)} KB lokalt i ${usingIndexedDb ? 'databasen' : 'webbläsaren'}`, `Data: approx. ${numberFormat.format(kb)} KB locally in the ${usingIndexedDb ? 'database' : 'browser'}`);
     try {
       const estimate = await navigator.storage?.estimate?.();
       if (estimate?.usage) {
-        text += ` · totalt ca ${numberFormat.format(estimate.usage / 1024)} KB använt av appen`;
+        text += t(` · totalt ca ${numberFormat.format(estimate.usage / 1024)} KB använt av appen`, ` · approx. ${numberFormat.format(estimate.usage / 1024)} KB used by the app in total`);
       }
     } catch { /* estimate is optional */ }
     els.storageInfo.textContent = text;
@@ -1056,7 +1057,7 @@
       try { if (sync) scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
       return true;
     } catch {
-      showToast('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.');
+      showToast(t('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.', 'Could not save locally. Check available storage.'));
       return false;
     }
   }
@@ -1079,7 +1080,7 @@
           const verified = await readDatabase();
           if (verified.exercises.length !== data.exercises.length
               || verified.workouts.length !== data.workouts.length) {
-            throw new Error('Migreringen kunde inte verifieras');
+            throw new Error(t('Migreringen kunde inte verifieras', 'Could not verify migration'));
           }
           try { localStorage.removeItem(STORAGE_KEY); } catch { /* migrated data is in IndexedDB */ }
         }
@@ -1113,7 +1114,7 @@
     if (els.toastMessage) els.toastMessage.textContent = text;
     else els.toast.textContent = text;
     if (els.toastActionBtn) {
-      els.toastActionBtn.textContent = action?.label || 'Ångra';
+      els.toastActionBtn.textContent = action?.label || t('Ångra', 'Undo');
       els.toastActionBtn.hidden = !toastAction;
     }
     els.toast.hidden = false;
@@ -1157,13 +1158,13 @@
 
   function formatDate(dateString) {
     const [year, month, day] = dateString.split('-').map(Number);
-    return new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })
+    return new Intl.DateTimeFormat(UI_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
       .format(new Date(year, month - 1, day));
   }
 
   function formatShortDate(dateString) {
     const [year, month, day] = dateString.split('-').map(Number);
-    return new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' })
+    return new Intl.DateTimeFormat(UI_LOCALE, { day: 'numeric', month: 'short' })
       .format(new Date(year, month - 1, day));
   }
 
@@ -1173,7 +1174,7 @@
 
   function formatWeightInput(value) {
     if (value === '' || value === null || value === undefined) return '';
-    return String(value).replace('.', ',');
+    return t(String(value).replace('.', ','), String(value).replace(',', '.'));
   }
 
   function parseDecimal(value) {
@@ -1181,6 +1182,13 @@
     if (!/^\d+(?:\.\d+)?$/.test(normalized)) return NaN;
     return Number(normalized);
   }
+
+  document.addEventListener('gymlogg:before-language-change', (event) => {
+    if (data.activeTemplateSession || document.querySelector('dialog[open]')) {
+      event.preventDefault();
+      alert(t('Avsluta pågående pass eller dialog innan du byter språk.', 'Finish the active workout or close the dialog before changing language.'));
+    }
+  });
 
   function selectedExercise() {
     return data.exercises.find((exercise) => exercise.id === data.selectedExerciseId) || null;
@@ -1233,8 +1241,8 @@
   function setResultText(set,workout) {
     if (!set) return '–';
     const rir=normalizeRir(set.rir), legacy=normalizeRir(workout?.rir);
-    const label=analysisLoadType(workout)==='assisted'?' assistans':analysisLoadType(workout)==='bodyweight'?' extra':'';
-    return `${formatKg(set.weight)}${label} × ${set.reps}${rir!==null?' · '+formatRir(rir):legacy!==null?' · '+formatRir(legacy)+' (pass)':''}`;
+    const label=analysisLoadType(workout)==='assisted'?t(" assistans"," assistance"):analysisLoadType(workout)==='bodyweight'?t(" extra"," added"):'';
+    return `${formatKg(set.weight)}${label} × ${set.reps}${rir!==null?' · '+formatRir(rir):legacy!==null?' · '+formatRir(legacy)+t(" (pass)"," (workout)"):''}`;
   }
   function compareSetScore(current,previous,currentWorkout,previousWorkout) {
     if (!current||!previous||!currentWorkout||!previousWorkout) return null;
@@ -1271,7 +1279,7 @@
   // "60 kg × 8 reps" — the indication always shows weight and reps together.
   function formatWeightReps(point) {
     if (!point || !Number.isFinite(point.weight) || !Number.isFinite(point.reps)) return '–';
-    return `${formatKg(point.weight)}${point.loadType==='assisted'?' assistans':point.loadType==='bodyweight'?' extra':''} × ${point.reps} reps`;
+    return `${formatKg(point.weight)}${point.loadType==='assisted'?t(" assistans"," assistance"):point.loadType==='bodyweight'?t(" extra"," added"):''} × ${point.reps} reps`;
   }
 
   function formatSigned(value, unit) {
@@ -1297,7 +1305,7 @@
       .filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group)
       .sort((a, b) => (Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER)
         - (Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER)
-        || a.name.localeCompare(b.name, 'sv-SE'));
+        || a.name.localeCompare(b.name, UI_LOCALE));
   }
 
   function nextExerciseOrder(group) {
@@ -1313,7 +1321,7 @@
       if (groupOrder) return groupOrder;
       return (Number.isFinite(a.order) ? a.order : Number.MAX_SAFE_INTEGER)
         - (Number.isFinite(b.order) ? b.order : Number.MAX_SAFE_INTEGER)
-        || a.name.localeCompare(b.name, 'sv-SE');
+        || a.name.localeCompare(b.name, UI_LOCALE);
     });
   }
 
@@ -1333,10 +1341,10 @@
       const labels=new Set();
       for (const item of items) {
         const key=item.category||item.key||'';
-        if (key==='weight') labels.add(item.loadType==='assisted'?'PR mindre assistans':item.loadType==='bodyweight'?'PR extra vikt':'PR vikt');
-        else if (key==='repsAtWeight'||key.startsWith('repsWeight:')) labels.add('PR reps vid samma vikt');
-        else if (key==='volume') labels.add('PR volym');
-        else if (key==='e1rm') labels.add('PR uppskattat 1RM');
+        if (key==='weight') labels.add(item.loadType==='assisted'?t("PR mindre assistans","Less assistance PR"):item.loadType==='bodyweight'?t("PR extra vikt","Additional weight PR"):t("PR vikt","Weight PR"));
+        else if (key==='repsAtWeight'||key.startsWith('repsWeight:')) labels.add(t("PR reps vid samma vikt","Reps PR at same weight"));
+        else if (key==='volume') labels.add(t("PR volym","Volume PR"));
+        else if (key==='e1rm') labels.add(t("PR uppskattat 1RM","Estimated 1RM PR"));
         else if (key.startsWith('rep:')) labels.add('PR '+key.slice(4)+' reps');
       }
       if (labels.size) events.set(id,[...labels]);
@@ -1364,7 +1372,7 @@
   function groupMatchesSearch(group) {
     const query = searchKey(categorySearchQuery);
     if (!query) return false;
-    const haystack = searchKey(`${group} ${GROUP_SEARCH_ALIASES[group] || ''}`);
+    const haystack = searchKey(`${group} ${uiMuscle(group)} ${GROUP_SEARCH_ALIASES[group] || ''}`);
     return query.split(/\s+/).every((word) => haystack.includes(word));
   }
 
@@ -1372,7 +1380,7 @@
     const query = searchKey(categorySearchQuery);
     if (!query) return true;
     if (groupMatchesSearch(group)) return true;
-    const haystack = searchKey(`${exercise.name} ${group}`);
+    const haystack = searchKey(`${exercise.name} ${group} ${uiMuscle(group)}`);
     return query.split(/\s+/).every((word) => haystack.includes(word));
   }
 
@@ -1445,7 +1453,7 @@
     const hasPlan = plan.scheduledPasses > 0;
     const maxSets = Math.max(1, ...MUSCLE_GROUPS.map(group => Math.max(totals.get(group).sets, plan.totals.get(group))));
     const openRegions = new Set([...target.querySelectorAll('.weekly-region-group[open]')].map(element => element.dataset.regionGroup));
-    target.innerHTML = `<div class="weekly-compare-head"><span>Muskelgrupp</span><span>Loggat</span><span>Planerat</span></div>` +
+    target.innerHTML = `<div class="weekly-compare-head"><span>${t("Muskelgrupp","Muscle group")}</span><span>${t("Loggat","Logged")}</span><span>${t("Planerat","Planned")}</span></div>` +
       MUSCLE_GROUPS.map(group => {
         const actual = totals.get(group), planned = plan.totals.get(group);
         const actualWidth = Math.round(actual.sets / maxSets * 100);
@@ -1453,9 +1461,9 @@
         const expandable = actual.sets > 0 || planned > 0;
         const rowTag = expandable ? 'summary' : 'div';
         const row = `<${rowTag} class="weekly-compare-row" data-weekly-group="${escapeHtml(group)}">
-          <span class="weekly-compare-name">${escapeHtml(group)}${expandable ? '<span class="weekly-region-chevron" aria-hidden="true">⌄</span>' : ''}<small>${escapeHtml(formatKg(actual.volume))}</small></span>
-          <strong class="weekly-compare-actual">${actual.sets}<small> set</small></strong>
-          <span class="weekly-compare-plan">${hasPlan ? planned + '<small> set</small>' : '–'}</span>
+          <span class="weekly-compare-name">${escapeHtml(uiMuscle(group))}${expandable ? '<span class="weekly-region-chevron" aria-hidden="true">⌄</span>' : ''}<small>${escapeHtml(formatKg(actual.volume))}</small></span>
+          <strong class="weekly-compare-actual">${actual.sets}<small> ${t("set",actual.sets===1?"set":"sets")}</small></strong>
+          <span class="weekly-compare-plan">${hasPlan ? planned + '<small> '+t('set',planned===1?'set':'sets')+'</small>' : '–'}</span>
           <span class="weekly-compare-track" aria-hidden="true">
             <span class="weekly-compare-planned-bar" style="width:${plannedWidth}%"></span>
             <span class="weekly-compare-actual-bar" style="width:${actualWidth}%"></span>
@@ -1467,9 +1475,9 @@
           const plannedSets = plan.regions.get(group).get(region) || 0;
           if (!logged && !plannedSets) return '';
           return `<div class="weekly-region-row" data-weekly-region="${escapeHtml(region)}">
-            <span>${escapeHtml(region || 'Ej angivet')}</span>
-            <strong>${logged}<small> set</small></strong>
-            <span>${hasPlan ? plannedSets + '<small> set</small>' : '–'}</span>
+            <span>${escapeHtml(region ? uiRegion(region) : t("Ej angivet","Not specified"))}</span>
+            <strong>${logged}<small> ${t("set",logged===1?"set":"sets")}</small></strong>
+            <span>${hasPlan ? plannedSets + '<small> '+t('set',plannedSets===1?'set':'sets')+'</small>' : '–'}</span>
           </div>`;
         }).join('');
         return `<details class="weekly-region-group" data-region-group="${escapeHtml(group)}"${openRegions.has(group) ? ' open' : ''}>
@@ -1477,7 +1485,7 @@
         </details>`;
       }).join('');
     if (summary) {
-      summary.textContent = hasPlan ? `${actualSets} av ${plannedTotal} set loggade` : `${actualSets} set loggade`;
+      summary.textContent = hasPlan ? t(`${actualSets} av ${plannedTotal} set loggade`,`${actualSets} of ${plannedTotal} sets logged`) : t(`${actualSets} set loggade`,`${actualSets} ${actualSets===1?'set':'sets'} logged`);
       summary.hidden = false;
     }
     const regionNote = $('weeklyRegionNote');
@@ -1485,8 +1493,8 @@
     const note = $('weeklyPlanNote');
     if (note) {
       note.innerHTML = hasPlan
-        ? `${plan.scheduledPasses} schemalagda pass denna vecka.${plan.autoExercises ? ' Auto uppskattas från senaste loggade passet, annars 3 set.' : ''}`
-        : 'Koppla träningsdagar i dina <a href="#/templates">passmallar</a> för att se planerad veckovolym.';
+        ? t(`${plan.scheduledPasses} schemalagda pass denna vecka.`,`${plan.scheduledPasses} scheduled ${plan.scheduledPasses===1?'workout':'workouts'} this week.`)+(plan.autoExercises?t(" Auto uppskattas från senaste loggade passet, annars 3 set."," Auto is estimated from your last recorded workout, otherwise 3 sets."):'')
+        : t("Koppla träningsdagar i dina <a href=\"#/templates\">passmallar</a> för att se planerad veckovolym.","Assign training days to your <a href=\"#/templates\">workout templates</a> to see planned weekly volume.");
     }
     renderWeeklyHistory();
   }
@@ -1539,7 +1547,7 @@
   }
 
   function renderWeeklyHistory() {
-    const periodLabel = weeklyHistoryMonths === 1 ? 'senaste månaden' : `senaste ${weeklyHistoryMonths} månaderna`;
+    const periodLabel = weeklyHistoryMonths === 1 ? t("senaste månaden","last month") : t(`senaste ${weeklyHistoryMonths} månaderna`,`last ${weeklyHistoryMonths} months`);
     document.querySelectorAll('.weekly-history-range-btn').forEach((button) => {
       const months = Number(button.dataset.rangeMonths);
       const isActive = months === weeklyHistoryMonths;
@@ -1564,30 +1572,30 @@
       const bars = series.map((total, index) => {
         const height = maxSets ? Math.max(total.sets ? 8 : 2, Math.round((total.sets / maxSets) * 100)) : 2;
         const current = index === series.length - 1;
-        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="Vecka från ${buckets[index].label}: ${total.sets} set" style="display:inline-block;flex:1 1 0;min-width:2px;height:${height}%;min-height:2px;border-radius:var(--radius) var(--radius) 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
+        return `<span class="weekly-history-bar${current ? ' is-current' : ''}" title="${t(`Vecka från ${buckets[index].label}: ${total.sets} set`,`Week of ${buckets[index].label}: ${total.sets} sets`)}" style="display:inline-block;flex:1 1 0;min-width:2px;height:${height}%;min-height:2px;border-radius:var(--radius) var(--radius) 0 0;background:${current ? '#A3E635' : 'rgba(163,230,53,.45)'};vertical-align:bottom"></span>`;
       }).join('');
       return `<div class="weekly-history-item" style="display:flex;align-items:center;gap:10px;padding:6px 0">
-        <span class="weekly-group" style="flex:0 0 64px">${escapeHtml(group)}</span>
+        <span class="weekly-group" style="flex:0 0 64px">${escapeHtml(uiMuscle(group))}</span>
         <span class="weekly-history-bars" aria-hidden="true" style="display:inline-flex;align-items:flex-end;gap:2px;height:34px;flex:1;min-width:0">${bars}</span>
-        <span class="weekly-value" style="flex:0 0 auto">snitt ${escapeHtml(numberFormat.format(avgSets))} set/v</span>
+        <span class="weekly-value" style="flex:0 0 auto">${t("snitt","avg.")} ${escapeHtml(numberFormat.format(avgSets))} ${t("set/v","sets/wk")}</span>
       </div>`;
     }).join('');
-    const rangeNote = `Set per muskelgrupp och vecka (${buckets[0].label}–${buckets[buckets.length - 1].label}), senaste veckan i lime.`;
+    const rangeNote = t(`Set per muskelgrupp och vecka (${buckets[0].label}–${buckets[buckets.length - 1].label}), senaste veckan i lime.`,`Sets per muscle group and week (${buckets[0].label}–${buckets[buckets.length - 1].label}), latest week in lime.`);
     const emptyText = data.workouts.length
-      ? `Inga set loggade ${periodLabel}.`
-      : 'Logga pass så visas set per muskelgrupp och vecka här.';
+      ? t(`Inga set loggade ${periodLabel}.`,`No sets logged in the ${periodLabel}.`)
+      : t("Logga pass så visas set per muskelgrupp och vecka här.","Log workouts to see sets per muscle group and week here.");
 
     const section = $('weeklyHistorySection');
     const listEl = $('weeklyHistoryList');
     if (section && listEl) {
       const heading = $('weeklyHistoryHeading');
-      if (heading) heading.textContent = `Set-historik · ${periodLabel}`;
+      if (heading) heading.textContent = t(`Set-historik · ${periodLabel}`,`Set history · ${periodLabel}`);
       const note = section.querySelector('.weekly-history-note');
       if (note) note.textContent = rangeNote;
       listEl.innerHTML = rows;
       const empty = $('weeklyHistoryEmpty');
       if (empty) { empty.hidden = hasData; empty.textContent = emptyText; }
-      section.setAttribute('aria-label', `Historiska set per vecka och muskelgrupp, ${periodLabel}`);
+      section.setAttribute('aria-label', t(`Historiska set per vecka och muskelgrupp, ${periodLabel}`,`Historical sets per week and muscle group, ${periodLabel}`));
       return;
     }
     // Fallback if the section markup is missing: inject after the weekly list.
@@ -1600,11 +1608,11 @@
       container.className = 'weekly-history';
       list.parentNode.insertBefore(container, list.nextSibling);
     }
-    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">Set-historik · ${periodLabel}</h3>`
+    container.innerHTML = `<h3 class="weekly-history-heading" style="margin:16px 0 4px">${t("Set-historik","Set history")} · ${periodLabel}</h3>`
       + (hasData
         ? `<p class="muted weekly-history-note">${rangeNote}</p>${rows}`
         : `<p class="muted weekly-history-empty">${emptyText}</p>`);
-    container.setAttribute('aria-label', `Historiska set per vecka och muskelgrupp, ${periodLabel}`);
+    container.setAttribute('aria-label', t(`Historiska set per vecka och muskelgrupp, ${periodLabel}`,`Historical sets per week and muscle group, ${periodLabel}`));
   }
 
   function templateById(id) { return (data.templates || []).find((item) => item.id === id) || null; }
@@ -1648,14 +1656,14 @@
       return `<article class="template-card">
         <span class="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M7 12h10M2 12h2m16 0h2"/><rect x="4" y="6" width="3" height="12" rx="1"/><rect x="17" y="6" width="3" height="12" rx="1"/></g></svg></span><div class="template-card-main">
           <strong class="template-name truncate" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</strong>
-          <span class="template-meta">${names.length} ${names.length === 1 ? 'övning' : 'övningar'}${isActive ? ' · pågående pass' : ''}</span>
-          ${days.length ? `<span class="scheduled-days">${days.length === 7 ? 'Varje dag' : days.map(i => weekdays[i].slice(0,3)).join(' · ')}</span>` : ''}
+          <span class="template-meta">${names.length} ${names.length === 1 ? t("övning","exercise") : t("övningar","exercises")}${isActive ? t(" · pågående pass"," · workout in progress") : ''}</span>
+          ${days.length ? `<span class="scheduled-days">${days.length === 7 ? t("Varje dag","Every day") : days.map(i => uiWeekday(weekdays[i]).slice(0,3)).join(' · ')}</span>` : ''}
         </div>
         <div class="template-actions">
-          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}" aria-label="Redigera ${escapeHtml(template.name)}" title="Redigera">
+          <button type="button" class="ghost" data-edit-template-id="${escapeHtml(template.id)}" aria-label="${t("Redigera","Edit")} ${escapeHtml(template.name)}" title="${t("Redigera","Edit")}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
           </button>
-          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}" aria-label="${isActive ? 'Fortsätt pass' : 'Starta pass'} – ${escapeHtml(template.name)}" title="${isActive ? 'Fortsätt pass' : 'Starta pass'}">
+          <button type="button" class="primary" data-start-template-id="${escapeHtml(template.id)}" aria-label="${isActive ? t("Fortsätt pass","Resume workout") : t("Starta pass","Start workout")} – ${escapeHtml(template.name)}" title="${isActive ? t("Fortsätt pass","Resume workout") : t("Starta pass","Start workout")}">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8a1 1 0 0 1 1.53-.85l11.3 7.2a1 1 0 0 1 0 1.7l-11.3 7.2A1 1 0 0 1 7 19.2Z"/></svg>
           </button>
         </div>
@@ -1672,10 +1680,10 @@
     if (addSwapBtn) addSwapBtn.hidden = !template;
     if (els.templateFinishBtn) els.templateFinishBtn.disabled = !template;
     if (!template) {
-      if (els.templateRunHeading) els.templateRunHeading.textContent = 'Mallar';
-      if (els.templateRunMeta) els.templateRunMeta.textContent = 'Inget pågående pass.';
+      if (els.templateRunHeading) els.templateRunHeading.textContent = t("Mallar","Templates");
+      if (els.templateRunMeta) els.templateRunMeta.textContent = t("Inget pågående pass.","No workout in progress.");
       if (els.templateProgressFill) els.templateProgressFill.style.width = '0%';
-      list.innerHTML = '<p class="empty">Starta en mall för att börja passet.</p>';
+      list.innerHTML = t("<p class=\"empty\">Starta en mall för att börja passet.</p>","<p class=\"empty\">Start a template to begin the workout.</p>");
       return;
     }
     const exerciseIds = sessionExerciseIds(session, template);
@@ -1684,8 +1692,8 @@
     const nextId = exerciseIds.find((id) => !completed.has(id));
     if (els.templateRunHeading) { els.templateRunHeading.textContent = template.name; els.templateRunHeading.classList.remove('truncate'); }
     if (els.templateRunMeta) {
-      els.templateRunMeta.textContent = `${formatDate(session.date)} · ${doneCount} av ${exerciseIds.length} klara`
-        + (exerciseIds.length && doneCount === exerciseIds.length ? ' · Redo att spara' : '') + ' · Utkast';
+      els.templateRunMeta.textContent = t(`${formatDate(session.date)} · ${doneCount} av ${exerciseIds.length} klara`,`${formatDate(session.date)} · ${doneCount} of ${exerciseIds.length} done`)
+        + (exerciseIds.length && doneCount === exerciseIds.length ? t(" · Redo att spara"," · Ready to save") : '') + t(" · Utkast"," · Draft");
     }
     if (els.templateProgressFill) {
       els.templateProgressFill.style.width = `${exerciseIds.length ? (doneCount / exerciseIds.length) * 100 : 0}%`;
@@ -1699,13 +1707,13 @@
       const targetSets = plannedSets(session, id);
       return `<article class="template-run-item${done ? ' done' : ''}${id === nextId ? ' next' : ''}">
         <label class="template-done-label">
-          <input type="checkbox" data-template-done-id="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="Markera ${escapeHtml(exercise.name)} som klar">
+          <input type="checkbox" data-template-done-id="${escapeHtml(id)}" ${done ? 'checked' : ''} aria-label="${t(`Markera ${escapeHtml(exercise.name)} som klar`,`Mark ${escapeHtml(exercise.name)} as done`)}">
         </label>
         <span class="template-run-main">
           <strong>${escapeHtml(exercise.name)}</strong>
-          <span>${escapeHtml(normalizeMuscle(exercise.muscle, exercise.name))}${draft ? ' · ' + draft.sets.length + ' set i utkast' : targetSets ? ' · ' + targetSets + ' set' : ''}${done ? ' · Klar' : id === nextId ? ' · Nästa' : ''}</span>
+          <span>${escapeHtml(uiMuscle(normalizeMuscle(exercise.muscle, exercise.name)))}${draft ? ' · ' + draft.sets.length + t(" set i utkast"," sets in draft") : targetSets ? ' · ' + targetSets + t(' set',targetSets===1?' set':' sets') : ''}${done ? t(" · Klar"," · Done") : id === nextId ? t(" · Nästa"," · Next") : ''}</span>
         </span>
-        <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">${draft ? 'Redigera' : 'Logga'}</button>
+        <button type="button" class="primary" data-template-log-id="${escapeHtml(id)}">${draft ? t("Redigera","Edit") : t("Logga","Log")}</button>
       </article>`;
     }).join('');
   }
@@ -1719,27 +1727,27 @@
       if (!exercise) return '';
       const count = plannedSets({setCounts: templateDraftSetCounts}, id);
       return `<div class="template-selected-item">
-        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}" aria-label="Ta bort ${escapeHtml(exercise.name)}">×</button>
+        <button type="button" class="ghost small-btn" data-template-remove-id="${escapeHtml(id)}" aria-label="${t("Ta bort","Remove")} ${escapeHtml(exercise.name)}">×</button>
         <span>${index + 1}. ${escapeHtml(exercise.name)}</span>
-        <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="Flytta upp ${escapeHtml(exercise.name)}">↑</button>
-        <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="1" ${index === templateDraftExerciseIds.length - 1 ? 'disabled' : ''} aria-label="Flytta ned ${escapeHtml(exercise.name)}">↓</button>
-        <div class="template-set-target" role="group" aria-label="Antal set för ${escapeHtml(exercise.name)}">
+        <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="-1" ${index === 0 ? 'disabled' : ''} aria-label="${t("Flytta upp","Move up")} ${escapeHtml(exercise.name)}">↑</button>
+        <button type="button" class="ghost small-btn" data-template-move-id="${escapeHtml(id)}" data-direction="1" ${index === templateDraftExerciseIds.length - 1 ? 'disabled' : ''} aria-label="${t("Flytta ned","Move down")} ${escapeHtml(exercise.name)}">↓</button>
+        <div class="template-set-target" role="group" aria-label="${t("Antal set för","Number of sets for")} ${escapeHtml(exercise.name)}">
           <span>Set</span>
           <div class="template-set-stepper">
-            <button type="button" class="ghost" data-template-set-id="${escapeHtml(id)}" data-set-step="-1" ${count === null ? 'disabled' : ''} aria-label="Minska antal set för ${escapeHtml(exercise.name)}">−</button>
+            <button type="button" class="ghost" data-template-set-id="${escapeHtml(id)}" data-set-step="-1" ${count === null ? 'disabled' : ''} aria-label="${t("Minska antal set för","Decrease sets for")} ${escapeHtml(exercise.name)}">−</button>
             <output aria-live="polite">${count ?? 'Auto'}</output>
-            <button type="button" class="ghost" data-template-set-id="${escapeHtml(id)}" data-set-step="1" ${count === MAX_TEMPLATE_SETS ? 'disabled' : ''} aria-label="Öka antal set för ${escapeHtml(exercise.name)}">+</button>
+            <button type="button" class="ghost" data-template-set-id="${escapeHtml(id)}" data-set-step="1" ${count === MAX_TEMPLATE_SETS ? 'disabled' : ''} aria-label="${t("Öka antal set för","Increase sets for")} ${escapeHtml(exercise.name)}">+</button>
           </div>
         </div>
       </div>`;
-    }).join('') : '<p class="empty">Inga övningar valda ännu.</p>';
+    }).join('') : t("<p class=\"empty\">Inga övningar valda ännu.</p>","<p class=\"empty\">No exercises selected yet.</p>");
   }
 
   function renderTemplatePicker() {
     const target = els.templateExercisePicker || $('templateExercisePicker');
     if (!target) return;
     if (!data.exercises.length) {
-      target.innerHTML = '<p class="empty">Lägg till övningar under Ny övning först.</p>';
+      target.innerHTML = t("<p class=\"empty\">Lägg till övningar under Ny övning först.</p>","<p class=\"empty\">Add exercises under New exercise first.</p>");
       renderTemplateSelected();
       return;
     }
@@ -1747,8 +1755,8 @@
     target.innerHTML = MUSCLE_GROUPS.map((group) => {
       const exercises = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
       if (!exercises.length) return '';
-      return `<section class="template-picker-group" aria-label="${escapeHtml(group)}">
-        <h3>${escapeHtml(group)}</h3>
+      return `<section class="template-picker-group" aria-label="${escapeHtml(uiMuscle(group))}">
+        <h3>${escapeHtml(uiMuscle(group))}</h3>
         ${exercises.map((exercise) => `<label class="template-picker-item">
           <input type="checkbox" data-template-pick-id="${escapeHtml(exercise.id)}" ${templateDraftExerciseIds.includes(exercise.id) ? 'checked' : ''}>
           <span>${escapeHtml(exercise.name)}</span>
@@ -1792,19 +1800,19 @@
 
   function trendText(exerciseId) {
     const points = progressionPoints(exerciseId, 'strength');
-    if (!points.length) return 'Ingen progression ännu';
+    if (!points.length) return t("Ingen progression ännu","No progression yet");
     if (points.length === 1) return `Start ${formatWeightReps(points[0])}`;
-    return `${formatWeightRepsChange(points[0], points[points.length - 1])} sedan start`;
+    return t(`${formatWeightRepsChange(points[0], points[points.length - 1])} sedan start`,`${formatWeightRepsChange(points[0], points[points.length - 1])} since start`);
   }
 
   function exerciseCardHtml(exercise, { showMuscle = true, canReorder = false, showLogDropdown = false } = {}) {
     const workouts = exerciseWorkouts(exercise.id);
     const latest = workouts[0] || null;
     const active = exercise.id === data.selectedExerciseId;
-    const lastText = latest ? formatSets(latest) : 'Inga pass ännu';
+    const lastText = latest ? formatSets(latest) : t("Inga pass ännu","No workouts yet");
     return `
-        <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}" data-exercise-card-id="${escapeHtml(exercise.id)}"${canReorder ? ' data-can-reorder="true" title="Håll ned och dra för att rangordna"' : ''}>
-          <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="Öppna ${escapeHtml(exercise.name)}${canReorder ? '. Håll ned och dra för att rangordna' : ''}">
+        <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}" data-exercise-card-id="${escapeHtml(exercise.id)}"${canReorder ? t(" data-can-reorder=\"true\" title=\"Håll ned och dra för att rangordna\""," data-can-reorder=\"true\" title=\"Press and drag to reorder\"") : ''}>
+          <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="${t("Öppna","Open")} ${escapeHtml(exercise.name)}${canReorder ? t(". Håll ned och dra för att rangordna",". Press and drag to reorder") : ''}">
             <span class="exercise-icon-box" aria-hidden="true"><svg class="exercise-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span>
             <span class="exercise-main exercise-card-main">
               <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
@@ -1813,8 +1821,8 @@
             ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
             <span class="exercise-card-arrow" style="color:#9ca3af;display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" style="display:block;margin:auto" focusable="false"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </button>
-          <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? 'Ta bort' : 'Markera'} ${escapeHtml(exercise.name)} som favorit">${exercise.favorite ? '★' : '☆'}</button>
-          ${showLogDropdown ? `<button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="Logga pass för ${escapeHtml(exercise.name)}">+ Logga pass</button>` : ''}
+          <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? t("Ta bort","Remove") : t("Markera","Mark")} ${escapeHtml(exercise.name)} ${t("som favorit","as favorite")}">${exercise.favorite ? '★' : '☆'}</button>
+          ${showLogDropdown ? `<button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="${t("Logga pass för","Log workout for")} ${escapeHtml(exercise.name)}">+ ${t("Logga pass","Log workout")}</button>` : ''}
         </article>`;
   }
 
@@ -1847,7 +1855,7 @@
     if (categoriesEmpty) categoriesEmpty.hidden = data.exercises.length > 0;
     const sorted = sortedExercises();
     const favorites = sorted.filter(item => item.favorite && !searching);
-    $('favoriteList').innerHTML = favorites.length ? '<h3 class="subhead">Favoriter</h3>' + favorites.map(item =>
+    $('favoriteList').innerHTML = favorites.length ? t("<h3 class=\"subhead\">Favoriter</h3>","<h3 class=\"subhead\">Favorites</h3>") + favorites.map(item =>
       `<button class="favorite-link" type="button" data-select-id="${escapeHtml(item.id)}"><span>★</span>${escapeHtml(item.name)}${circleChevron('category-chevron')}</button>`).join('') : '';
     const weeklyTotals = weeklyGroupTotals();
     const groups = MUSCLE_GROUPS.map((group) => {
@@ -1879,16 +1887,16 @@
       const [accent, accent2] = MUSCLE_TILE_STYLE[group] || MUSCLE_TILE_STYLE['Övrigt'];
       const shown = searching ? exercises : all;
       const countText = searching && !groupMatch
-        ? `${exercises.length} av ${all.length} övningar`
-        : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
+        ? t(`${exercises.length} av ${all.length} övningar`,`${exercises.length} of ${all.length} exercises`)
+        : (all.length === 1 ? t("1 övning","1 exercise") : t(`${all.length} övningar`,`${all.length} exercises`));
       const countLabel = searching && !groupMatch
-        ? `${exercises.length} av ${all.length} övningar`
-        : (all.length === 1 ? '1 övning' : `${all.length} övningar`);
-      const weekText = `${weeklySets} set denna vecka`;
+        ? t(`${exercises.length} av ${all.length} övningar`,`${exercises.length} of ${all.length} exercises`)
+        : (all.length === 1 ? t("1 övning","1 exercise") : t(`${all.length} övningar`,`${all.length} exercises`));
+      const weekText = t(`${weeklySets} set denna vecka`,`${weeklySets} ${weeklySets===1?"set":"sets"} this week`);
       const panelId = `categoryPanel-${group}`;
       const body = shown.length
         ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1, showLogDropdown: false })).join('')}</div>`
-        : '<p class="category-empty muted">Inga övningar ännu</p>';
+        : t("<p class=\"category-empty muted\">Inga övningar ännu</p>","<p class=\"category-empty muted\">No exercises yet</p>");
       return `
         <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
           data-muscle-group="${escapeHtml(group)}"
@@ -1896,18 +1904,18 @@
           <button type="button" class="category-row muscle-group-toggle${isOpen ? ' is-open' : ''}"
             data-category-toggle="${escapeHtml(group)}" data-category-tile="${escapeHtml(group)}"
             aria-expanded="${isOpen}" aria-controls="${escapeHtml(panelId)}"
-            aria-label="${escapeHtml(group)}, ${escapeHtml(countLabel)}, ${escapeHtml(weekText)}. ${isOpen ? 'Fäll ihop' : 'Visa övningar'}">
+            aria-label="${escapeHtml(uiMuscle(group))}, ${escapeHtml(countLabel)}, ${escapeHtml(weekText)}. ${isOpen ? t("Fäll ihop","Collapse") : t("Visa övningar","Show exercises")}">
             <span class="category-dot muscle-group-dot" aria-hidden="true"></span>
             <span class="category-row-main muscle-group-main">
               <span class="category-title-row muscle-group-title-row">
-                <span class="category-title muscle-group-name">${escapeHtml(group)}</span>
+                <span class="category-title muscle-group-name">${escapeHtml(uiMuscle(group))}</span>
                 <span class="category-count muscle-group-count" aria-hidden="true">${escapeHtml(countText)}</span>
               </span>
               <span class="category-week muscle-group-week">${escapeHtml(weekText)}</span>
             </span>
             <span class="category-chevron muscle-group-chevron" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" style="display:block;margin:auto" focusable="false"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </button>
-          ${isOpen ? `<div id="${escapeHtml(panelId)}" class="category-body category-panel muscle-group-panel" aria-label="Övningar: ${escapeHtml(group)}">${body}</div>` : ''}
+          ${isOpen ? `<div id="${escapeHtml(panelId)}" class="category-body category-panel muscle-group-panel" aria-label="${t("Övningar","Exercises")}: ${escapeHtml(uiMuscle(group))}">${body}</div>` : ''}
         </section>`;
     }).join('');
     categoryList.innerHTML = `<div class="category-dropdown-list muscle-group-list">${rows}</div>`;
@@ -1917,7 +1925,7 @@
     const clear = els.categorySearchClear || $('categorySearchClear');
     if (clear) clear.hidden = !categorySearchQuery;
     const status = els.categorySearchStatus || $('categorySearchStatus');
-    if (status) status.textContent = searching ? `${matchCount} ${matchCount === 1 ? 'träff' : 'träffar'}` : '';
+    if (status) status.textContent = searching ? `${matchCount} ${matchCount === 1 ? t("träff","result") : t("träffar","results")}` : '';
     renderWeeklySummary();
   }
 
@@ -1925,7 +1933,7 @@
     const exercise = selectedExercise();
     syncExerciseNoteDisplay(exercise);
     if (els.detailTitle) {
-      els.detailTitle.textContent = exercise ? exercise.name : 'Övning';
+      els.detailTitle.textContent = exercise ? exercise.name : t("Övning","Exercise");
       els.detailTitle.classList.remove('truncate');
       els.detailTitle.title = exercise ? exercise.name : '';
       if (els.detailTitle.tabIndex < 0) els.detailTitle.tabIndex = -1;
@@ -1933,7 +1941,7 @@
     if (els.detailMeta) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
       els.detailMeta.textContent = exercise
-        ? `${exercise.muscle || 'Övrigt'} · ${latest ? `Senast ${formatDate(latest.date)}: ${formatSets(latest)}` : 'Inga pass ännu'}`
+        ? `${uiMuscle(exercise.muscle || 'Övrigt')} · ${latest ? t(`Senast ${formatDate(latest.date)}: ${formatSets(latest)}`,`Latest ${formatDate(latest.date)}: ${formatSets(latest)}`) : t("Inga pass ännu","No workouts yet")}`
         : '';
     }
     if (els.editExerciseBtn) els.editExerciseBtn.disabled = !exercise;
@@ -1943,7 +1951,7 @@
       deleteExerciseBtn.id = 'deleteExerciseBtn';
       deleteExerciseBtn.type = 'button';
       deleteExerciseBtn.className = 'ghost delete-exercise-detail-btn';
-      deleteExerciseBtn.textContent = 'Ta bort övning';
+      deleteExerciseBtn.textContent = t("Ta bort övning","Delete exercise");
       els.editExerciseBtn.after(deleteExerciseBtn);
     }
     if (deleteExerciseBtn && !deleteExerciseBtn.dataset.bound) {
@@ -1953,12 +1961,12 @@
     if (deleteExerciseBtn) {
       deleteExerciseBtn.disabled = !exercise;
       deleteExerciseBtn.dataset.deleteId = exercise ? exercise.id : '';
-      deleteExerciseBtn.setAttribute('aria-label', exercise ? `Ta bort ${exercise.name}` : 'Ta bort övning');
+      deleteExerciseBtn.setAttribute('aria-label', exercise ? t(`Ta bort ${exercise.name}`,`Delete ${exercise.name}`) : t("Ta bort övning","Delete exercise"));
     }
     if (els.backBtn) {
       els.backBtn.innerHTML = '<span class="back-icon" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
-      els.backBtn.setAttribute('aria-label', 'Tillbaka');
-      els.backBtn.title = 'Tillbaka';
+      els.backBtn.setAttribute('aria-label', t("Tillbaka","Back"));
+      els.backBtn.title = t("Tillbaka","Back");
     }
   }
 
@@ -1984,7 +1992,7 @@
     if (els.previousResult) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
       els.previousResult.textContent = latest
-        ? `Förra: ${formatDate(latest.date)} · ${formatSets(latest)}${normalizeRir(latest.rir) !== null ? ` · ${formatRir(latest.rir)}` : ''}`
+        ? `${t("Förra","Previous")}: ${formatDate(latest.date)} · ${formatSets(latest)}${normalizeRir(latest.rir) !== null ? ` · ${formatRir(latest.rir)}` : ''}`
         : '';
       els.previousResult.hidden = !latest;
     }
@@ -2028,7 +2036,7 @@
 
   function formatDayMonth(dateString) {
     const [, month, day] = dateString.split('-').map(Number);
-    return `${day}/${month}`;
+    return UI_LOCALE.startsWith('sv') ? `${day}/${month}` : new Intl.DateTimeFormat(UI_LOCALE,{day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(dateString+'T00:00:00Z'));
   }
 
   function smoothPath(coords, minY, maxY) {
@@ -2059,7 +2067,7 @@
     const previous=reference.workout;
     const currentLabel=latest.templateName? ' · '+latest.templateName:'';
     const oldName=previous?.templateName?' · '+previous.templateName:'';
-    const context=reference.sameTemplate?'Jämför med samma passmall':latest.templateId?'Ingen tidigare logg i samma mall – jämför senaste övningspasset':'Jämför senaste två övningspassen';
+    const context=reference.sameTemplate?t("Jämför med samma passmall","Compare with the same template"):latest.templateId?t("Ingen tidigare logg i samma mall – jämför senaste övningspasset","No earlier record in this template – comparing last exercise workout"):t("Jämför senaste två övningspassen","Compare the last two exercise workouts");
     const count=Math.max(latest.sets.length,previous?.sets.length||0);
     const rows=Array.from({length:count},(_,index)=>{
       const now=latest.sets[index],before=previous?.sets[index];
@@ -2070,7 +2078,7 @@
         <span class="set-progress-index">${index+1}</span>
         <span class="set-progress-before">${escapeHtml(setResultText(before,previous))}</span>
         <strong class="set-progress-after">${escapeHtml(setResultText(now,latest))}</strong>
-        <span class="set-progress-direction ${direction}" aria-label="${direction==='up'?'Progression':direction==='down'?'Lägre prestation':'Oförändrat eller ej jämförbart'}">${arrow}</span>
+        <span class="set-progress-direction ${direction}" aria-label="${direction==='up'?'Progression':direction==='down'?t("Lägre prestation","Lower performance"):t("Oförändrat eller ej jämförbart","Unchanged or not comparable")}">${arrow}</span>
       </div>`;
     }).join('');
     const all=exerciseWorkouts(exercise.id);
@@ -2084,20 +2092,20 @@
     const historyIndex=Math.min(selected,historyCount-1);
     content.dataset.exercise=exercise.id;
     if(!previousState)section.open=false;
-    content.innerHTML=`<p class="set-progress-context">${escapeHtml(previous?context:'Logga ett pass till för att jämföra.')}</p>
-      <div class="set-progress-row set-progress-head"><span>Set</span><span>${previous?escapeHtml(formatDayMonth(previous.date)+oldName):'Förra'}</span><span>${escapeHtml(formatDayMonth(latest.date)+currentLabel)}</span><span></span></div>${rows}
-      <p class="set-progress-help">Set jämförs i ordning utifrån utförd vikt och reps. RIR visas separat.</p>
+    content.innerHTML=`<p class="set-progress-context">${escapeHtml(previous?context:t("Logga ett pass till för att jämföra.","Log another workout to compare."))}</p>
+      <div class="set-progress-row set-progress-head"><span>Set</span><span>${previous?escapeHtml(formatDayMonth(previous.date)+oldName):t("Förra","Previous")}</span><span>${escapeHtml(formatDayMonth(latest.date)+currentLabel)}</span><span></span></div>${rows}
+      <p class="set-progress-help">${t("Set jämförs i ordning utifrån utförd vikt och reps. RIR visas separat.","Sets are compared in order by actual weight and reps. RIR is shown separately.")}</p>
       <details class="set-history-details" ${expanded?'open':''}>
-        <summary>Historik per set</summary>
-        <label class="set-history-label">Välj set <select class="set-history-select" aria-label="Välj set för historik">${Array.from({length:historyCount},(_,i)=>`<option value="${i}" ${i===historyIndex?'selected':''}>Set ${i+1}</option>`).join('')}</select></label>
-        <p class="set-progress-help">${latest.templateId?'Samma passmall':'Alla pass'} · senaste 5 med detta set</p>
+        <summary>${t("Historik per set","History by set")}</summary>
+        <label class="set-history-label">${t("Välj set","Choose set")} <select class="set-history-select" aria-label="${t("Välj set för historik","Choose set for history")}">${Array.from({length:historyCount},(_,i)=>`<option value="${i}" ${i===historyIndex?'selected':''}>Set ${i+1}</option>`).join('')}</select></label>
+        <p class="set-progress-help">${latest.templateId?t("Samma passmall","Same workout template"):t("Alla pass","All workouts")} · ${t("senaste 5 med detta set","latest 5 with this set")}</p>
         <div class="set-history-list"></div>
       </details>`;
     const select=content.querySelector('.set-history-select'), list=content.querySelector('.set-history-list');
     const renderHistoryRows=()=>{
       const index=Number(select.value);
       const points=history.filter(w=>w.sets[index]).slice(0,5);
-      list.innerHTML=points.map(w=>`<div class="set-history-row"><span>${escapeHtml(formatDate(w.date))}</span><strong>${escapeHtml(setResultText(w.sets[index],w))}</strong></div>`).join('') || '<p class="muted">Inga set loggade ännu.</p>';
+      list.innerHTML=points.map(w=>`<div class="set-history-row"><span>${escapeHtml(formatDate(w.date))}</span><strong>${escapeHtml(setResultText(w.sets[index],w))}</strong></div>`).join('') || t("<p class=\"muted\">Inga set loggade ännu.</p>","<p class=\"muted\">No sets logged yet.</p>");
     };
     select.addEventListener('change',renderHistoryRows);
     renderHistoryRows();
@@ -2106,7 +2114,7 @@
   // Phase 1 exercise analysis: calculations live in analysis-engine.js, this
   // controller owns only interaction, presentation, and bounded DOM drawing.
   const PHASE_DEFAULTS = { period: '3', from: '', to: '', templateId: 'all', set: 'best', metric: 'performance', weight: null, trend: 0, rirAdjusted: false, loadType: 'all', prCategory: 'weight' };
-  const PHASE_TYPES = { external: 'Extern vikt', bodyweight: 'Kroppsvikt', assisted: 'Assisterad', unknown: 'Ej angiven belastningstyp' };
+  const PHASE_TYPES = { external: t("Extern vikt","External weight"), bodyweight: t("Kroppsvikt","Bodyweight"), assisted: t("Assisterad","Assisted"), unknown: t("Ej angiven belastningstyp","Load type not specified") };
   const PHASE_COLORS = ['#b7ef45','#8ec6ee','#d7afee','#f7b478','#6ed5b5','#eea2b3','#e5d47c','#adb6ff'];
   let phaseSettings = { ...PHASE_DEFAULTS };
   let phaseExerciseId = null, phaseResult = null, phaseChartModel = null, phaseRepPage = 0;
@@ -2123,7 +2131,7 @@
   }
 
   function phaseSetLabel(value, metric = phaseSettings.metric) {
-    return value === 'best' ? (metric==='volume'?'Hela passet':'Bästa set') : value === 'all' ? 'Samtliga set' : 'Set ' + value;
+    return value === 'best' ? (metric==='volume'?t("Hela passet","Whole workout"):t("Bästa set","Best set")) : value === 'all' ? t("Samtliga set","All sets") : 'Set ' + value;
   }
 
   function phaseFormat(value, suffix = '') {
@@ -2131,13 +2139,15 @@
   }
 
   function phaseSigned(value, suffix = '') {
-    return typeof value === 'number' && Number.isFinite(value) ? (value > 0 ? '+' : '') + numberFormat.format(value) + suffix : '–';
+    if (typeof value !== 'number' || !Number.isFinite(value)) return '–';
+    const rounded = Math.round(value * 10) / 10;
+    return (rounded > 0 ? '+' : '') + numberFormat.format(rounded === 0 ? 0 : rounded) + suffix;
   }
 
   function phasePointRaw(point) {
     if (!point) return '–';
-    const prefix = point.loadType === 'assisted' ? ' assistans' : point.loadType === 'bodyweight' ? ' extra vikt' : '';
-    if (Number.isFinite(point.setCount)) return phaseFormat(point.value,' kg × reps')+' · '+point.setCount+' set';
+    const prefix = point.loadType === 'assisted' ? t(" assistans"," assistance") : point.loadType === 'bodyweight' ? t(" extra vikt"," added weight") : '';
+    if (Number.isFinite(point.setCount)) return phaseFormat(point.value,' kg × reps')+' · '+point.setCount+t(' set',point.setCount===1?' set':' sets');
     return typeof point.weight === 'number' && typeof point.reps === 'number' ? phaseFormat(point.weight,' kg') + prefix + ' × ' + phaseFormat(point.reps,' reps') : phaseFormat(point.reps,' reps');
   }
 
@@ -2149,8 +2159,8 @@
 
   function phaseSetOptions(result, value, metric = phaseSettings.metric) {
     const count = Math.max(0, Number(result?.options?.setCount) || 0);
-    const items = [['best',phaseSetLabel('best',metric)], ...Array.from({ length: count }, (_,i) => [String(i+1),'Set '+(i+1)]), ['all','Samtliga set']];
-    if (!items.some(([key])=>key===String(value)) && Number.isInteger(Number(value)) && Number(value)>0) items.splice(-1,0,[String(value),'Set '+value+' (ingen data)']);
+    const items = [['best',phaseSetLabel('best',metric)], ...Array.from({ length: count }, (_,i) => [String(i+1),'Set '+(i+1)]), ['all',t("Samtliga set","All sets")]];
+    if (!items.some(([key])=>key===String(value)) && Number.isInteger(Number(value)) && Number(value)>0) items.splice(-1,0,[String(value),'Set '+value+t(" (ingen data)"," (no data)")]);
     return items;
   }
 
@@ -2168,16 +2178,16 @@
     const type = result.filters?.loadType || phaseSettings.loadType;
     const metric = phaseSettings.metric;
     const adjusted = !!result.filters?.rirAdjusted;
-    const rir = adjusted ? ' Endast individuellt registrerad RIR ingår; reps + RIR används i formeln.' : ' RIR påverkar inte beräkningen.';
+    const rir = adjusted ? t(" Endast individuellt registrerad RIR ingår; reps + RIR används i formeln."," Only individually recorded RIR is included; reps + RIR is used in the formula.") : t(" RIR påverkar inte beräkningen."," RIR does not affect the calculation.");
     if (metric === 'performance') {
-      if (type === 'bodyweight' || type === 'assisted') return 'Jämför registrerade reps vid samma belastning. Olika extra vikter eller assistans visas som separata linjer; linjerna är inte ett styrkeindex.' + rir;
-      return 'Prestationsindex = (vikt + 1) × (1 + reps / 30) − 1.' + rir + ' Detta är ett jämförelsemått, inte 1RM eller faktiskt lyft vikt.';
+      if (type === 'bodyweight' || type === 'assisted') return t("Jämför registrerade reps vid samma belastning. Olika extra vikter eller assistans visas som separata linjer; linjerna är inte ett styrkeindex.","Compares recorded reps at the same load. Different added weights or assistance levels are separate lines, not a strength index.") + rir;
+      return t("Prestationsindex = (vikt + 1) × (1 + reps / 30) − 1.","Performance index = (weight + 1) × (1 + reps / 30) − 1.") + rir + t(" Detta är ett jämförelsemått, inte 1RM eller faktiskt lyft vikt."," This is a comparison metric, not 1RM or actual weight lifted.");
     }
-    if (metric === 'e1rm') return 'Uppskattat 1RM (Epley) = vikt × (1 + reps / 30).' + rir + ' Endast extern vikt. Det är en uppskattning, inte ett lyftat rekord.';
-    if (metric === 'volume') return 'Volym = vikt × reps. Hela passet summerar volymen för alla set som matchar urvalet. Samtliga set visas separat, ett set per linje. Endast jämförbar extern vikt kan ge kg-volym.';
-    if (metric === 'rir') return 'Individuellt registrerad RIR per set. Oregistrerade värden utelämnas; de räknas aldrig som 0.';
-    if (metric === 'weight') return type==='assisted' ? 'Visar registrerad assistans, inte belastning på kroppen. Mer assistans är inte ett styrkerekord.' : type==='bodyweight' ? 'Visar den extra vikt du har loggat, inte din kroppsvikt.' : 'Visar faktiskt registrerad vikt för valt set. Jämför samma övning och belastningstyp.';
-    return 'Visar faktiskt registrerade reps för valt set. Vid olika vikter bör reps jämföras tillsammans med vikt eller ett viktfilter.';
+    if (metric === 'e1rm') return t("Uppskattat 1RM (Epley) = vikt × (1 + reps / 30).","Estimated 1RM (Epley) = weight × (1 + reps / 30).") + rir + t(" Endast extern vikt. Det är en uppskattning, inte ett lyftat rekord."," External weight only. This is an estimate, not a recorded lift.");
+    if (metric === 'volume') return t("Volym = vikt × reps. Hela passet summerar volymen för alla set som matchar urvalet. Samtliga set visas separat, ett set per linje. Endast jämförbar extern vikt kan ge kg-volym.","Volume = weight × reps. Whole workout sums the volume of every matching set. All sets shows each set as a separate line. Only comparable external weight supports weight volume.");
+    if (metric === 'rir') return t("Individuellt registrerad RIR per set. Oregistrerade värden utelämnas; de räknas aldrig som 0.","Individually recorded RIR per set. Missing values are excluded, never treated as 0.");
+    if (metric === 'weight') return type==='assisted' ? t("Visar registrerad assistans, inte belastning på kroppen. Mer assistans är inte ett styrkerekord.","Shows recorded assistance, not load on the body. More assistance is not a strength record.") : type==='bodyweight' ? t("Visar den extra vikt du har loggat, inte din kroppsvikt.","Shows the added weight you logged, not your bodyweight.") : t("Visar faktiskt registrerad vikt för valt set. Jämför samma övning och belastningstyp.","Shows the actual recorded weight for the selected set. Compare the same exercise and load type.");
+    return t("Visar faktiskt registrerade reps för valt set. Vid olika vikter bör reps jämföras tillsammans med vikt eller ett viktfilter.","Shows the actual recorded reps for the selected set. For different weights, compare reps alongside weight or use a weight filter.");
   }
 
   function phaseMetricCompat() {
@@ -2195,8 +2205,8 @@
     const bestOption=$('phaseSet').querySelector('option[value=best]');
     if(bestOption)bestOption.textContent=phaseSetLabel('best',$('phaseMetric').value);
     $('phaseFilterCompat').textContent = external
-      ? 'Volym och uppskattat 1RM gäller registrerad extern vikt.'
-      : (type === 'unknown' ? 'Belastningstypen är inte angiven. Välj den under Redigera övning för att använda 1RM och volym.' : '1RM och kg-volym visas inte för kroppsvikts- eller assisterade övningar.');
+      ? t("Volym och uppskattat 1RM gäller registrerad extern vikt.","Volume and estimated 1RM apply to recorded external weight.")
+      : (type === 'unknown' ? t("Belastningstypen är inte angiven. Välj den under Redigera övning för att använda 1RM och volym.","Load type is not specified. Choose one under Edit exercise to use 1RM and volume.") : t("1RM och kg-volym visas inte för kroppsvikts- eller assisterade övningar.","1RM and weight volume are not shown for bodyweight or assisted exercises."));
   }
 
   function phaseFillFilter() {
@@ -2207,10 +2217,10 @@
     $('phaseFrom').value=phaseSettings.from || bounds.from || phaseBounds(PHASE_DEFAULTS).from;
     $('phaseTo').value=phaseSettings.to || bounds.to || localDateString();
     $('phaseCustomRange').hidden=phaseSettings.period!=='custom';
-    const templates=new Map((result.options?.templates||[]).map(t=>[String(t.id),t.name || 'Tidigare passmall']));
+    const templates=new Map((result.options?.templates||[]).map(template=>[String(template.id),template.name || t("Tidigare passmall","Previous template")]));
     for(const template of data.templates||[]) if(template.exerciseIds?.includes(exercise.id) && !templates.has(String(template.id))) templates.set(String(template.id),template.name);
-    const templateOptions=[['all','Alla pass'],['none','Ingen sparad passmall'],...Array.from(templates,([id,name])=>[id,name])];
-    if(!templateOptions.some(([id])=>id===phaseSettings.templateId)) templateOptions.push([phaseSettings.templateId,'Tidigare passmall (ingen data)']);
+    const templateOptions=[['all',t("Alla pass","All workouts")],['none',t("Ingen sparad passmall","No saved template")],...Array.from(templates,([id,name])=>[id,name])];
+    if(!templateOptions.some(([id])=>id===phaseSettings.templateId)) templateOptions.push([phaseSettings.templateId,t("Tidigare passmall (ingen data)","Previous template (no data)")]);
     phaseSelect($('phaseTemplate'),templateOptions,phaseSettings.templateId);
     phaseSelect($('phaseSet'),phaseSetOptions(result,phaseSettings.set,phaseSettings.metric),phaseSettings.set);
     const types=(result.options?.loadTypes||[]).slice();
@@ -2220,7 +2230,7 @@
     $('phaseTypeField').hidden=types.length<2;
     const weights=new Set((result.options?.weights||[]).filter(Number.isFinite));
     if(Number.isFinite(phaseSettings.weight)) weights.add(phaseSettings.weight);
-    phaseSelect($('phaseWeight'),[['','Alla vikter'],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg')])],phaseSettings.weight??'');
+    phaseSelect($('phaseWeight'),[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg')])],phaseSettings.weight??'');
     $('phaseMetric').value=phaseSettings.metric;
     $('phaseTrend').value=String(phaseSettings.trend);
     $('phaseAdjusted').checked=phaseSettings.rirAdjusted;
@@ -2299,7 +2309,7 @@
     if(dot){dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('fill',line.color);}
     const label=[phaseChartModel.series.length>1?line.label:null,formatDate(point.date),point.templateName].filter(Boolean).join(' · ');
     const raw=phasePointRaw(point);
-    const secondary=Number.isFinite(point.setCount)?'Summerat över valda arbetsset':phaseMetricValue(point)+' · RIR '+phaseFormat(point.rir);
+    const secondary=Number.isFinite(point.setCount)?t("Summerat över valda arbetsset","Sum across selected working sets"):phaseMetricValue(point)+' · RIR '+phaseFormat(point.rir);
     $('phasePointInfo').innerHTML='<small>'+escapeHtml(label)+'</small><strong>'+escapeHtml(raw)+'</strong><span>'+escapeHtml(secondary)+'</span>';
     $('phasePointPrev').disabled=index===0;
     $('phasePointNext').disabled=index===line.points.length-1;
@@ -2315,10 +2325,10 @@
     legend.replaceChildren();
     phaseChartModel=null; phaseChartSelection=null;
     if(!domain) {
-      chart.innerHTML='<p class="phase-chart-empty">Inga mätpunkter i det valda urvalet. Prova andra filter.</p>';
+      chart.innerHTML=t("<p class=\"phase-chart-empty\">Inga mätpunkter i det valda urvalet. Prova andra filter.</p>","<p class=\"phase-chart-empty\">No data points match your selection. Try other filters.</p>");
       return;
     }
-    const width=330,height=210,left=40,right=12,top=10,bottom=28,baseline=height-bottom,plotW=width-left-right,plotH=baseline-top;
+    const width=330,height=160,left=40,right=12,top=10,bottom=24,baseline=height-bottom,plotW=width-left-right,plotH=baseline-top;
     const x=point=>domain.minT===domain.maxT ? left+plotW/2 : left+(Date.parse(point.date+'T00:00:00Z')-domain.minT)/(domain.maxT-domain.minT)*plotW;
     const y=value=>top+(1-(value-domain.min)/(domain.max-domain.min))*plotH;
     phaseChartModel={series,domain,x,y,width,height,left,plotW,plotH,top};
@@ -2326,7 +2336,7 @@
     const path=points=>points.map((point,index)=>(index?'L':'M')+coordinate(point)).join(' ');
     const grid=domain.ticks.map(tick=>'<line x1="'+left+'" x2="'+(width-right)+'" y1="'+y(tick)+'" y2="'+y(tick)+'" stroke="#32392e" stroke-dasharray="3 4"/><text x="'+(left-6)+'" y="'+y(tick)+'" dominant-baseline="middle" text-anchor="end">'+escapeHtml(tick>=1000?phaseFormat(tick/1000,'k'):phaseFormat(tick))+'</text>').join('');
     const dates=domain.minT===domain.maxT?[domain.minT]:[domain.minT,Math.round((domain.minT+domain.maxT)/2),domain.maxT];
-    const labelDate=time=>{const d=new Date(time);return d.getUTCDate()+'/'+(d.getUTCMonth()+1)+(domain.maxT-domain.minT>330*86400000?'/'+String(d.getUTCFullYear()).slice(-2):'');};
+    const labelDate=time=>{const d=new Date(time);return UI_LOCALE.startsWith('sv')?d.getUTCDate()+'/'+(d.getUTCMonth()+1)+(domain.maxT-domain.minT>330*86400000?'/'+String(d.getUTCFullYear()).slice(-2):''):new Intl.DateTimeFormat(UI_LOCALE,{day:'numeric',month:'numeric',...(domain.maxT-domain.minT>330*86400000?{year:'2-digit'}:{}),timeZone:'UTC'}).format(d);};
     const labels=dates.map((day,i)=>'<text x="'+(dates.length===1?left+plotW/2:left+i*plotW/2)+'" y="'+(height-8)+'" text-anchor="'+(dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle')+'">'+labelDate(day)+'</text>').join('');
     const budget=Math.max(4,Math.min(220,Math.floor(460/series.length)));
     let drawn='';
@@ -2338,7 +2348,7 @@
       for(const point of showDots?points:(points.length===1?points:[])) drawn+='<circle cx="'+x(point)+'" cy="'+y(point.value)+'" r="2.8" fill="#141713" stroke="'+line.color+'" stroke-width="1.6"/>';
       if(line.trend?.length) drawn+='<path d="'+path(phaseDownsample(line.trend,budget))+'" stroke="'+line.color+'" stroke-width="1.7" stroke-opacity=".63" stroke-dasharray="5 5" fill="none"/>';
     }
-    chart.innerHTML='<svg id="phaseChartSvg" viewBox="0 0 '+width+' '+height+'" tabindex="0" role="group" aria-label="Progressionsgraf. Använd piltangenter för att byta mätpunkt eller serie." class="phase-graph"><defs><linearGradient id="phaseChartArea" x2="0" y2="1"><stop stop-color="#b7ef45" stop-opacity=".18"/><stop offset="1" stop-color="#b7ef45" stop-opacity="0"/></linearGradient></defs>'+grid+labels+drawn+'<line id="phaseChartGuide" x1="0" x2="0" y1="'+top+'" y2="'+baseline+'" stroke="#b5bdac" stroke-opacity=".6" stroke-dasharray="3 4"/><circle id="phaseChartRing" r="6" fill="#151713" stroke="#b7ef45" stroke-width="2"/><circle id="phaseChartDot" r="3" fill="#b7ef45"/></svg>';
+    chart.innerHTML='<svg id="phaseChartSvg" viewBox="0 0 '+width+' '+height+'" tabindex="0" role="group" aria-label="'+t('Progressionsgraf. Använd piltangenter för att byta mätpunkt eller serie.','Progression chart. Use the arrow keys to navigate points or series.')+'" class="phase-graph"><defs><linearGradient id="phaseChartArea" x2="0" y2="1"><stop stop-color="#b7ef45" stop-opacity=".18"/><stop offset="1" stop-color="#b7ef45" stop-opacity="0"/></linearGradient></defs>'+grid+labels+drawn+'<line id="phaseChartGuide" x1="0" x2="0" y1="'+top+'" y2="'+baseline+'" stroke="#b5bdac" stroke-opacity=".6" stroke-dasharray="3 4"/><circle id="phaseChartRing" r="6" fill="#151713" stroke="#b7ef45" stroke-width="2"/><circle id="phaseChartDot" r="3" fill="#b7ef45"/></svg>';
     if(series.length>1) for(const [i,line] of series.entries()) {
       const button=document.createElement('button');button.type='button';button.className='phase-legend-item';button.dataset.phaseLine=String(i);button.setAttribute('aria-pressed','false');
       const swatch=document.createElement('span');swatch.style.backgroundColor=line.color;swatch.className='phase-line-swatch';button.append(swatch,document.createTextNode(line.label));legend.appendChild(button);
@@ -2347,7 +2357,7 @@
       item.append(swatch,document.createTextNode(series[0].label||phaseSetLabel(phaseSettings.set)));legend.appendChild(item);
     }
     if(series.some(line=>line.trend?.length)) {
-      const item=document.createElement('span');item.className='phase-legend-item';item.innerHTML='<span class="phase-trend-swatch"></span>Snitt · '+phaseSettings.trend+' pass';legend.appendChild(item);
+      const item=document.createElement('span');item.className='phase-legend-item';item.innerHTML='<span class="phase-trend-swatch"></span>'+t('Snitt','Average')+' · '+phaseSettings.trend+t(' pass',' workouts');legend.appendChild(item);
     }
     const svg=$('phaseChartSvg');
     const pickFromEvent=event=>{
@@ -2395,15 +2405,15 @@
     const stats=result.stats||{}, changes=stats.changesBySeries||[];
     const tile=(label,value)=>'<div class="phase-stat-tile"><small>'+label+'</small><strong>'+escapeHtml(String(value))+'</strong></div>';
     const [change,actual]=phaseComparisonText(stats.first,stats.last);
-    const summary='<div class="phase-stat-grid">'+tile('Träningstillfällen',stats.periodWorkouts??0)+tile('Arbetsset i perioden',stats.periodSets??0)+tile('Set i analysen',stats.analysisSets??0)+tile('Snittvikt · urval',phaseFormat(stats.avgWeight,' kg'))+tile('Snittreps · urval',phaseFormat(stats.avgReps))+tile('Snitt-RIR',phaseFormat(stats.avgRir))+'</div>';
-    const setRows='<label class="phase-inline-select"><span>Set att analysera</span><select id="phaseStatsSet" aria-label="Set att analysera"></select></label><p class="phase-muted phase-set-explainer">Period, passmall och belastningstyp styr vilka pass som ingår. Set 1 väljer första setet i varje pass; Samtliga visar alla set. Urvalet ändrar inte sparade pass.</p>';
-    let comparisons=phaseStatRow('Förändring vikt och reps',change,actual)+phaseStatRow('Förändring uppskattat 1RM'+(stats.e1rmAdjusted?' · RIR':''),phaseSigned(stats.e1rmChangePct,' %'));
+    const summary='<div class="phase-stat-grid">'+tile(t("Träningstillfällen","Workouts"),stats.periodWorkouts??0)+tile(t("Arbetsset i perioden","Working sets in period"),stats.periodSets??0)+tile(t("Set i analysen","Sets in analysis"),stats.analysisSets??0)+tile(t("Snittvikt · urval","Avg. weight · selection"),phaseFormat(stats.avgWeight,' kg'))+tile(t("Snittreps · urval","Avg. reps · selection"),phaseFormat(stats.avgReps))+tile(t("Snitt-RIR","Avg. RIR"),phaseFormat(stats.avgRir))+'</div>';
+    const setRows=t("<label class=\"phase-inline-select\"><span>Set att analysera</span><select id=\"phaseStatsSet\" aria-label=\"Set att analysera\"></select></label><p class=\"phase-muted phase-set-explainer\">Period, passmall och belastningstyp styr vilka pass som ingår. Set 1 väljer första setet i varje pass; Samtliga visar alla set. Urvalet ändrar inte sparade pass.</p>","<label class=\"phase-inline-select\"><span>Sets to analyse</span><select id=\"phaseStatsSet\" aria-label=\"Sets to analyse\"></select></label><p class=\"phase-muted phase-set-explainer\">Period, template and load type determine which workouts are included. Set 1 selects the first set of each workout; All sets shows every set. Selection does not change saved workouts.</p>");
+    let comparisons=phaseStatRow(t("Förändring vikt och reps","Change in weight and reps"),change,actual)+phaseStatRow(t("Förändring uppskattat 1RM","Change in estimated 1RM")+(stats.e1rmAdjusted?' · RIR':''),phaseSigned(stats.e1rmChangePct,' %'));
     if(changes.length>1) {
-      comparisons='<details class="phase-stat-subdetails"><summary>Förändring per serie ('+changes.length+')</summary><div id="phaseSeriesChanges"></div><button id="phaseSeriesMore" type="button" class="ghost phase-small-more" hidden>Äldre serier</button></details>';
+      comparisons='<details class="phase-stat-subdetails"><summary>'+t('Förändring per serie','Change by series')+' ('+changes.length+')</summary><div id="phaseSeriesChanges"></div><button id="phaseSeriesMore" type="button" class="ghost phase-small-more" hidden>'+t('Äldre serier','Older series')+'</button></details>';
     }
     const pr=stats.pr||{}, categories=result.records?.categories||[];
-    const prRows='<label class="phase-inline-select"><span>Rekordtyp</span><select id="phasePrCategory" aria-label="Rekordtyp"></select></label>'+phaseStatRow('Senaste PR',pr.daysSince==null?'–':pr.daysSince+(pr.daysSince===1?' dag sedan':' dagar sedan'),pr.lastDate?formatDate(pr.lastDate):'')+phaseStatRow('Snittid mellan PR',phaseFormat(pr.avgDays,' dagar'))+phaseStatRow('Antal nya PR i perioden',String(pr.count??0));
-    $('phaseStatsBody').innerHTML=summary+'<p class="phase-muted phase-stats-count">'+(stats.analysisWorkouts??0)+' pass i analysen · RIR angiven för '+(stats.rirCount??0)+' analyserade set.</p>'+setRows+comparisons+prRows;
+    const prRows=t("<label class=\"phase-inline-select\"><span>Rekordtyp</span><select id=\"phasePrCategory\" aria-label=\"Rekordtyp\"></select></label>","<label class=\"phase-inline-select\"><span>Record type</span><select id=\"phasePrCategory\" aria-label=\"Record type\"></select></label>")+phaseStatRow(t("Senaste PR","Latest PR"),pr.daysSince==null?'–':pr.daysSince+(pr.daysSince===1?t(" dag sedan"," day ago"):t(" dagar sedan"," days ago")),pr.lastDate?formatDate(pr.lastDate):'')+phaseStatRow(t("Snittid mellan PR","Avg. time between PRs"),phaseFormat(pr.avgDays,t(" dagar"," days")))+phaseStatRow(t("Antal nya PR i perioden","New PRs in period"),String(pr.count??0));
+    $('phaseStatsBody').innerHTML=summary+'<p class="phase-muted phase-stats-count">'+(stats.analysisWorkouts??0)+t(' pass i analysen · RIR angiven för ',' workouts in analysis · RIR recorded for ')+(stats.rirCount??0)+t(' analyserade set.</p>',' analysed sets.</p>')+setRows+comparisons+prRows;
     phaseSelect($('phaseStatsSet'),phaseSetOptions(result,phaseSettings.set),phaseSettings.set);
     phaseSelect($('phasePrCategory'),categories.map(c=>[c.key,c.label]),pr.category||phaseSettings.prCategory);
     if(changes.length>1) {
@@ -2411,7 +2421,7 @@
       const render=()=>{
         $('phaseSeriesChanges').innerHTML=changes.slice(page*15,page*15+15).map(c=>{const [v,detail]=phaseComparisonText(c.first,c.last);return phaseStatRow(c.label,v,detail+(c.e1rmChangePct==null?'':' · 1RM '+phaseSigned(c.e1rmChangePct,' %')));}).join('');
         $('phaseSeriesMore').hidden=changes.length<=15;
-        $('phaseSeriesMore').textContent=(page+1)*15<changes.length?'Fler serier':'Visa första';
+        $('phaseSeriesMore').textContent=(page+1)*15<changes.length?t("Fler serier","More series"):t("Visa första","Show first");
       };
       $('phaseSeriesMore').addEventListener('click',()=>{page=(page+1)%Math.ceil(changes.length/15);render();});
       render();
@@ -2430,15 +2440,15 @@
 
   function phaseRecordRow(category) {
     const record=category.record;
-    return '<details class="phase-record-row" data-phase-record="'+escapeHtml(category.key)+'"><summary><span>'+escapeHtml(category.label)+(category.key==='e1rm'?'<small>Uppskattat · Epley</small>':'')+'</span><span class="phase-record-value"><strong>'+escapeHtml(phaseRecordValue(category,record))+'</strong><small>'+escapeHtml(record?.date?formatDate(record.date):'–')+'</small></span><span class="phase-record-chevron" aria-hidden="true">⌄</span></summary><div class="phase-record-history"></div></details>';
+    return '<details class="phase-record-row" data-phase-record="'+escapeHtml(category.key)+'"><summary><span>'+escapeHtml(category.label)+(category.key==='e1rm'?t("<small>Uppskattat · Epley</small>","<small>Estimated · Epley</small>"):'')+'</span><span class="phase-record-value"><strong>'+escapeHtml(phaseRecordValue(category,record))+'</strong><small>'+escapeHtml(record?.date?formatDate(record.date):'–')+'</small></span><span class="phase-record-chevron" aria-hidden="true">⌄</span></summary><div class="phase-record-history"></div></details>';
   }
 
   function phaseRecordHistory(details,category) {
     const host=details.querySelector('.phase-record-history'), events=(category.history||category.events||[]).slice().reverse();
     const n=events.length, pages=Math.max(1,Math.ceil(n/15)),page=Math.min(pages-1,phaseRecordPages.get(category.key)||0);
-    let html='<p class="phase-muted">'+(category.count??n)+' nya rekord i perioden · Snitt '+escapeHtml(phaseFormat(category.avgDays,' dagar'))+' mellan rekord.</p>';
-    html+=events.slice(page*15,page*15+15).map(point=>phaseStatRow(formatDate(point.date)+(point.baseline?' · Första notering':''),phaseRecordValue(category,point),point.weight===null&&point.reps===null?'':phasePointRaw(point))).join('') || '<p class="phase-muted">Inga nya rekord under perioden. Första noteringen är utgångsvärdet.</p>';
-    if(pages>1) html+='<div class="phase-record-nav"><button type="button" class="ghost" data-pr-page="-1" '+(!page?'disabled':'')+'>Nyare</button><small>'+(page+1)+' / '+pages+'</small><button type="button" class="ghost" data-pr-page="1" '+(page+1>=pages?'disabled':'')+'>Äldre</button></div>';
+    let html='<p class="phase-muted">'+(category.count??n)+t(' nya rekord i perioden · Snitt ',' new records in period · Avg. ')+escapeHtml(phaseFormat(category.avgDays,t(" dagar"," days")))+t(' mellan rekord.</p>',' between records.</p>');
+    html+=events.slice(page*15,page*15+15).map(point=>phaseStatRow(formatDate(point.date)+(point.baseline?t(" · Första notering"," · First entry"):''),phaseRecordValue(category,point),point.weight===null&&point.reps===null?'':phasePointRaw(point))).join('') || t("<p class=\"phase-muted\">Inga nya rekord under perioden. Första noteringen är utgångsvärdet.</p>","<p class=\"phase-muted\">No new records during this period. The first entry is the baseline.</p>");
+    if(pages>1) html+='<div class="phase-record-nav"><button type="button" class="ghost" data-pr-page="-1" '+(!page?'disabled':'')+'>'+t('Nyare','Newer')+'</button><small>'+(page+1)+' / '+pages+'</small><button type="button" class="ghost" data-pr-page="1" '+(page+1>=pages?'disabled':'')+'>'+t('Äldre','Older')+'</button></div>';
     host.innerHTML=html;
   }
 
@@ -2456,10 +2466,10 @@
     const host=$('phaseRecordsBody');
     const open=new Set([...host.querySelectorAll('[data-phase-record][open]')].map(el=>el.dataset.phaseRecord));
     const weight=record.weight;
-    host.innerHTML='<p class="phase-muted">Vald belastningstyp · fram till periodens slut. Nya rekord jämförs med tidigare jämförbar historik.'+(Number.isFinite(weight)?' · Repsrekord vid '+phaseFormat(weight,' kg')+'.':'')+'</p>'+
-      (major.length?major.map(phaseRecordRow).join(''):'<p class="phase-muted">Inga jämförbara rekord i urvalet.</p>')+
-      '<h4>Rekord per repsantal</h4>'+(preferred.map(phaseRecordRow).join('')||'<p class="phase-muted">Inga loggade rekord vid 5, 6 eller 8 reps.</p>')+
-      (remaining.length?'<details id="phaseMoreRepRecords"><summary>Fler repsantal ('+remaining.length+')</summary><div id="phaseRepPage">'+remaining.slice(phaseRepPage*15,phaseRepPage*15+15).map(phaseRecordRow).join('')+'</div>'+(pages>1?'<div class="phase-record-nav"><button type="button" class="ghost" id="phaseRepPrev" '+(!phaseRepPage?'disabled':'')+'>Förra</button><small>'+(phaseRepPage+1)+' / '+pages+'</small><button type="button" class="ghost" id="phaseRepNext" '+(phaseRepPage+1>=pages?'disabled':'')+'>Nästa</button></div>':'')+'</details>':'');
+    host.innerHTML=t('<p class="phase-muted">Vald belastningstyp · fram till periodens slut. Nya rekord jämförs med tidigare jämförbar historik.','<p class="phase-muted">Selected load type · through the end of the period. New records are compared with earlier comparable history.')+(Number.isFinite(weight)?t(" · Repsrekord vid "," · Rep record at ")+phaseFormat(weight,' kg')+'.':'')+'</p>'+
+      (major.length?major.map(phaseRecordRow).join(''):t("<p class=\"phase-muted\">Inga jämförbara rekord i urvalet.</p>","<p class=\"phase-muted\">No comparable records in this selection.</p>"))+
+      t("<h4>Rekord per repsantal</h4>","<h4>Records by rep count</h4>")+(preferred.map(phaseRecordRow).join('')||t("<p class=\"phase-muted\">Inga loggade rekord vid 5, 6 eller 8 reps.</p>","<p class=\"phase-muted\">No recorded PRs at 5, 6 or 8 reps.</p>"))+
+      (remaining.length?'<details id="phaseMoreRepRecords"><summary>'+t('Fler repsantal','More rep counts')+' ('+remaining.length+')</summary><div id="phaseRepPage">'+remaining.slice(phaseRepPage*15,phaseRepPage*15+15).map(phaseRecordRow).join('')+'</div>'+(pages>1?'<div class="phase-record-nav"><button type="button" class="ghost" id="phaseRepPrev" '+(!phaseRepPage?'disabled':'')+'>'+t('Förra','Previous')+'</button><small>'+(phaseRepPage+1)+' / '+pages+'</small><button type="button" class="ghost" id="phaseRepNext" '+(phaseRepPage+1>=pages?'disabled':'')+'>'+t('Nästa','Next')+'</button></div>':'')+'</details>':'');
     for(const detail of host.querySelectorAll('[data-phase-record]')) {
       const category=categories.find(c=>c.key===detail.dataset.phaseRecord);
       if(open.has(category.key)){detail.open=true;phaseRecordHistory(detail,category);}
@@ -2490,15 +2500,15 @@
     phaseResult=result;
     if(result.filters?.loadType)phaseSettings.loadType=result.filters.loadType;
     if(result.stats?.pr?.category)phaseSettings.prCategory=result.stats.pr.category;
-    $('phaseMetricLabel').textContent=result.metricLabel||'Vikt + reps';
+    $('phaseMetricLabel').textContent=result.metricLabel||t("Vikt + reps","Weight + reps");
     $('phaseSetLabel').textContent=phaseSetLabel(phaseSettings.set);
-    $('phaseAxisLabel').textContent=result.axisLabel||'Prestationsindex';
+    $('phaseAxisLabel').textContent=result.axisLabel||t("Prestationsindex","Performance index");
     $('phaseFormula').textContent=phaseInfo(result);
     const lines=(result.series||[]).filter(s=>s.points?.length);
     const primary=lines.reduce((a,b)=>!a||b.points.at(-1).date>a.points.at(-1).date?b:a,null);
     const first=primary?.points[0],last=primary?.points.at(-1);
     $('phaseLatest').textContent=last?(phaseSettings.metric==='performance'?phasePointRaw(last):phaseMetricValue(last)):'–';
-    $('phaseCompare').textContent=first&&last ? (primary.points.length>1?'Från '+phasePointRaw(first)+' · '+formatShortDate(first.date):formatShortDate(last.date))+(lines.length>1?' · '+primary.label:'') : 'Inga resultat i perioden';
+    $('phaseCompare').textContent=first&&last ? (primary.points.length>1?t("Från ","From ")+phasePointRaw(first)+' · '+formatShortDate(first.date):formatShortDate(last.date))+(lines.length>1?' · '+primary.label:'') : t("Inga resultat i perioden","No results in the period");
     const change=first&&last&&primary.points.length>1?last.value-first.value:null;
     const isIndex=phaseSettings.metric==='performance' || phaseSettings.metric==='e1rm';
     $('phaseChange').textContent=change===null?'':isIndex && first.value>0 ? phaseSigned(change/first.value*100,' %') : phaseSigned(change,phaseSettings.metric==='weight'?' kg':phaseSettings.metric==='reps'?' reps':phaseSettings.metric==='volume'?' kg × reps':phaseSettings.metric==='rir'?' RIR':'');
@@ -2506,13 +2516,13 @@
     $('phaseChange').className=change!==null&&change<0?'phase-change-negative':'';
     const coverage=result.coverage||{};
     const omitted=(coverage.excludedRir||0)+(coverage.excludedLoad||0)+(coverage.excludedMetric||0);
-    const footnotes=[(coverage.eligibleSets??result.stats?.analysisSets??0)+' set i analysen · '+(PHASE_TYPES[phaseSettings.loadType]||PHASE_TYPES.unknown)];
-    if(coverage.excludedRir)footnotes.push(coverage.excludedRir+' set utan individuellt registrerad RIR utelämnade');
-    if(coverage.excludedLoad)footnotes.push(coverage.excludedLoad+' set utelämnade; mätvärdet kräver extern vikt');
-    if(coverage.excludedMetric)footnotes.push(coverage.excludedMetric+' set utan jämförbart mätvärde utelämnade');
-    if(!lines.length && omitted===0 && ['e1rm','volume'].includes(phaseSettings.metric))footnotes.push('Mätvärdet kräver jämförbar extern vikt.');
-    if(phaseSettings.trend>0 && !lines.some(line=>line.trend?.length))footnotes.push('Trendlinjen kräver minst '+phaseSettings.trend+' jämförbara pass i en serie.');
-    if(lines.some(line=>line.points.length>Math.max(4,Math.min(220,Math.floor(460/lines.length)))))footnotes.push('Grafen förenklas visuellt; statistik och mätpunkter använder all data.');
+    const footnotes=[(coverage.eligibleSets??result.stats?.analysisSets??0)+t(" set i analysen · "," sets in analysis · ")+(PHASE_TYPES[phaseSettings.loadType]||PHASE_TYPES.unknown)];
+    if(coverage.excludedRir)footnotes.push(coverage.excludedRir+t(" set utan individuellt registrerad RIR utelämnade"," sets excluded for missing individually recorded RIR"));
+    if(coverage.excludedLoad)footnotes.push(coverage.excludedLoad+t(" set utelämnade; mätvärdet kräver extern vikt"," sets excluded; this metric requires external weight"));
+    if(coverage.excludedMetric)footnotes.push(coverage.excludedMetric+t(" set utan jämförbart mätvärde utelämnade"," sets without comparable values excluded"));
+    if(!lines.length && omitted===0 && ['e1rm','volume'].includes(phaseSettings.metric))footnotes.push(t("Mätvärdet kräver jämförbar extern vikt.","This metric requires comparable external weight."));
+    if(phaseSettings.trend>0 && !lines.some(line=>line.trend?.length))footnotes.push(t("Trendlinjen kräver minst ","Trend line requires at least ")+phaseSettings.trend+t(" jämförbara pass i en serie."," comparable workouts in a series."));
+    if(lines.some(line=>line.points.length>Math.max(4,Math.min(220,Math.floor(460/lines.length)))))footnotes.push(t("Grafen förenklas visuellt; statistik och mätpunkter använder all data.","The chart is visually downsampled; statistics and data points use all data."));
     $('phaseCoverage').textContent=footnotes.join(' · ');
     $('phasePeriodTabs').querySelectorAll('[data-phase-period]').forEach(btn=>{btn.hidden=btn.dataset.phasePeriod==='custom'&&phaseSettings.period!=='custom';btn.setAttribute('aria-pressed',String(btn.dataset.phasePeriod===phaseSettings.period));});
     const filters=[phaseSettings.templateId!=='all',phaseSettings.set!=='best',phaseSettings.metric!=='performance',phaseSettings.weight!==null,phaseSettings.trend>0,phaseSettings.rirAdjusted].filter(Boolean).length;
@@ -2551,7 +2561,7 @@
     const weights=new Set();let setCount=0;
     for(const workout of workouts)for(const [i,set] of workout.sets.entries()){if(Number.isFinite(set.weight))weights.add(set.weight);setCount=Math.max(setCount,i+1);}
     const selectedWeight=$('phaseWeight').value, selectedSet=$('phaseSet').value;
-    const options=[['','Alla vikter'],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg')])];
+    const options=[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg')])];
     phaseSelect($('phaseWeight'),options,options.some(([value])=>String(value)===selectedWeight)?selectedWeight:'');
     phaseSelect($('phaseSet'),phaseSetOptions({options:{setCount}},selectedSet,$('phaseMetric').value),selectedSet);
     phaseMetricCompat();
@@ -2563,7 +2573,7 @@
   $('phaseFilterForm')?.addEventListener('submit',event=>{
     event.preventDefault();
     const period=$('phasePeriod').value,from=$('phaseFrom').value,to=$('phaseTo').value;
-    if(period==='custom'&&(!from||!to||from>to)) {$('phaseFilterError').textContent='Ange ett giltigt datumintervall (från och till).';return;}
+    if(period==='custom'&&(!from||!to||from>to)) {$('phaseFilterError').textContent=t("Ange ett giltigt datumintervall (från och till).","Enter a valid date range (from and to).");return;}
     const set=$('phaseSet').value;
     phaseSettings={...phaseSettings,period,from,to,templateId:$('phaseTemplate').value,loadType:$('phaseLoadType').value,set:set==='best'||set==='all'?set:Number(set),metric:$('phaseMetric').value,weight:$('phaseWeight').value===''?null:Number($('phaseWeight').value),trend:Number($('phaseTrend').value),rirAdjusted:$('phaseAdjusted').checked};
     phaseRepPage=0;phaseRecordPages.clear();phaseCloseFilter();phaseRenderAnalysis();
@@ -2625,16 +2635,16 @@
     if (els.historyToggle) {
       els.historyToggle.hidden = total === 0;
       els.historyToggle.setAttribute('aria-expanded', String(historyExpanded));
-      els.historyToggle.setAttribute('aria-label', historyExpanded ? 'Dölj historik' : 'Visa historik');
+      els.historyToggle.setAttribute('aria-label', historyExpanded ? t("Dölj historik","Hide history") : t("Visa historik","Show history"));
     }
     const contentEl = els.historyContent || $('historyContent');
     if (contentEl) contentEl.hidden = !open;
     const countEl = els.historyCount || $('historyCount');
-    if (countEl) countEl.textContent = total === 1 ? '1 pass' : `${total} pass`;
+    if (countEl) countEl.textContent = total === 1 ? t("1 pass","1 workout") : t(`${total} pass`,`${total} workouts`);
     const statusEl = els.historyStatus || $('historyStatus');
     if (statusEl) {
       statusEl.hidden = !open;
-      statusEl.textContent = open ? `Visar ${start + 1}–${end} av ${total} datum` : '';
+      statusEl.textContent = open ? t(`Visar ${start + 1}–${end} av ${total} datum`,`Showing ${start + 1}–${end} of ${total} dates`) : '';
     }
     const moreBtn = els.historyMoreBtn || $('historyMoreBtn');
     if (moreBtn) moreBtn.disabled = end >= total;
@@ -2657,7 +2667,7 @@
     const latestBest = bestSetByOneRm(latest);
     if (summaryEl) {
       summaryEl.hidden = historyExpanded;
-      summaryEl.textContent = historyExpanded ? '' : `Senaste: ${formatDate(latest.date)} · ${formatWeightReps(latestBest)} · ${latest.sets.length} set`;
+      summaryEl.textContent = historyExpanded ? '' : t(`Senaste: ${formatDate(latest.date)} · ${formatWeightReps(latestBest)} · ${latest.sets.length} set`,`Latest: ${formatDate(latest.date)} · ${formatWeightReps(latestBest)} · ${latest.sets.length} ${latest.sets.length===1?"set":"sets"}`);
     }
     if (!els.historyList) return;
     if (!open) { els.historyList.innerHTML = ''; return; }
@@ -2667,18 +2677,18 @@
     els.historyList.innerHTML = visible.map(workout => {
       const best = bestSetByOneRm(workout);
       const type = analysisLoadType(workout);
-      const volumeText = type==='external'||type==='unknown' ? `<span>Loggad volym: ${escapeHtml(formatKg(workoutVolume(workout)))}${type==='unknown'?' (belastningstyp ej angiven)':''}</span>` : '';
+      const volumeText = type==='external'||type==='unknown' ? `<span>${t("Loggad volym","Logged volume")}: ${escapeHtml(formatKg(workoutVolume(workout)))}${type==='unknown'?t(" (belastningstyp ej angiven)"," (load type not specified)"):''}</span>` : '';
       return `<details class="exercise-history-entry" data-history-workout-id="${escapeHtml(workout.id)}"${expandedDates.has(workout.id)?' open':''}>
-        <summary class="exercise-history-row"><span class="exercise-history-date">${escapeHtml(formatDate(workout.date))}<small>${escapeHtml(workout.templateName || '')}</small></span><strong>${escapeHtml(formatWeightReps(best))}</strong><span class="exercise-history-count">${workout.sets.length} set</span><span class="exercise-history-chevron" aria-hidden="true">⌄</span></summary>
+        <summary class="exercise-history-row"><span class="exercise-history-date">${escapeHtml(formatDate(workout.date))}<small>${escapeHtml(workout.templateName || '')}</small></span><strong>${escapeHtml(formatWeightReps(best))}</strong><span class="exercise-history-count">${workout.sets.length} ${t("set",workout.sets.length===1?"set":"sets")}</span><span class="exercise-history-chevron" aria-hidden="true">⌄</span></summary>
         <div class="exercise-history-detail">
           ${(prEvents.get(workout.id) || []).map(label => `<span class="pr-badge">${escapeHtml(label)}</span>`).join('')}
-          <div class="exercise-history-set-grid"><span>Set</span><span>Vikt</span><span>Reps</span><span>RIR</span>
+          <div class="exercise-history-set-grid"><span>Set</span><span>${t("Vikt","Weight")}</span><span>Reps</span><span>RIR</span>
             ${workout.sets.map((set,index)=>`<span>${index+1}</span><strong>${escapeHtml(formatKg(set.weight))}</strong><strong>${set.reps}</strong><strong>${normalizeRir(set.rir)===null?'–':escapeHtml(numberFormat.format(normalizeRir(set.rir)))}</strong>`).join('')}
           </div>
           ${volumeText}
-          ${normalizeRir(workout.rir) !== null ? `<span class="history-rir">RIR för passet: ${escapeHtml(numberFormat.format(normalizeRir(workout.rir)))}</span>` : ''}
+          ${normalizeRir(workout.rir) !== null ? `<span class="history-rir">${t("RIR för passet","Workout RIR")}: ${escapeHtml(numberFormat.format(normalizeRir(workout.rir)))}</span>` : ''}
           ${workout.note ? `<span class="history-note break-words">${escapeHtml(workout.note)}</span>` : ''}
-          <div class="exercise-history-actions"><button type="button" class="ghost edit-workout-btn" data-edit-workout-id="${escapeHtml(workout.id)}" aria-label="Redigera pass ${escapeHtml(formatDate(workout.date))}">Redigera</button><button type="button" class="ghost delete-workout-btn" data-delete-workout-id="${escapeHtml(workout.id)}" aria-label="Ta bort pass ${escapeHtml(formatDate(workout.date))}">Ta bort</button></div>
+          <div class="exercise-history-actions"><button type="button" class="ghost edit-workout-btn" data-edit-workout-id="${escapeHtml(workout.id)}" aria-label="${t("Redigera pass","Edit workout")} ${escapeHtml(formatDate(workout.date))}">${t("Redigera","Edit")}</button><button type="button" class="ghost delete-workout-btn" data-delete-workout-id="${escapeHtml(workout.id)}" aria-label="${t("Ta bort pass","Delete workout")} ${escapeHtml(formatDate(workout.date))}">${t("Ta bort","Delete")}</button></div>
         </div></details>`;
     }).join('');
   }
@@ -2698,14 +2708,14 @@
     if (analysisNav) {
       analysisNav.setAttribute('href', '#/analysis');
       const label = analysisNav.querySelector('span');
-      if (label && label.textContent.trim() !== 'Analys') label.textContent = 'Analys';
+      if (label && label.textContent.trim() !== t("Analys", "Analysis")) label.textContent = t("Analys", "Analysis");
     }
     const accountNavBtn = els.accountNavBtn || $('accountNavBtn');
     if (accountNavBtn && !accountNavBtn.dataset.bound) {
       accountNavBtn.dataset.bound = '1';
       if (accountNavBtn.tagName === 'A') accountNavBtn.setAttribute('href', '#/account');
       if (!accountNavBtn.getAttribute('aria-label')) {
-        accountNavBtn.setAttribute('aria-label', 'Konto');
+        accountNavBtn.setAttribute('aria-label', t("Konto", "Account"));
       }
       accountNavBtn.addEventListener('click', (event) => {
         event.preventDefault();
@@ -2789,7 +2799,7 @@
     entries.sort((a, b) => b.latest.date.localeCompare(a.latest.date)
       || ((b.previous ? b.latest.value - b.previous.value : 0)
         - (a.previous ? a.latest.value - a.previous.value : 0))
-      || a.exercise.name.localeCompare(b.exercise.name, 'sv-SE'));
+      || a.exercise.name.localeCompare(b.exercise.name, UI_LOCALE));
     return entries.slice(0, limit);
   }
 
@@ -2798,15 +2808,15 @@
       && latest.rir!==null&&latest.rir!==undefined&&previous.rir!==null&&previous.rir!==undefined&&latest.rir!==previous.rir;
     const change = previous ? (rirOnly ? 'RIR '+(latest.rir>previous.rir?'+':'')+numberFormat.format(latest.rir-previous.rir) : latest.weight === previous.weight
       ? formatSigned(latest.reps - previous.reps, Math.abs(latest.reps - previous.reps) === 1 ? 'rep' : 'reps')
-      : formatWeightRepsChange(previous, latest)) : incomparable?'Ej jämförbart':'Första passet';
+      : formatWeightRepsChange(previous, latest)) : incomparable?t("Ej jämförbart", "Not comparable"):t("Första passet", "First workout");
     const direction = !previous ? 'is-first'
       : latest.value > previous.value ? 'is-up'
       : latest.value < previous.value ? 'is-down' : 'is-flat';
-    return `<button type="button" class="${prefix}-item" ${dataAttribute}="${escapeHtml(exercise.id)}" aria-label="Öppna ${escapeHtml(exercise.name)}">
+    return `<button type="button" class="${prefix}-item" ${dataAttribute}="${escapeHtml(exercise.id)}" aria-label="${t("Öppna ", "Open ")}${escapeHtml(exercise.name)}">
         ${progressIconPlate(`${prefix}-icon`)}
         <span class="${prefix}-main">
           <strong class="${prefix}-name">${escapeHtml(exercise.name)}</strong>
-          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))}${sameTemplate?' · Samma mall':''}</span>
+          <span class="${prefix}-meta muted">${escapeHtml(formatWeightReps(latest))}${sameTemplate?t(" · Samma mall", " · Same template"):''}</span>
         </span>
         <span class="${prefix}-change ${direction}">${escapeHtml(change)}</span>
         ${circleChevron(`${prefix}-chevron`)}
@@ -2850,15 +2860,15 @@
   async function deleteTrainingDate(date) {
     if (deletingTrainingDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     const removed = data.workouts.filter(workout => workout.date === date);
-    if (!removed.length || !window.confirm(`Ta bort passet ${formatDate(date)}? Alla ${removed.length} loggade övningar det datumet tas bort från historik och progression. Passmallar påverkas inte.`)) return;
+    if (!removed.length || !window.confirm(`${t("Ta bort passet ", "Delete workout on ")}${formatDate(date)}${t("? Alla ", "? All ")}${removed.length}${t(" loggade övningar det datumet tas bort från historik och progression. Passmallar påverkas inte.", " logged exercises on that date will be removed from history and progress. Workout templates are unaffected.")}`)) return;
     deletingTrainingDate = true;
     const previous = data.workouts;
     try {
       data.workouts = data.workouts.filter(workout => workout.date !== date);
       if (!await saveData()) { data.workouts = previous; render(); return; }
       render(); prefillSetsForSelected();
-      showToast('Passet togs bort.', {
-        label: 'Ångra', onClick: async () => {
+      showToast(t("Passet togs bort.", "Workout deleted."), {
+        label: t("Ångra", "Undo"), onClick: async () => {
           const beforeUndo = data.workouts;
           const existingIds = new Set(data.workouts.map(item => item.id));
           const validExercises = new Set(data.exercises.map(item => item.id));
@@ -2866,7 +2876,7 @@
             && !existingIds.has(item.id) && !workoutForDate(item.exerciseId, item.date));
           data.workouts = [...data.workouts, ...restored];
           if (!await saveData()) { data.workouts = beforeUndo; render(); return; }
-          render(); prefillSetsForSelected(); showToast('Passet återställdes.');
+          render(); prefillSetsForSelected(); showToast(t("Passet återställdes.", "Workout restored."));
         },
       });
     } finally { deletingTrainingDate = false; }
@@ -2891,7 +2901,7 @@
     }
     const setTotal = workouts.reduce((sum, workout) => sum + workout.sets.length, 0);
     const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
-    $('trainingDetailKicker').textContent = 'Sparat pass';
+    $('trainingDetailKicker').textContent = t("Sparat pass", "Saved workout");
     $('trainingDetailEdit').hidden = true;
     $('trainingDetailTitle').textContent = formatDate(date);
     const actions = $('trainingDetailTemplateActions');
@@ -2902,18 +2912,18 @@
       const matches = selectedWeek().plan.filter(p=>p.date===date && p.done);
       if (matches.length===1) templateIds.push(matches[0].template.id);
     }
-    actions.innerHTML = templateIds.map(id=>`<button class="ghost" type="button" data-view-logged-template="${escapeHtml(id)}">${templateIds.length===1?'Visa mall':escapeHtml('Visa mall: '+templateById(id).name)}</button>`).join('');
+    actions.innerHTML = templateIds.map(id=>`<button class="ghost" type="button" data-view-logged-template="${escapeHtml(id)}">${templateIds.length===1?t("Visa mall", "View template"):escapeHtml(t("Visa mall: ", "View template: ")+templateById(id).name)}</button>`).join('');
     actions.hidden = !templateIds.length;
     const templateNames=[...new Set(workouts.map(w=>w.templateName).filter(Boolean))];
-    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${setTotal} arbetsset · ${formatKg(volume)}${templateNames.length===1?' · '+templateNames[0]:''}`;
+    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${setTotal}${t(" arbetsset", setTotal===1?" working set":" working sets")} · ${formatKg(volume)}${templateNames.length===1?' · '+templateNames[0]:''}`;
     $('trainingDetailList').innerHTML = workouts.map(workout => {
       const exercise = byId.get(workout.exerciseId);
       const note = normalizeNote(workout.note), rir = formatRir(workout.rir);
       return `<article class="training-detail-exercise">
         <h3>${escapeHtml(exercise.name)}</h3>
-        <p class="training-detail-muscle">${escapeHtml(normalizeMuscle(exercise.muscle,exercise.name))}${rir ? ' · ' + escapeHtml(rir) : ''}</p>
+        <p class="training-detail-muscle">${escapeHtml(uiMuscle(normalizeMuscle(exercise.muscle,exercise.name)))}${rir ? ' · ' + escapeHtml(rir) : ''}</p>
         <div class="training-detail-sets">
-          <div class="training-detail-set heading"><span>Set</span><span>Vikt</span><span>Reps</span></div>
+          <div class="training-detail-set heading"><span>Set</span><span>${t("Vikt", "Weight")}</span><span>Reps</span></div>
           ${workout.sets.map((set,index)=>`<div class="training-detail-set"><span>${index+1}</span><strong>${escapeHtml(formatKg(set.weight))}</strong><strong>${set.reps}${normalizeRir(set.rir)!==null?`<small class="training-detail-set-rir">${escapeHtml(formatRir(normalizeRir(set.rir)))}</small>`:''}</strong></div>`).join('')}
         </div>
         ${note ? `<p class="training-detail-note">${escapeHtml(note)}</p>` : ''}
@@ -2948,17 +2958,17 @@
       return {exercise, explicit, count: explicit || latestWorkout(exercise.id)?.sets.length || 3};
     });
     const total = entries.reduce((sum,item)=>sum+item.count,0);
-    $('trainingDetailKicker').textContent = 'Passmall';
+    $('trainingDetailKicker').textContent = t("Passmall", "Workout template");
     $('trainingDetailTitle').textContent = template.name;
-    $('trainingDetailMeta').textContent = `${entries.length} ${entries.length===1?'övning':'övningar'} · ${total} planerade set`;
+    $('trainingDetailMeta').textContent = `${entries.length} ${entries.length===1?t("övning", "exercise"):t("övningar", "exercises")} · ${total}${t(" planerade set", total===1?" planned set":" planned sets")}`;
     $('trainingDetailEdit').hidden = false;
     const actions = $('trainingDetailTemplateActions');
-    actions.innerHTML = context.logDate ? '<button type="button" class="ghost" data-return-training-log>Visa sparad logg</button>' : '';
+    actions.innerHTML = context.logDate ? t("<button type=\"button\" class=\"ghost\" data-return-training-log>Visa sparad logg</button>", "<button type=\"button\" class=\"ghost\" data-return-training-log>View saved log</button>") : '';
     actions.hidden = !context.logDate;
     const days = trainingDays(template.id);
-    $('trainingDetailList').innerHTML = `<p class="week-template-days">${days.length ? escapeHtml(days.map(i=>weekdays[i]).join(' · ')) : 'Inga träningsdagar valda'}</p>` +
-      (entries.length ? entries.map(({exercise,explicit,count},i)=>`<article class="week-template-exercise"><span class="week-template-index">${i+1}.</span><div class="week-template-name"><h3>${escapeHtml(exercise.name)}</h3><span>${escapeHtml(normalizeMuscle(exercise.muscle,exercise.name))}${exercise.muscleRegion?' · '+escapeHtml(exercise.muscleRegion):''}</span></div><div class="week-template-sets"><strong>${count} set</strong>${explicit?'':'<small>Auto</small>'}</div></article>`).join('') : '<p class="week-template-days">Inga övningar i mallen.</p>') +
-      '<p class="week-template-note">Ändringar gäller mallen och framtida pass. Redan sparad träningshistorik påverkas inte.</p>';
+    $('trainingDetailList').innerHTML = `<p class="week-template-days">${days.length ? escapeHtml(days.map(i=>uiWeekday(weekdays[i])).join(' · ')) : t("Inga träningsdagar valda", "No training days selected")}</p>` +
+      (entries.length ? entries.map(({exercise,explicit,count},i)=>`<article class="week-template-exercise"><span class="week-template-index">${i+1}.</span><div class="week-template-name"><h3>${escapeHtml(exercise.name)}</h3><span>${escapeHtml(uiMuscle(normalizeMuscle(exercise.muscle,exercise.name)))}${exercise.muscleRegion?' · '+escapeHtml(uiRegion(exercise.muscleRegion)):''}</span></div><div class="week-template-sets"><strong>${count} ${t('set', count===1?'set':'sets')}</strong>${explicit?'':'<small>Auto</small>'}</div></article>`).join('') : t("<p class=\"week-template-days\">Inga övningar i mallen.</p>", "<p class=\"week-template-days\">No exercises in the template.</p>")) +
+      t("<p class=\"week-template-note\">Ändringar gäller mallen och framtida pass. Redan sparad träningshistorik påverkas inte.</p>", "<p class=\"week-template-note\">Changes apply to this template and future workouts. Previously saved history is unaffected.</p>");
     return true;
   }
 
@@ -3076,20 +3086,20 @@
     const previousDate = focused?.dataset.deleteTrainingDate;
     const visiblePasses = allPasses.slice(0, trainingDeleteVisibleCount);
     $('trainingDeleteCount').textContent = allPasses.length > visiblePasses.length
-      ? `Visar ${visiblePasses.length} av ${allPasses.length} sparade pass`
-      : `${allPasses.length} ${allPasses.length === 1 ? 'sparat pass' : 'sparade pass'}`;
+      ? `${t("Visar ", "Showing ")}${visiblePasses.length}${t(" av ", " of ")}${allPasses.length}${t(" sparade pass", " saved workouts")}`
+      : `${allPasses.length} ${allPasses.length === 1 ? t("sparat pass", "saved workout") : t("sparade pass", "saved workouts")}`;
     list.innerHTML = allPasses.length ? visiblePasses.map(([date, workouts]) => {
       const workingSets = workouts.reduce((sum, workout) => sum + workout.sets.length, 0);
       return `<article class="training-delete-item" tabindex="-1">
         <div class="training-delete-main">
           <strong>${escapeHtml(weekPassTitle(workouts))}</strong>
           <span>${escapeHtml(formatDate(date))}</span>
-          <small>${workouts.length} ${workouts.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset</small>
+          <small>${workouts.length} ${workouts.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${workingSets}${t(" arbetsset", workingSets===1?" working set":" working sets")}</small>
         </div>
-        <button type="button" class="ghost training-delete-confirm-btn" data-delete-training-date="${escapeHtml(date)}" aria-label="Radera passet ${escapeHtml(formatDate(date))}">Radera</button>
+        <button type="button" class="ghost training-delete-confirm-btn" data-delete-training-date="${escapeHtml(date)}" aria-label="${t("Radera passet ", "Delete workout ")}${escapeHtml(formatDate(date))}">${t("Radera", "Delete")}</button>
       </article>`;
-    }).join('') : '<p class="empty">Inga sparade pass att radera.</p>';
-    if (allPasses.length > visiblePasses.length) list.insertAdjacentHTML('beforeend', `<button type="button" class="ghost" id="trainingDeleteMore">Visa fler (${visiblePasses.length} av ${allPasses.length})</button>`);
+    }).join('') : t("<p class=\"empty\">Inga sparade pass att radera.</p>", "<p class=\"empty\">No saved workouts to delete.</p>");
+    if (allPasses.length > visiblePasses.length) list.insertAdjacentHTML('beforeend', `<button type="button" class="ghost" id="trainingDeleteMore">${t("Visa fler (", "Show more (")}${visiblePasses.length}${t(" av ", " of ")}${allPasses.length})</button>`);
     if (focused) {
       const buttons = [...list.querySelectorAll('[data-delete-training-date]')];
       (buttons.find(button => button.dataset.deleteTrainingDate === previousDate) || buttons[Math.min(oldIndex, buttons.length - 1)] || $('trainingDeleteTitle'))?.focus({ preventScroll: true });
@@ -3103,7 +3113,7 @@
     const progressionHtml = top.length
       ? top.map((entry) => progressionRowHtml(
         'analysis-progress', 'data-analysis-exercise-id', entry)).join('')
-      : '<p class="empty analysis-progress-empty">Logga ett pass så visas din övningsprogression här.</p>';
+      : t("<p class=\"empty analysis-progress-empty\">Logga ett pass så visas din övningsprogression här.</p>", "<p class=\"empty analysis-progress-empty\">Log a workout to see your exercise progress here.</p>");
     // Ett pass = ett unikt datum; senaste passen med riktiga siffror.
     const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
     const byDate = new Map();
@@ -3117,8 +3127,8 @@
     const latestPasses = allPasses.slice(0, passHistoryVisibleCount);
     const historyToggle = allPasses.length > PASS_HISTORY_INITIAL
       ? `<div class="training-history-actions">
-        ${latestPasses.length < allPasses.length ? `<button type="button" class="ghost training-history-toggle" data-toggle-training-history="more">Visa fler (${latestPasses.length} av ${allPasses.length})</button>` : ''}
-        ${passHistoryVisibleCount > PASS_HISTORY_INITIAL ? '<button type="button" class="ghost training-history-toggle" data-toggle-training-history="collapse">Visa senaste 5</button>' : ''}
+        ${latestPasses.length < allPasses.length ? `<button type="button" class="ghost training-history-toggle" data-toggle-training-history="more">${t("Visa fler (", "Show more (")}${latestPasses.length}${t(" av ", " of ")}${allPasses.length})</button>` : ''}
+        ${passHistoryVisibleCount > PASS_HISTORY_INITIAL ? t("<button type=\"button\" class=\"ghost training-history-toggle\" data-toggle-training-history=\"collapse\">Visa senaste 5</button>", "<button type=\"button\" class=\"ghost training-history-toggle\" data-toggle-training-history=\"collapse\">Show latest 5</button>") : ''}
       </div>` : '';
     const passesHtml = latestPasses.length
       ? latestPasses.map(([date, workouts]) => {
@@ -3128,24 +3138,24 @@
           (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
         const volume = workouts.reduce((sum, workout) => sum + workoutVolume(workout), 0);
         return `<article class="analysis-pass-item">
-          <button type="button" class="training-open-btn" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="Visa passet ${escapeHtml(formatDate(date))}">
+          <button type="button" class="training-open-btn" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="${t("Visa passet ", "View workout ")}${escapeHtml(formatDate(date))}">
           <span class="analysis-pass-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
           <span class="analysis-pass-main">
             <strong class="analysis-pass-name">${escapeHtml(formatDate(date))}</strong>
-            <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset · ${escapeHtml(formatKg(volume))}</span>
+            <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${workingSets}${t(" arbetsset", workingSets===1?" working set":" working sets")} · ${escapeHtml(formatKg(volume))}</span>
           </span>
           ${circleChevron('training-detail-chevron')}
           </button>
         </article>`;
       }).join('')
-      : '<p class="empty analysis-pass-empty">Logga ett pass så visas dina senaste pass här.</p>';
-    $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">Senaste pass</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}<button type="button" class="ghost training-delete-open" data-open-training-delete aria-haspopup="dialog">Radera pass <span aria-hidden="true">›</span></button>` : '';
+      : t("<p class=\"empty analysis-pass-empty\">Logga ett pass så visas dina senaste pass här.</p>", "<p class=\"empty analysis-pass-empty\">Log a workout to see your recent workouts here.</p>");
+    $('recentTraining').innerHTML = latestPasses.length ? `<h3 class="subhead">${t("Senaste pass", "Recent workouts")}</h3><div class="analysis-pass-list">${passesHtml}</div>${historyToggle}<button type="button" class="ghost training-delete-open" data-open-training-delete aria-haspopup="dialog">${t("Radera pass", "Delete workouts")} <span aria-hidden="true">›</span></button>` : '';
     extra.innerHTML = `<div class="analysis-section-heading section-heading">
-        <h2 class="analysis-section-title">Övningsprogression</h2>
+        <h2 class="analysis-section-title">${t("Övningsprogression", "Exercise progress")}</h2>
       </div>
       <div class="analysis-progress-list">${progressionHtml}</div>
       <div class="analysis-section-heading section-heading">
-        <h2 class="analysis-section-title">Senaste pass</h2>
+        <h2 class="analysis-section-title">${t("Senaste pass", "Recent workouts")}</h2>
       </div>
       <div class="analysis-pass-list">${passesHtml}</div>${historyToggle}`;
   }
@@ -3154,10 +3164,10 @@
     const now = new Date();
     const homeDate = els.homeDate || $('homeDate');
     if (homeDate) {
-      const text = new Intl.DateTimeFormat('sv-SE', {
+      const text = new Intl.DateTimeFormat(UI_LOCALE, {
         weekday: 'long', day: 'numeric', month: 'long',
       }).format(now);
-      homeDate.textContent = text.charAt(0).toLocaleUpperCase('sv-SE') + text.slice(1);
+      homeDate.textContent = text.charAt(0).toLocaleUpperCase(UI_LOCALE) + text.slice(1);
     }
     renderHomeNextPass();
     renderHomeWeekStats(now);
@@ -3178,18 +3188,18 @@
     const template = templates.find(item => item.id === homeTemplateId) || sessionTemplate || templates[0];
     if (!template) {
       target.innerHTML = `<div class="home-next-pass-top">
-          <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">Nästa pass</span>
+          <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${t("Nästa pass", "Next workout")}</span>
         </div>
-        <h3 class="home-next-pass-title">Inget pass planerat</h3>
-        <p class="home-next-pass-meta muted">Skapa en mall så visas ditt nästa pass här.</p>
-        <button type="button" class="primary home-next-pass-btn" data-home-goto="#/templates">Skapa mall</button>`;
+        <h3 class="home-next-pass-title">${t("Inget pass planerat", "No workout planned")}</h3>
+        <p class="home-next-pass-meta muted">${t("Skapa en mall så visas ditt nästa pass här.", "Create a template to see your next workout here.")}</p>
+        <button type="button" class="primary home-next-pass-btn" data-home-goto="#/templates">${t("Skapa mall", "Create template")}</button>`;
       return;
     }
     const isActive = sessionTemplate?.id === template.id;
     const pager = templates.length > 1 ? `<div class="pass-picker">
-      <button type="button" data-pass-step="-1" aria-label="Föregående pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" data-pass-step="-1" aria-label="${t("Föregående pass", "Previous workout")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <span>${templates.indexOf(template) + 1} / ${templates.length}</span>
-      <button type="button" data-pass-step="1" aria-label="Nästa pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button type="button" data-pass-step="1" aria-label="${t("Nästa pass", "Next workout")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>` : '';
     const exerciseIds = isActive
       ? sessionExerciseIds(session, template) : [...(template.exerciseIds || [])];
@@ -3204,15 +3214,15 @@
       return sum + (draft?.sets.length || plannedSets(isActive ? session : template, exercise.id)
         || (Array.isArray(latest?.sets) && latest.sets.length ? latest.sets.length : 3));
     }, 0);
-    const meta = `${exercises.length} ${exercises.length === 1 ? 'övning' : 'övningar'} · ${workingSets} arbetsset`
-      + (isActive ? ` · ${doneCount} av ${exercises.length} klara` : '');
+    const meta = `${exercises.length} ${exercises.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${workingSets}${t(" arbetsset", workingSets===1?" working set":" working sets")}`
+      + (isActive ? ` · ${doneCount}${t(" av ", " of ")}${exercises.length}${t(" klara", " complete")}` : '');
     target.innerHTML = `<div class="home-next-pass-top">
-        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? 'Pågående pass' : today.includes(template) ? 'Dagens pass' : 'Nästa pass'}</span>
+        <span class="home-next-pass-eyebrow home-next-pass-pill pill hero-pill">${isActive ? t("Pågående pass", "Workout in progress") : today.includes(template) ? t("Dagens pass", "Today's workout") : t("Nästa pass", "Next workout")}</span>
         ${pager}
       </div>
       <h3 class="home-next-pass-title">${escapeHtml(template.name)}</h3>
       <p class="home-next-pass-meta muted">${escapeHtml(meta)}</p>
-      <button type="button" class="primary home-next-pass-btn" data-home-start-template-id="${escapeHtml(template.id)}">${isActive ? 'Fortsätt pass' : 'Starta pass'}</button>`;
+      <button type="button" class="primary home-next-pass-btn" data-home-start-template-id="${escapeHtml(template.id)}">${isActive ? t("Fortsätt pass", "Continue workout") : t("Starta pass", "Start workout")}</button>`;
   }
 
   function renderHomeWeekStats(now = new Date()) {
@@ -3233,20 +3243,20 @@
     const workingSets = weekWorkouts.reduce(
       (sum, workout) => sum + (Array.isArray(workout.sets) ? workout.sets.length : 0), 0);
     const today = localDateString(now);
-    const dayLabels = ['M', 'T', 'O', 'T', 'F', 'L', 'S'];
-    const dayNames = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
+    const dayLabels = ['M', 'T', t('O', 'W'), 'T', 'F', t('L', 'S'), 'S'];
+    const dayNames = [t("måndag", "Monday"), t("tisdag", "Tuesday"), t("onsdag", "Wednesday"), t("torsdag", "Thursday"), t("fredag", "Friday"), t("lördag", "Saturday"), t("söndag", "Sunday")];
     target.innerHTML = `<div class="home-section-heading section-heading">
-        <h2 class="home-section-title">Din träning</h2>
-        <a class="home-section-link" href="#/analysis">Visa analys ${circleChevron('home-section-link-chevron')}</a>
+        <h2 class="home-section-title">${t("Din träning", "Your training")}</h2>
+        <a class="home-section-link" href="#/analysis">${t("Visa analys ", "View analysis ")}${circleChevron('home-section-link-chevron')}</a>
       </div>
       <div class="home-week-summary">
-        <a class="home-week-stat home-week-open" href="#/week" aria-label="Pass denna vecka, ${passDates.size}. Visa veckans pass">
-          <span class="home-week-stat-label">Pass denna vecka ${circleChevron('home-week-open-chevron')}</span>
+        <a class="home-week-stat home-week-open" href="#/week" aria-label="${t("Pass denna vecka", "Workouts this week")}, ${passDates.size}${t(". Visa veckans pass", ". View this week's workouts")}">
+          <span class="home-week-stat-label">${t("Pass denna vecka", "Workouts this week")} ${circleChevron('home-week-open-chevron')}</span>
           <strong class="home-week-stat-value">${passDates.size}</strong>
-          <div class="home-week-dots" role="list" aria-label="Träningsdagar den här veckan">
+          <div class="home-week-dots" role="list" aria-label="${t("Träningsdagar den här veckan", "Training days this week")}">
             ${days.map((date, index) => {
               const done = passDates.has(date);
-              return `<span class="home-week-day${done ? ' is-done done' : ''}${date === today ? ' is-today today' : ''}" role="listitem" aria-label="${dayNames[index]}${done ? ', tränat' : ''}${date === today ? ', i dag' : ''}">
+              return `<span class="home-week-day${done ? ' is-done done' : ''}${date === today ? ' is-today today' : ''}" role="listitem" aria-label="${dayNames[index]}${done ? t(", tränat", ", trained") : ''}${date === today ? t(", i dag", ", today") : ''}">
                 <span class="home-week-day-label" aria-hidden="true">${dayLabels[index]}</span>
                 <span class="home-week-dot" aria-hidden="true"></span>
               </span>`;
@@ -3254,9 +3264,9 @@
           </div>
         </a>
         <div class="home-week-stat">
-          <span class="home-week-stat-label">Arbetsset</span>
+          <span class="home-week-stat-label">${t("Arbetsset", "Working sets")}</span>
           <strong class="home-week-stat-value">${workingSets}</strong>
-          <span class="home-week-stat-sub muted">Denna vecka</span>
+          <span class="home-week-stat-sub muted">${t("Denna vecka", "This week")}</span>
         </div>
       </div>`;
   }
@@ -3264,7 +3274,7 @@
   // Veckodetaljer – samma datum-baserade passbegrepp som på Hem.
   // Planen är en återkommande enhetslokal mallplan, inte historiska snapshots.
   let weekOffset = 0;
-  const weekShortDays = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
+  const weekShortDays = [t("Mån", "Mon"), t("Tis", "Tue"), t("Ons", "Wed"), t("Tor", "Thu"), t("Fre", "Fri"), t("Lör", "Sat"), t("Sön", "Sun")];
 
   function selectedWeek(now = new Date()) {
     const monday = mondayOf(now);
@@ -3293,7 +3303,7 @@
       const untagged = new Set(workouts.filter(w => !w.templateId).map(w => w.exerciseId));
       if (item.template.exerciseIds.length && item.template.exerciseIds.every(id => untagged.has(id))) item.done = true;
     }
-    plan.sort((a,b) => a.day - b.day || a.template.name.localeCompare(b.template.name,'sv'));
+    plan.sort((a,b) => a.day - b.day || a.template.name.localeCompare(b.template.name,UI_LOCALE));
     return { monday, dates, groups, plan, today: localDateString(now) };
   }
 
@@ -3302,12 +3312,12 @@
     const thursday = new Date(Date.UTC(monday.getFullYear(),monday.getMonth(),monday.getDate()+3));
     const year = thursday.getUTCFullYear();
     const week = Math.ceil(((thursday - Date.UTC(year,0,1))/86400000 + 1)/7);
-    return `v.${week} · ${year}`;
+    return `${t("v.", "Wk.")}${week} · ${year}`;
   }
 
   function weekPassTitle(workouts) {
     const names = [...new Set(workouts.map(w => w.templateName || templateById(w.templateId)?.name).filter(Boolean))];
-    return names.length ? names.join(' / ') : 'Träningspass';
+    return names.length ? names.join(' / ') : t("Träningspass", "Workout");
   }
 
   function renderWeekView() {
@@ -3318,19 +3328,19 @@
     const fulfilled = plan.filter(p => p.done).length;
     const pending = plan.filter(p => !p.done);
     const percent = plan.length ? Math.round(100 * fulfilled / plan.length) : 0;
-    $('weekHeading').textContent = weekOffset === 0 ? 'Pass denna vecka' : 'Veckans pass';
+    $('weekHeading').textContent = weekOffset === 0 ? t("Pass denna vecka", "Workouts this week") : t("Veckans pass", "This week's workouts");
     $('weekDateRange').textContent = `${formatShortDate(dates[0])} – ${formatShortDate(dates[6])}`;
-    $('weekNumber').textContent = weekIsoLabel(monday) + (weekOffset === 0 ? ' · Denna vecka' : '');
+    $('weekNumber').textContent = weekIsoLabel(monday) + (weekOffset === 0 ? t(" · Denna vecka", " · This week") : '');
     const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
-    $('weekSummary').innerHTML = `<div class="week-summary-row"><span>Genomförda pass</span>${plan.length ? `<strong class="week-accent">${percent}% av planen</strong>` : ''}</div>
-      <div class="week-total"><strong>${completed.length}</strong><span> ${completed.length===1?'träningsdag':'träningsdagar'}</span></div>
-      ${plan.length ? `<div class="week-progress" role="progressbar" aria-label="Genomförda planerade pass" aria-valuemin="0" aria-valuemax="${plan.length}" aria-valuenow="${fulfilled}"><i style="width:${percent}%"></i></div><p class="week-plan-stat">${fulfilled} av ${plan.length} planerade pass genomförda</p>` : ''}
-      <div class="week-summary-row week-set-total"><span>Arbetsset</span><strong>${workingSets} set</strong></div>
-      <div class="week-calendar" role="list" aria-label="Veckans träningsdagar">${dates.map((date,i)=>{
+    $('weekSummary').innerHTML = `<div class="week-summary-row"><span>${t("Genomförda pass", "Completed workouts")}</span>${plan.length ? `<strong class="week-accent">${percent}${t("% av planen", "% of plan")}</strong>` : ''}</div>
+      <div class="week-total"><strong>${completed.length}</strong><span> ${completed.length===1?t("träningsdag", "training day"):t("träningsdagar", "training days")}</span></div>
+      ${plan.length ? `<div class="week-progress" role="progressbar" aria-label="${t("Genomförda planerade pass", "Completed planned workouts")}" aria-valuemin="0" aria-valuemax="${plan.length}" aria-valuenow="${fulfilled}"><i style="width:${percent}%"></i></div><p class="week-plan-stat">${fulfilled}${t(" av ", " of ")}${plan.length}${t(" planerade pass genomförda", " planned workouts complete")}</p>` : ''}
+      <div class="week-summary-row week-set-total"><span>${t("Arbetsset", "Working sets")}</span><strong>${workingSets} ${t('set',workingSets===1?'set':'sets')}</strong></div>
+      <div class="week-calendar" role="list" aria-label="${t("Veckans träningsdagar", "This week's training days")}">${dates.map((date,i)=>{
         const logged = groups.get(date).length > 0;
         const scheduled = plan.some(p=>p.date===date);
         const state = logged?'logged':scheduled?'planned':'rest';
-        return `<div class="week-day ${state}${date===today?' today':''}" role="listitem" aria-label="${weekdays[i]} ${formatShortDate(date)}, ${logged?'tränat':scheduled?'planerat':'ingen plan'}${date===today?', i dag':''}"><span>${weekShortDays[i]}</span><span class="week-day-marker">${logged?tick:scheduled?'•':'–'}</span><small>${Number(date.slice(-2))}</small></div>`;
+        return `<div class="week-day ${state}${date===today?' today':''}" role="listitem" aria-label="${escapeHtml(uiWeekday(weekdays[i]))} ${formatShortDate(date)}, ${logged?t("tränat", "trained"):scheduled?t("planerat", "planned"):t("ingen plan", "no plan")}${date===today?t(", i dag", ", today"):''}"><span>${weekShortDays[i]}</span><span class="week-day-marker">${logged?tick:scheduled?'•':'–'}</span><small>${Number(date.slice(-2))}</small></div>`;
       }).join('')}</div>`;
     $('weekCompletedCount').textContent = completed.length;
     $('weekPlannedCount').textContent = pending.length;
@@ -3338,10 +3348,10 @@
       const count = workouts.reduce((n,w)=>n+w.sets.length,0);
       const title = weekPassTitle(workouts);
       const day = dates.indexOf(date);
-      return `<button type="button" class="week-pass-row" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="Visa ${escapeHtml(title)}, ${formatDate(date)}"><span class="week-pass-date"><span>${weekShortDays[day]}</span><strong>${Number(date.slice(-2))}</strong><span>${escapeHtml(new Intl.DateTimeFormat('sv-SE',{month:'short'}).format(new Date(date+'T00:00:00')))}</span></span><span class="week-pass-main"><strong>${escapeHtml(title)}</strong><small>${workouts.length} ${workouts.length===1?'övning':'övningar'} · ${count} set</small></span><span class="week-pass-tick">${tick}</span>${circleChevron('week-pass-chevron')}</button>`;
-    }).join('') : '<p class="week-empty">Inga sparade pass den här veckan.</p>';
-    $('weekPlannedList').innerHTML = pending.length ? pending.map(item=>`<button type="button" class="week-planned-row" data-week-template="${escapeHtml(item.template.id)}" data-week-date="${escapeHtml(item.date)}" aria-haspopup="dialog" aria-label="Visa mall ${escapeHtml(item.template.name)}, ${escapeHtml(formatDate(item.date))}"><span class="week-pass-main"><strong>${escapeHtml(item.template.name)}</strong><small>${weekShortDays[item.day]} ${escapeHtml(formatShortDate(item.date))}</small></span><span class="week-plan-badge${item.date<today?' overdue':''}">${item.date<today?(groups.get(item.date).length?'Ej matchat':'Ej loggat'):'Planerat'}</span>${circleChevron('week-pass-chevron')}</button>`).join('') : `<p class="week-empty">${plan.length?'Alla planerade pass är genomförda.':'Inga planerade pass. Koppla träningsdagar till dina passmallar.'}</p>`;
-    $('weekPlanNote').textContent = plan.length ? 'Planen utgår från ditt nuvarande veckoschema. Flera loggar på samma datum visas som en träningsdag.' : 'Träningsdagar hämtas från sparade övningsloggar.';
+      return `<button type="button" class="week-pass-row" data-open-training-date="${escapeHtml(date)}" aria-haspopup="dialog" aria-label="${t("Visa ", "View ")}${escapeHtml(title)}, ${formatDate(date)}"><span class="week-pass-date"><span>${weekShortDays[day]}</span><strong>${Number(date.slice(-2))}</strong><span>${escapeHtml(new Intl.DateTimeFormat(UI_LOCALE,{month:'short'}).format(new Date(date+'T00:00:00')))}</span></span><span class="week-pass-main"><strong>${escapeHtml(title)}</strong><small>${workouts.length} ${workouts.length===1?t("övning", "exercise"):t("övningar", "exercises")} · ${count} ${t('set', count===1?'set':'sets')}</small></span><span class="week-pass-tick">${tick}</span>${circleChevron('week-pass-chevron')}</button>`;
+    }).join('') : t("<p class=\"week-empty\">Inga sparade pass den här veckan.</p>", "<p class=\"week-empty\">No saved workouts this week.</p>");
+    $('weekPlannedList').innerHTML = pending.length ? pending.map(item=>`<button type="button" class="week-planned-row" data-week-template="${escapeHtml(item.template.id)}" data-week-date="${escapeHtml(item.date)}" aria-haspopup="dialog" aria-label="${t("Visa mall ", "View template ")}${escapeHtml(item.template.name)}, ${escapeHtml(formatDate(item.date))}"><span class="week-pass-main"><strong>${escapeHtml(item.template.name)}</strong><small>${weekShortDays[item.day]} ${escapeHtml(formatShortDate(item.date))}</small></span><span class="week-plan-badge${item.date<today?' overdue':''}">${item.date<today?(groups.get(item.date).length?t("Ej matchat", "Not matched"):t("Ej loggat", "Not logged")):t("Planerat", "Planned")}</span>${circleChevron('week-pass-chevron')}</button>`).join('') : `<p class="week-empty">${plan.length?t("Alla planerade pass är genomförda.", "All planned workouts are complete."):t("Inga planerade pass. Koppla träningsdagar till dina passmallar.", "No planned workouts. Assign training days to your workout templates.")}</p>`;
+    $('weekPlanNote').textContent = plan.length ? t("Planen utgår från ditt nuvarande veckoschema. Flera loggar på samma datum visas som en träningsdag.", "The plan uses your current weekly schedule. Multiple logs on the same date count as one training day.") : t("Träningsdagar hämtas från sparade övningsloggar.", "Training days come from saved exercise logs.");
   }
 
   $('weekPrev')?.addEventListener('click', () => { weekOffset--; renderWeekView(); });
@@ -3357,9 +3367,9 @@
     const rows = top.length
       ? top.map((entry) => progressionRowHtml(
         'home-progress', 'data-home-exercise-id', entry)).join('')
-      : '<p class="empty home-progress-empty">Logga ett pass så visas dina senaste framsteg här.</p>';
+      : t("<p class=\"empty home-progress-empty\">Logga ett pass så visas dina senaste framsteg här.</p>", "<p class=\"empty home-progress-empty\">Log a workout to see your latest progress here.</p>");
     target.innerHTML = `<div class="home-section-heading section-heading">
-        <h2 class="home-section-title">Senaste framsteg</h2>
+        <h2 class="home-section-title">${t("Senaste framsteg", "Latest progress")}</h2>
       </div>
       <div class="home-progress-list">${rows}</div>`;
   }
@@ -3390,21 +3400,21 @@
       const number = index + 1;
       row.querySelector('.set-number').textContent = `Set ${number}`;
       const rirControl=row.querySelector('.set-rir');
-      if(rirControl) rirControl.setAttribute('aria-label',`RIR för set ${number} (valfritt)`);
+      if(rirControl) rirControl.setAttribute('aria-label',`${t("RIR för set ", "RIR for set ")}${number}${t(" (valfritt)", " (optional)")}`);
       const reference=row.querySelector('.set-reference');
       const prior=setReferenceByContainer.get(container);
-      if(reference) reference.textContent=prior?.sets[index]?`Förra: ${setResultText(prior.sets[index],prior)}`:'Förra: –';
-      row.querySelector('.set-check')?.setAttribute('aria-label', 'Markera set ' + number + ' klart och starta vilan');
+      if(reference) reference.textContent=prior?.sets[index]?`${t("Förra: ", "Previous: ")}${setResultText(prior.sets[index],prior)}`:t("Förra: –", "Previous: –");
+      row.querySelector('.set-check')?.setAttribute('aria-label', t("Markera set ", "Mark set ") + number + t(" klart och starta vilan", " complete and start rest timer"));
       row.querySelector('.remove-set-btn')
-        .setAttribute('aria-label', `Ta bort set ${number}`);
+        .setAttribute('aria-label', `${t("Ta bort set ", "Remove set ")}${number}`);
       row.querySelector('.reps')
-        .setAttribute('aria-label', `Reps för set ${number}`);
+        .setAttribute('aria-label', `${t("Reps för set ", "Reps for set ")}${number}`);
       row.querySelector('.weight')
-        .setAttribute('aria-label', `Vikt i kilogram för set ${number}`);
+        .setAttribute('aria-label', `${t("Vikt i kilogram för set ", "Weight in kilograms for set ")}${number}`);
       row.querySelectorAll('.stepper-btn').forEach((button) => {
-        const fieldLabel = button.dataset.field === 'weight' ? 'vikt' : 'reps';
-        const direction = Number(button.dataset.step) < 0 ? 'Minska' : 'Öka';
-        button.setAttribute('aria-label', `${direction} ${fieldLabel} för set ${number}`);
+        const fieldLabel = button.dataset.field === 'weight' ? t("vikt", "weight") : 'reps';
+        const direction = Number(button.dataset.step) < 0 ? t("Minska", "Decrease") : t("Öka", "Increase");
+        button.setAttribute('aria-label', `${direction} ${fieldLabel}${t(" för set ", " for set ")}${number}`);
       });
     });
   }
@@ -3419,20 +3429,20 @@
     row.innerHTML = `
       <div class="set-row-head">
         <span class="set-number"></span>
-        <button type="button" class="remove-set-btn" aria-label="Ta bort set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span>Ta bort</span></button>
+        <button type="button" class="remove-set-btn" aria-label="${t("Ta bort set", "Remove set")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span>${t("Ta bort", "Remove")}</span></button>
       </div>
       <div class="set-fields">
         <div class="field-control">
           <label for="${repsId}">Reps</label>
-          <button type="button" class="stepper-btn" data-field="reps" data-step="-1" aria-label="Minska reps">−</button>
+          <button type="button" class="stepper-btn" data-field="reps" data-step="-1" aria-label="${t("Minska reps", "Decrease reps")}">−</button>
           <input id="${repsId}" class="reps" type="number" min="1" step="1" inputmode="numeric" placeholder="8" value="${escapeHtml(values.reps ?? '')}">
-          <button type="button" class="stepper-btn" data-field="reps" data-step="1" aria-label="Öka reps">+</button>
+          <button type="button" class="stepper-btn" data-field="reps" data-step="1" aria-label="${t("Öka reps", "Increase reps")}">+</button>
         </div>
         <div class="field-control">
-          <label for="${weightId}">Vikt (kg)</label>
-          <button type="button" class="stepper-btn" data-field="weight" data-step="-2.5" aria-label="Minska vikt">−</button>
+          <label for="${weightId}">${t("Vikt (kg)", "Weight (kg)")}</label>
+          <button type="button" class="stepper-btn" data-field="weight" data-step="-2.5" aria-label="${t("Minska vikt", "Decrease weight")}">−</button>
           <input id="${weightId}" class="weight" type="text" inputmode="decimal" placeholder="60" value="${escapeHtml(formatWeightInput(values.weight ?? ''))}">
-          <button type="button" class="stepper-btn" data-field="weight" data-step="2.5" aria-label="Öka vikt">+</button>
+          <button type="button" class="stepper-btn" data-field="weight" data-step="2.5" aria-label="${t("Öka vikt", "Increase weight")}">+</button>
         </div>
       </div>`;
     const fields = row.querySelector('.set-fields');
@@ -3496,12 +3506,12 @@
       if (!repsValue && !weightValue) continue;
       const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
       if (!Number.isInteger(reps) || reps <= 0) {
-        markInvalid(repsInput, `Kontrollera reps i set ${index + 1}: minst 1 rep.`);
+        markInvalid(repsInput, `${t("Kontrollera reps i set ", "Check reps in set ")}${index + 1}${t(": minst 1 rep.", ": at least 1 rep.")}`);
         return null;
       }
       const weight = parseDecimal(weightValue);
       if (!Number.isFinite(weight) || weight < 0) {
-        markInvalid(weightInput, `Kontrollera vikt i set ${index + 1}: minst 0 kg, decimalkomma går bra.`);
+        markInvalid(weightInput, `${t("Kontrollera vikt i set ", "Check weight in set ")}${index + 1}${t(": minst 0 kg, decimalkomma går bra.", ": at least 0 kg; a decimal point or comma is accepted.")}`);
         return null;
       }
       repsInput.removeAttribute('aria-invalid');
@@ -3511,8 +3521,8 @@
     }
     if (!sets.length) {
       const firstReps = container?.querySelector('.reps');
-      if (firstReps) markInvalid(firstReps, 'Fyll i minst ett giltigt set.');
-      else showToast('Fyll i minst ett giltigt set.');
+      if (firstReps) markInvalid(firstReps, t("Fyll i minst ett giltigt set.", "Enter at least one valid set."));
+      else showToast(t("Fyll i minst ett giltigt set.", "Enter at least one valid set."));
       return null;
     }
     return sets;
@@ -3585,8 +3595,8 @@
     }
     if (els.backBtn) {
       els.backBtn.innerHTML = '<span class="back-icon" style="display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
-      els.backBtn.setAttribute('aria-label', 'Tillbaka');
-      els.backBtn.title = 'Tillbaka';
+      els.backBtn.setAttribute('aria-label', t("Tillbaka", "Back"));
+      els.backBtn.title = t("Tillbaka", "Back");
     }
   }
 
@@ -3811,7 +3821,7 @@
         return existing;
       }
       render();
-      showToast(`${existing.name} finns under ${normalizeMuscle(existing.muscle, existing.name)}.`);
+      showToast(`${existing.name}${t(" finns under ", " is in ")}${uiMuscle(normalizeMuscle(existing.muscle, existing.name))}.`);
       return existing;
     }
     const region = normalizeMuscleRegion(muscleRegion, resolvedMuscle);
@@ -3828,7 +3838,7 @@
       return exercise;
     }
     render();
-    showToast(`${name} lades till under ${resolvedMuscle}.`);
+    showToast(`${name}${t(" lades till under ", " was added under ")}${uiMuscle(resolvedMuscle)}.`);
     return exercise;
   }
 
@@ -3843,7 +3853,7 @@
     const form = $('exercisesSection');
     form.hidden = !form.hidden;
     $('addExerciseToggle').setAttribute('aria-expanded', String(!form.hidden));
-    $('addExerciseToggle').textContent = form.hidden ? '＋ Lägg till' : 'Stäng';
+    $('addExerciseToggle').textContent = form.hidden ? t("＋ Lägg till", "＋ Add") : t("Stäng", "Close");
     if (!form.hidden) els.exerciseName.focus();
   });
   bindMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName);
@@ -3852,7 +3862,7 @@
     const name = els.exerciseName.value.trim();
     const muscle = els.exerciseMuscle.value.trim();
     if (!name) {
-      markInvalid(els.exerciseName, 'Skriv ett namn på övningen.');
+      markInvalid(els.exerciseName, t("Skriv ett namn på övningen.", "Enter a name for the exercise."));
       return;
     }
     els.exerciseName.removeAttribute('aria-invalid');
@@ -3864,7 +3874,7 @@
 
   async function deleteExerciseById(id) {
     const exercise = data.exercises.find((item) => item.id === id);
-    if (!exercise || !window.confirm(`Ta bort ${exercise.name} och alla dess pass?`)) return;
+    if (!exercise || !window.confirm(`${t("Ta bort ", "Delete ")}${exercise.name}${t(" och alla dess pass?", " and all its workouts?")}`)) return;
     const snapshot = snapshotData();
     const wasSelected = data.selectedExerciseId === exercise.id;
     data.exercises = data.exercises.filter((item) => item.id !== exercise.id);
@@ -3895,9 +3905,9 @@
       prefillSetsForSelected();
       if (currentView === 'exercise') closeExercise();
     }
-    showToast(`${exercise.name} togs bort.`, {
-      label: 'Ångra',
-      onClick: () => restoreSnapshot(snapshot, `${exercise.name} återställdes.`),
+    showToast(`${exercise.name}${t(" togs bort.", " deleted.")}`, {
+      label: t("Ångra", "Undo"),
+      onClick: () => restoreSnapshot(snapshot, `${exercise.name}${t(" återställdes.", " restored.")}`),
     });
   }
 
@@ -4154,7 +4164,7 @@
       const removeButton = event.target.closest('.remove-set-btn');
       if (removeButton) {
         if (container.querySelectorAll('.set-row').length <= 1) {
-          showToast('Minst ett set måste finnas kvar.');
+          showToast(t("Minst ett set måste finnas kvar.", "At least one set must remain."));
           return;
         }
         removeButton.closest('.set-row').remove();
@@ -4234,12 +4244,12 @@
     // Rekord kommer från samma historiska motor som PR-vyn (ingen
     // automatisk coachning, ingen upprepad PR när en logg redigeras).
     if (!existing && !isBackdated) {
-      const labels=(prEventsByWorkout(exercise.id).get(workout.id)||[]).filter(label=>label!=='PR uppskattat 1RM');
-      if (labels.length) { showToast(`Nytt personligt rekord! ${exercise.name} · ${labels[0]}.`); return true; }
+      const labels=(prEventsByWorkout(exercise.id).get(workout.id)||[]).filter(label=>label!==t('PR uppskattat 1RM','Estimated 1RM PR'));
+      if (labels.length) { showToast(`${t("Nytt personligt rekord! ", "New personal record! ")}${exercise.name} · ${labels[0]}.`); return true; }
     }
     showToast(existing
-      ? `${exercise.name}: passet uppdaterades · ${sets.length} set.`
-      : `${exercise.name}: ${sets.length} set sparade.`);
+      ? `${exercise.name}${t(": passet uppdaterades · ", ": workout updated · ")}${sets.length}${t(" set.", sets.length===1?" set.":" sets.")}`
+      : `${exercise.name}: ${sets.length}${t(" set sparade.", sets.length===1?" set saved.":" sets saved.")}`);
     return true;
   }
 
@@ -4255,10 +4265,10 @@
   els.logForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const exercise = selectedExercise();
-    if (!exercise) { showToast('Välj en övning först.'); return; }
+    if (!exercise) { showToast(t("Välj en övning först.", "Select an exercise first.")); return; }
     const date = els.workoutDate.value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      markInvalid(els.workoutDate, 'Välj ett giltigt datum.');
+      markInvalid(els.workoutDate, t("Välj ett giltigt datum.", "Choose a valid date."));
       return;
     }
     els.workoutDate.removeAttribute('aria-invalid');
@@ -4305,7 +4315,7 @@
     quickLogOnSaved = onSaved;
     const logDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDateString();
     const hint = els.quickLogExerciseNote?.closest('.field')?.querySelector('.exercise-note-optional');
-    if (hint) hint.textContent = onSaved ? '(sparas med passet)' : '(sparas alltid)';
+    if (hint) hint.textContent = onSaved ? t("(sparas med passet)", "(saved with the workout)") : t("(sparas alltid)", "(always saved)");
     const sessionDraft = onSaved ? draftWorkout(exercise.id) : null;
     const sameDateWorkout = onSaved ? sessionDraft : workoutForDate(exercise.id, logDate);
     const session = onSaved && data.activeTemplateSession;
@@ -4316,10 +4326,10 @@
     if (els.quickLogTitle) { els.quickLogTitle.textContent = exercise.name; els.quickLogTitle.classList.remove('truncate'); }
     if (els.quickLogMeta) {
       els.quickLogMeta.textContent = sameDateWorkout
-        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · ${onSaved ? "Redigerar utkast" : "Redigerar passet"} ${formatDate(logDate)}`
+        ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))} · ${onSaved ? t("Redigerar utkast", "Editing draft") : t("Redigerar passet", "Editing workout")} ${formatDate(logDate)}`
         : latest
-          ? `${normalizeMuscle(exercise.muscle, exercise.name)} · ${reference.sameTemplate?'Förra i samma mall':'Senast loggade'}: ${formatDate(latest.date)}`
-          : `${normalizeMuscle(exercise.muscle, exercise.name)} · ${todaySaved?'Förifyllt från dagens tidigare logg':'Inga pass ännu'}`;
+          ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))} · ${reference.sameTemplate?t("Förra i samma mall", "Previous in same template"):t("Senast loggade", "Last logged")}: ${formatDate(latest.date)}`
+          : `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))} · ${todaySaved?t("Förifyllt från dagens tidigare logg", "Prefilled from today's earlier log"):t("Inga pass ännu", "No workouts yet")}`;
     }
     if (els.quickLogDate) {
       els.quickLogDate.value = logDate;
@@ -4346,10 +4356,10 @@
     context.textContent = '';
     if (session) {
       const ids = sessionExerciseIds(session);
-      context.textContent = templateById(session.templateId).name + ' · Övning ' + (ids.indexOf(exercise.id)+1) + ' av ' + ids.length;
+      context.textContent = templateById(session.templateId).name + t(" · Övning ", " · Exercise ") + (ids.indexOf(exercise.id)+1) + t(" av ", " of ") + ids.length;
     }
     const hasNext = session && sessionExerciseIds(session).some(id => id !== exercise.id && !session.completedExerciseIds.includes(id));
-    els.quickLogSave.textContent = hasNext ? 'Spara och nästa' : onSaved ? 'Spara övning' : 'Spara pass';
+    els.quickLogSave.textContent = hasNext ? t("Spara och nästa", "Save and next") : onSaved ? t("Spara övning", "Save exercise") : t("Spara pass", "Save workout");
     openModal(els.quickLogBackdrop, els.quickLogDialog);
     els.quickLogDialog.scrollTop = 0;
   }
@@ -4413,10 +4423,10 @@
     const latest = latestWorkout(exercise.id);
     if (refs.meta) {
       refs.meta.textContent = sameDateWorkout
-        ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Redigerar passet ${formatDate(today)}`
+        ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Redigerar passet ", " · Editing workout ")}${formatDate(today)}`
         : latest
-          ? `${normalizeMuscle(exercise.muscle, exercise.name)} · Förra: ${formatDate(latest.date)} · ${formatSets(latest)}`
-          : `${normalizeMuscle(exercise.muscle, exercise.name)} · Inga pass ännu`;
+          ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Förra: ", " · Previous: ")}${formatDate(latest.date)} · ${formatSets(latest)}`
+          : `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Inga pass ännu", " · No workouts yet")}`;
     }
     if (refs.date) { refs.date.value = today; refs.date.removeAttribute('aria-invalid'); }
     if (refs.note) refs.note.value = sameDateWorkout?.note || '';
@@ -4499,7 +4509,7 @@
     const refs = exerciseLogRefs();
     const date = refs.date?.value || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      if (refs.date) markInvalid(refs.date, 'Välj ett giltigt datum.');
+      if (refs.date) markInvalid(refs.date, t("Välj ett giltigt datum.", "Choose a valid date."));
       return;
     }
     refs.date?.removeAttribute('aria-invalid');
@@ -4533,7 +4543,7 @@
     const session = data.activeTemplateSession;
     if (!session || templateSessionSaving || !sessionExerciseIds(session).includes(exercise.id)) return false;
     if (sets.length > 100 || sets.some(set => set.reps > 1000 || set.weight > 2000)) {
-      showToast('Kontrollera antal set, reps och vikt.');
+      showToast(t("Kontrollera antal set, reps och vikt.", "Check the number of sets, reps and weight."));
       return false;
     }
     const previous = snapshotData();
@@ -4560,7 +4570,7 @@
     if (!exercise) { closeQuickLog(); return; }
     const date = quickLogOnSaved ? data.activeTemplateSession?.date : (els.quickLogDate?.value || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      if (els.quickLogDate) markInvalid(els.quickLogDate, 'Välj ett giltigt datum.');
+      if (els.quickLogDate) markInvalid(els.quickLogDate, t("Välj ett giltigt datum.", "Choose a valid date."));
       return;
     }
     els.quickLogDate?.removeAttribute('aria-invalid');
@@ -4617,7 +4627,7 @@
       btn.className = 'template-add-swap-btn';
       btn.dataset.templateAddSwapExercise = '';
       btn.setAttribute('aria-haspopup', 'dialog');
-      btn.innerHTML = '<span class="template-add-swap-icon" aria-hidden="true">+</span><span>Ny / byt övning</span>';
+      btn.innerHTML = t("<span class=\"template-add-swap-icon\" aria-hidden=\"true\">+</span><span>Ny / byt övning</span>", "<span class=\"template-add-swap-icon\" aria-hidden=\"true\">+</span><span>New / swap exercise</span>");
       list.parentNode.insertBefore(btn, list.nextSibling);
     }
     els.templateAddSwapExerciseBtn = btn;
@@ -4662,57 +4672,57 @@
     backdrop.innerHTML = `
       <div id="templateSessionExerciseDialog" class="modal-dialog template-session-dialog"
            role="dialog" aria-modal="true" aria-labelledby="templateSessionExerciseTitle">
-        <h2 id="templateSessionExerciseTitle">Ny / byt övning</h2>
-        <p class="template-session-note">Gäller bara det här passet. Mallen och redan loggade set ändras inte.</p>
+        <h2 id="templateSessionExerciseTitle">${t("Ny / byt övning", "New / swap exercise")}</h2>
+        <p class="template-session-note">${t("Gäller bara det här passet. Mallen och redan loggade set ändras inte.", "Applies only to this workout. The template and already logged sets are unchanged.")}</p>
         <form id="templateSessionExerciseForm">
-          <div class="segmented" role="group" aria-label="Lägg till eller byt ut">
-            <button type="button" data-template-session-mode="add" aria-pressed="true">Lägg till</button>
-            <button type="button" data-template-session-mode="swap" aria-pressed="false">Byt ut</button>
+          <div class="segmented" role="group" aria-label="${t("Lägg till eller byt ut", "Add or swap")}">
+            <button type="button" data-template-session-mode="add" aria-pressed="true">${t("Lägg till", "Add")}</button>
+            <button type="button" data-template-session-mode="swap" aria-pressed="false">${t("Byt ut", "Swap")}</button>
           </div>
           <div class="field" id="templateSessionSwapTargetWrap" hidden>
-            <label for="templateSessionSwapTarget">Byt ut den här övningen</label>
+            <label for="templateSessionSwapTarget">${t("Byt ut den här övningen", "Swap this exercise")}</label>
             <select id="templateSessionSwapTarget"></select>
           </div>
-          <div class="segmented" role="group" aria-label="Befintlig eller helt ny övning">
-            <button type="button" data-template-session-source="existing" aria-pressed="true">Befintlig</button>
-            <button type="button" data-template-session-source="new" aria-pressed="false">Helt ny</button>
+          <div class="segmented" role="group" aria-label="${t("Befintlig eller helt ny övning", "Existing or new exercise")}">
+            <button type="button" data-template-session-source="existing" aria-pressed="true">${t("Befintlig", "Existing")}</button>
+            <button type="button" data-template-session-source="new" aria-pressed="false">${t("Helt ny", "New")}</button>
           </div>
           <div class="field" id="templateSessionExistingWrap">
-            <label for="templateSessionExisting" id="templateSessionExistingLabel">Välj övning</label>
+            <label for="templateSessionExisting" id="templateSessionExistingLabel">${t("Välj övning", "Choose exercise")}</label>
             <select id="templateSessionExisting"></select>
           </div>
           <div id="templateSessionNewWrap" hidden>
             <div class="field">
-              <label for="templateSessionNewName">Namn på nya övningen</label>
+              <label for="templateSessionNewName">${t("Namn på nya övningen", "Name of the new exercise")}</label>
               <input id="templateSessionNewName" type="text" autocomplete="off"
-                     placeholder="T.ex. Kabelrodd" maxlength="80">
+                     placeholder="${t("T.ex. Kabelrodd", "E.g. cable row")}" maxlength="80">
             </div>
             <div class="field" style="margin-top:12px">
-              <label for="templateSessionNewMuscle">Muskelgrupp</label>
+              <label for="templateSessionNewMuscle">${t("Muskelgrupp", "Muscle group")}</label>
               <select id="templateSessionNewMuscle">
-                <option value="">Automatiskt</option>
-                ${MUSCLE_GROUPS.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join('')}
+                <option value="">${t("Automatiskt", "Automatic")}</option>
+                ${MUSCLE_GROUPS.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(uiMuscle(group))}</option>`).join('')}
               </select>
             </div>
             <div class="field" style="margin-top:12px">
-              <label for="templateSessionNewMuscleRegion">Primärt fokus (valfritt)</label>
-              <select id="templateSessionNewMuscleRegion"><option value="">Ej angivet</option></select>
+              <label for="templateSessionNewMuscleRegion">${t("Primärt fokus (valfritt)", "Primary focus (optional)")}</label>
+              <select id="templateSessionNewMuscleRegion"><option value="">${t("Ej angivet", "Not specified")}</option></select>
             </div>
             <div class="field" style="margin-top:12px">
-              <label for="templateSessionNewLoadType">Belastningstyp (valfritt)</label>
+              <label for="templateSessionNewLoadType">${t("Belastningstyp (valfritt)", "Load type (optional)")}</label>
               <select id="templateSessionNewLoadType" aria-describedby="templateSessionLoadTypeHelp">
-                <option value="unknown">Ej angiven</option>
-                <option value="external">Extern vikt</option>
-                <option value="bodyweight">Kroppsvikt / extra vikt</option>
-                <option value="assisted">Assisterad övning</option>
+                <option value="unknown">${t("Ej angiven", "Not specified")}</option>
+                <option value="external">${t("Extern vikt", "External weight")}</option>
+                <option value="bodyweight">${t("Kroppsvikt / extra vikt", "Bodyweight / added weight")}</option>
+                <option value="assisted">${t("Assisterad övning", "Assisted exercise")}</option>
               </select>
-              <small class="muted" id="templateSessionLoadTypeHelp">Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt.</small>
+              <small class="muted" id="templateSessionLoadTypeHelp">${t("Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt.", "For bodyweight exercises, log the added weight; for assisted exercises, log the assistance weight.")}</small>
             </div>
           </div>
           <p class="template-session-note" id="templateSessionHint" aria-live="polite"></p>
           <div class="template-session-actions">
-            <button type="button" class="ghost" id="templateSessionCancel">Avbryt</button>
-            <button type="submit" class="primary" id="templateSessionSave">Lägg till i passet</button>
+            <button type="button" class="ghost" id="templateSessionCancel">${t("Avbryt", "Cancel")}</button>
+            <button type="submit" class="primary" id="templateSessionSave">${t("Lägg till i passet", "Add to workout")}</button>
           </div>
         </form>
       </div>`;
@@ -4766,7 +4776,7 @@
       swapSelect.innerHTML = ids.map((id) => {
         const exercise = byId.get(id);
         if (!exercise) return '';
-        return `<option value="${escapeHtml(id)}">${escapeHtml(exercise.name)}${completed.has(id) ? ' · klar' : ''}</option>`;
+        return `<option value="${escapeHtml(id)}">${escapeHtml(exercise.name)}${completed.has(id) ? t(" · klar", " · done") : ''}</option>`;
       }).join('');
       swapSelect.value = ids.includes(previous) ? previous : nextId;
     }
@@ -4785,7 +4795,7 @@
     const existingLabel = $('templateSessionExistingLabel');
     if (existingLabel) {
       existingLabel.textContent = templateSessionEditorMode === 'swap'
-        ? 'Byt till befintlig övning' : 'Lägg till befintlig övning';
+        ? t("Byt till befintlig övning", "Swap to an existing exercise") : t("Lägg till befintlig övning", "Add an existing exercise");
     }
     const existingSelect = $('templateSessionExisting');
     if (existingSelect) {
@@ -4795,31 +4805,31 @@
           const groupExercises = candidates
             .filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
           if (!groupExercises.length) return '';
-          return `<optgroup label="${escapeHtml(group)}">${groupExercises.map((exercise) =>
+          return `<optgroup label="${escapeHtml(uiMuscle(group))}">${groupExercises.map((exercise) =>
             `<option value="${escapeHtml(exercise.id)}">${escapeHtml(exercise.name)}</option>`).join('')}</optgroup>`;
         }).join('')
-        : '<option value="">Inga andra övningar finns ännu</option>';
+        : t("<option value=\"\">Inga andra övningar finns ännu</option>", "<option value=\"\">No other exercises yet</option>");
       if (candidates.some((exercise) => exercise.id === previous)) existingSelect.value = previous;
     }
 
     const hint = $('templateSessionHint');
     if (hint) {
       hint.textContent = templateSessionEditorMode === 'swap'
-        ? 'Den nya övningen tar samma plats i passet. Den gamla övningens loggade set ligger kvar i utkastet.'
-        : 'Övningen läggs till sist i det här passet.';
+        ? t("Den nya övningen tar samma plats i passet. Den gamla övningens loggade set ligger kvar i utkastet.", "The new exercise takes the same place in the workout. The old exercise’s logged sets remain in the draft.")
+        : t("Övningen läggs till sist i det här passet.", "The exercise is added to the end of this workout.");
     }
     const saveBtn = $('templateSessionSave');
     if (saveBtn) {
       saveBtn.textContent = templateSessionEditorSource === 'new'
-        ? (templateSessionEditorMode === 'swap' ? 'Skapa och byt ut' : 'Skapa och lägg till')
-        : (templateSessionEditorMode === 'swap' ? 'Byt ut i passet' : 'Lägg till i passet');
+        ? (templateSessionEditorMode === 'swap' ? t("Skapa och byt ut", "Create and swap") : t("Skapa och lägg till", "Create and add"))
+        : (templateSessionEditorMode === 'swap' ? t("Byt ut i passet", "Swap in workout") : t("Lägg till i passet", "Add to workout"));
     }
   }
 
   function openTemplateSessionEditor(trigger = null) {
     const session = data.activeTemplateSession;
     if (!session || !templateById(session.templateId)) {
-      showToast('Starta ett mallpass först.');
+      showToast(t("Starta ett mallpass först.", "Start a template workout first."));
       return;
     }
     templateSessionEditorReturnFocus = trigger;
@@ -4866,13 +4876,13 @@
       const nameInput = $('templateSessionNewName');
       const name = nameInput?.value.trim().slice(0, 80) || '';
       if (!name) {
-        if (nameInput) markInvalid(nameInput, 'Skriv ett namn på övningen.');
+        if (nameInput) markInvalid(nameInput, t("Skriv ett namn på övningen.", "Enter a name for the exercise."));
         return;
       }
       nameInput?.removeAttribute('aria-invalid');
       exercise = sessionExercises(session).find(item => item.name.trim().toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE')) || null;
       if (exercise && ids.includes(exercise.id)) {
-        markInvalid(nameInput, `${exercise.name} finns redan i passet.`);
+        markInvalid(nameInput, `${exercise.name}${t(" finns redan i passet.", " is already in this workout.")}`);
         return;
       }
       if (!exercise) {
@@ -4892,9 +4902,9 @@
     } else {
       const selectedId = $('templateSessionExisting')?.value || '';
       exercise = data.exercises.find((item) => item.id === selectedId) || null;
-      if (!exercise) { showToast('Välj en övning först.'); return; }
+      if (!exercise) { showToast(t("Välj en övning först.", "Select an exercise first.")); return; }
       if (ids.includes(exercise.id)) {
-        showToast(`${exercise.name} finns redan i passet.`);
+        showToast(`${exercise.name}${t(" finns redan i passet.", " is already in this workout.")}`);
         return;
       }
     }
@@ -4903,7 +4913,7 @@
     if (templateSessionEditorMode === 'swap') {
       const targetId = $('templateSessionSwapTarget')?.value || '';
       const index = ids.indexOf(targetId);
-      if (index < 0) { data = snapshot; showToast('Välj vilken övning som ska bytas ut.'); return; }
+      if (index < 0) { data = snapshot; showToast(t("Välj vilken övning som ska bytas ut.", "Choose which exercise to swap out.")); return; }
       const replaced = sessionExercises(session).find((item) => item.id === targetId);
       ids[index] = exercise.id;
       const count = plannedSets(session, targetId);
@@ -4913,12 +4923,12 @@
       // följer inte med till ersättaren.
       session.completedExerciseIds = (session.completedExerciseIds || [])
         .filter((id) => id !== targetId && id !== exercise.id);
-      message = `${replaced?.name || 'Övningen'} byttes mot ${exercise.name} i det här passet.`;
+      message = `${replaced?.name || t("Övningen", "The exercise")}${t(" byttes mot ", " swapped for ")}${exercise.name}${t(" i det här passet.", " in this workout.")}`;
     } else {
       ids.push(exercise.id);
       message = created
-        ? `${exercise.name} skapades och lades till i passet.`
-        : `${exercise.name} lades till i passet.`;
+        ? `${exercise.name}${t(" skapades och lades till i passet.", " created and added to the workout.")}`
+        : `${exercise.name}${t(" lades till i passet.", " added to the workout.")}`;
     }
     session.exerciseIds = ids;
     session.completedExerciseIds = (session.completedExerciseIds || [])
@@ -4933,13 +4943,13 @@
     render();
     closeTemplateSessionEditor();
     showToast(message, {
-      label: 'Ångra',
+      label: t("Ångra", "Undo"),
       onClick: async () => {
         if (data.activeTemplateSession?.startedAt !== session.startedAt) return;
         const current = data.activeTemplateSession;
         data.activeTemplateSession = snapshot.activeTemplateSession;
         if (!await saveData({ sync: false })) data.activeTemplateSession = current;
-        render(); showToast('Ändringen ångrades.');
+        render(); showToast(t("Ändringen ångrades.", "Change undone."));
       },
     });
     document.querySelector(`[data-template-log-id="${CSS.escape(exercise.id)}"]`)
@@ -4952,12 +4962,12 @@
     $('templateEditorDelete').hidden = !template;
     const days = trainingDays(template?.id);
     $('templateDays').innerHTML = weekdays.map((name, i) =>
-      `<button type="button" aria-label="${name}" aria-pressed="${days.includes(i)}" data-day="${i}">${name.slice(0, 3)}</button>`).join('');
+      `<button type="button" aria-label="${escapeHtml(uiWeekday(name))}" aria-pressed="${days.includes(i)}" data-day="${i}">${escapeHtml(uiWeekday(name).slice(0, 3))}</button>`).join('');
     templateDraftExerciseIds = template ? [...template.exerciseIds] : [];
     templateDraftSetCounts = Object.assign(Object.create(null), templateSetCounts(template?.setCounts, templateDraftExerciseIds));
     templateEditorReturnFocus = trigger;
     const title = els.templateEditorTitle || $('templateEditorTitle');
-    if (title) title.textContent = template ? 'Redigera mall' : 'Ny mall';
+    if (title) title.textContent = template ? t("Redigera mall", "Edit template") : t("Ny mall", "New template");
     const nameInput = els.templateName || $('templateName');
     if (nameInput) { nameInput.value = template?.name || presetName; nameInput.removeAttribute('aria-invalid'); }
     renderTemplatePicker();
@@ -4992,7 +5002,7 @@
     const template = templateById(templateId);
     if (!template || templateSessionSaving) return;
     if (data.activeTemplateSession && data.activeTemplateSession.templateId !== template.id
-        && !window.confirm('Ett annat pass pågår. Vill du kasta det osparade utkastet och starta det här passet? Tidigare sparad historik påverkas inte.')) return;
+        && !window.confirm(t("Ett annat pass pågår. Vill du kasta det osparade utkastet och starta det här passet? Tidigare sparad historik påverkas inte.", "Another workout is in progress. Discard its unsaved draft and start this workout? Previously saved history is unaffected."))) return;
     if (data.activeTemplateSession?.templateId !== template.id) {
       const previousSession = data.activeTemplateSession;
       data.activeTemplateSession = newTemplateSession(template);
@@ -5009,9 +5019,9 @@
     const session = data.activeTemplateSession;
     if (!session || templateSessionSaving) return;
     const drafts = session.draftWorkouts || [];
-    if (commit && !drafts.length && !window.confirm('Inga nya set är loggade. Avsluta passet utan att spara något?')) return;
+    if (commit && !drafts.length && !window.confirm(t("Inga nya set är loggade. Avsluta passet utan att spara något?", "No new sets have been logged. Finish the workout without saving anything?"))) return;
     const overlaps = commit && drafts.filter(item => workoutForDate(item.exerciseId, session.date));
-    if (commit && overlaps.length && !window.confirm(`Det finns redan ${overlaps.length} övningsloggar detta datum. Spara de nya värdena i stället? Övriga övningar påverkas inte.`)) return;
+    if (commit && overlaps.length && !window.confirm(`${t("Det finns redan ", "There are already ")}${overlaps.length}${t(" övningsloggar detta datum. Spara de nya värdena i stället? Övriga övningar påverkas inte.", " exercise logs on this date. Save the new values instead? Other exercises are unaffected.")}`)) return;
     templateSessionSaving = true;
     if (els.templateFinishBtn) els.templateFinishBtn.disabled = true;
     if (els.templateCancelBtn) els.templateCancelBtn.disabled = true;
@@ -5052,7 +5062,7 @@
       render(); prefillSetsForSelected();
       if (window.location.hash === '#/templates') handleRoute();
       else window.location.hash = '#/templates';
-      showToast(commit && drafts.length ? `Passet sparades · ${drafts.length} övningar.` : commit ? 'Passet avslutades utan nya loggar.' : 'Passet avbröts. Utkastet togs bort.');
+      showToast(commit && drafts.length ? `${t("Passet sparades · ", "Workout saved · ")}${drafts.length}${t(" övningar.", drafts.length===1?" exercise.":" exercises.")}` : commit ? t("Passet avslutades utan nya loggar.", "Workout finished without new logs.") : t("Passet avbröts. Utkastet togs bort.", "Workout cancelled. Draft discarded."));
     } finally {
       templateSessionSaving = false;
       if (els.templateFinishBtn) els.templateFinishBtn.disabled = false;
@@ -5074,16 +5084,16 @@
     const template = editingTemplateId && templateById(editingTemplateId);
     if (!template) return;
     const active = data.activeTemplateSession?.templateId === template.id;
-    const warning = active ? ' Det pågående passet avslutas också.' : '';
-    if (!window.confirm(`Ta bort passmallen ”${template.name}”?${warning} Sparad träningshistorik finns kvar.`)) return;
+    const warning = active ? t(" Det pågående passet avslutas också.", " The workout in progress will also end.") : '';
+    if (!window.confirm(`${t("Ta bort passmallen ”", "Delete workout template “")}${template.name}”?${warning}${t(" Sparad träningshistorik finns kvar.", " Saved workout history will be retained.")}`)) return;
     const snapshot = snapshotData();
     data.templates = data.templates.filter(item => item.id !== template.id);
     if (active) data.activeTemplateSession = null;
     if (!await saveData()) { data = snapshot; render(); return; }
     render();
     closeTemplateEditor();
-    showToast(`${template.name} togs bort.`, {
-      label: 'Ångra', onClick: () => restoreSnapshot(snapshot, `${template.name} återställdes.`),
+    showToast(`${template.name}${t(" togs bort.", " deleted.")}`, {
+      label: t("Ångra", "Undo"), onClick: () => restoreSnapshot(snapshot, `${template.name}${t(" återställdes.", " restored.")}`),
     });
   });
 
@@ -5114,7 +5124,7 @@
   });
   els.templateFinishBtn?.addEventListener('click', () => endTemplateSession({ commit: true }));
   els.templateCancelBtn?.addEventListener('click', () => {
-    if (window.confirm('Avbryta passet? Alla osparade set i utkastet tas bort. Tidigare sparad historik påverkas inte.')) {
+    if (window.confirm(t("Avbryta passet? Alla osparade set i utkastet tas bort. Tidigare sparad historik påverkas inte.", "Cancel workout? All unsaved sets in the draft will be removed. Previously saved history is unaffected."))) {
       endTemplateSession();
     }
   });
@@ -5183,11 +5193,11 @@
     event.preventDefault();
     const nameInput = els.templateName || $('templateName');
     const name = nameInput?.value.trim().slice(0, 80) || '';
-    if (!name) { if (nameInput) markInvalid(nameInput, 'Skriv ett namn på mallen.'); return; }
-    if (!templateDraftExerciseIds.length) { showToast('Välj minst en övning till mallen.'); return; }
+    if (!name) { if (nameInput) markInvalid(nameInput, t("Skriv ett namn på mallen.", "Enter a name for the template.")); return; }
+    if (!templateDraftExerciseIds.length) { showToast(t("Välj minst en övning till mallen.", "Select at least one exercise for the template.")); return; }
     const duplicate = (data.templates || []).some((item) => item.id !== editingTemplateId
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
-    if (duplicate) { if (nameInput) markInvalid(nameInput, 'En annan mall har redan det namnet.'); return; }
+    if (duplicate) { if (nameInput) markInvalid(nameInput, t("En annan mall har redan det namnet.", "Another template already has that name.")); return; }
     const templateId = editingTemplateId || uid();
     const days = Array.from($('templateDays').querySelectorAll('[aria-pressed="true"]'), el => Number(el.dataset.day));
     const snapshot = snapshotData();
@@ -5216,8 +5226,8 @@
     homeTemplateId = null;
     render();
     closeTemplateEditor();
-    if (!savedDays) { showToast('Mallen sparades men schemat kunde inte sparas på enheten.'); return; }
-    showToast(`${name} sparades.`);
+    if (!savedDays) { showToast(t("Mallen sparades men schemat kunde inte sparas på enheten.", "Template saved, but its schedule could not be saved on this device.")); return; }
+    showToast(`${name}${t(" sparades.", " saved.")}`);
   });
 
 
@@ -5266,13 +5276,13 @@
     if (!exercise) { closeEditExercise(); return; }
     const name = els.editExerciseName?.value.trim() || '';
     if (!name) {
-      if (els.editExerciseName) markInvalid(els.editExerciseName, 'Skriv ett namn på övningen.');
+      if (els.editExerciseName) markInvalid(els.editExerciseName, t("Skriv ett namn på övningen.", "Enter a name for the exercise."));
       return;
     }
     const duplicate = data.exercises.some((item) => item.id !== exercise.id
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
     if (duplicate) {
-      if (els.editExerciseName) markInvalid(els.editExerciseName, 'En annan övning har redan det namnet.');
+      if (els.editExerciseName) markInvalid(els.editExerciseName, t("En annan övning har redan det namnet.", "Another exercise already has that name."));
       return;
     }
     const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, loadType: exercise.loadType, order: exercise.order };
@@ -5295,7 +5305,7 @@
     }
     render();
     closeEditExercise();
-    showToast(`${name} uppdaterades.`);
+    showToast(`${name}${t(" uppdaterades.", " updated.")}`);
   });
 
   function openEditWorkout(workoutId, trigger = null) {
@@ -5305,7 +5315,7 @@
     editWorkoutReturnFocus = trigger;
     const exercise = data.exercises.find((item) => item.id === workout.exerciseId);
     if (els.editWorkoutTitle) {
-      els.editWorkoutTitle.textContent = exercise ? `Redigera pass – ${exercise.name}` : 'Redigera pass';
+      els.editWorkoutTitle.textContent = exercise ? `${t("Redigera pass – ", "Edit workout – ")}${exercise.name}` : t("Redigera pass", "Edit workout");
     }
     if (els.editWorkoutDate) {
       els.editWorkoutDate.value = workout.date;
@@ -5345,7 +5355,7 @@
     if (!workout) { closeEditWorkout(); return; }
     const date = els.editWorkoutDate?.value || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      if (els.editWorkoutDate) markInvalid(els.editWorkoutDate, 'Välj ett giltigt datum.');
+      if (els.editWorkoutDate) markInvalid(els.editWorkoutDate, t("Välj ett giltigt datum.", "Choose a valid date."));
       return;
     }
     els.editWorkoutDate?.removeAttribute('aria-invalid');
@@ -5369,7 +5379,7 @@
     render();
     prefillSetsForSelected();
     closeEditWorkout();
-    showToast('Passet uppdaterades.');
+    showToast(t("Passet uppdaterades.", "Workout updated."));
   });
 
   document.addEventListener('keydown', (event) => {
@@ -5404,15 +5414,15 @@
     const editButton = event.target.closest('[data-edit-workout-id]');
     if (editButton) { openEditWorkout(editButton.dataset.editWorkoutId, editButton); return; }
     const button = event.target.closest('[data-delete-workout-id]');
-    if (!button || !window.confirm('Ta bort det här passet?')) return;
+    if (!button || !window.confirm(t("Ta bort det här passet?", "Delete this workout?"))) return;
     const snapshot = snapshotData();
     data.workouts = data.workouts.filter((workout) => workout.id !== button.dataset.deleteWorkoutId);
     if (!await saveData()) { data = snapshot; render(); return; }
     render();
     prefillSetsForSelected();
-    showToast('Passet togs bort.', {
-      label: 'Ångra',
-      onClick: () => restoreSnapshot(snapshot, 'Passet återställdes.'),
+    showToast(t("Passet togs bort.", "Workout deleted."), {
+      label: t("Ångra", "Undo"),
+      onClick: () => restoreSnapshot(snapshot, t("Passet återställdes.", "Workout restored.")),
     });
   });
 
@@ -5450,7 +5460,8 @@
     const tenth = tenths % 10;
     const mm = String(minutes).padStart(2, '0');
     const ss = String(seconds).padStart(2, '0');
-    return hours > 0 ? `${hours}:${mm}:${ss},${tenth}` : `${mm}:${ss},${tenth}`;
+    const decimal = t(',', '.');
+    return hours > 0 ? `${hours}:${mm}:${ss}${decimal}${tenth}` : `${mm}:${ss}${decimal}${tenth}`;
   }
 
   function renderStopwatch() {
@@ -5458,8 +5469,8 @@
     if (els.stopwatchDisplay) els.stopwatchDisplay.textContent = formatStopwatch(elapsed);
     if (els.stopwatchStartBtn) {
       els.stopwatchStartBtn.textContent = stopwatch.running
-        ? 'Pausa'
-        : (elapsed > 0 ? 'Fortsätt' : 'Starta');
+        ? t('Pausa', 'Pause')
+        : (elapsed > 0 ? t('Fortsätt', 'Resume') : t('Starta', 'Start'));
     }
     if (els.stopwatchLapBtn) els.stopwatchLapBtn.disabled = !stopwatch.running || elapsed <= 0;
     if (els.stopwatchResetBtn) {
@@ -5467,7 +5478,7 @@
     }
     renderInlineStopwatches(elapsed);
     if (els.stopwatchStatus) {
-      els.stopwatchStatus.textContent = stopwatch.running ? 'Stoppuret går' : (elapsed > 0 ? 'Pausat' : 'Redo');
+      els.stopwatchStatus.textContent = stopwatch.running ? t('Stoppuret går', 'Stopwatch running') : (elapsed > 0 ? t('Pausat', 'Paused') : t('Redo', 'Ready'));
     }
     if (els.lapEmpty) els.lapEmpty.hidden = stopwatch.laps.length > 0;
     if (els.lapList) {
@@ -5476,7 +5487,7 @@
         return { total, split, number: index + 1 };
       }).reverse().map((lap) => `
         <li class="lap-item">
-          <span>Varv ${lap.number}</span>
+          <span>${t(`Varv ${lap.number}`, `Lap ${lap.number}`)}</span>
           <span>${escapeHtml(formatStopwatch(lap.split))}</span>
           <span>${escapeHtml(formatStopwatch(lap.total))}</span>
         </li>`).join('');
@@ -5495,7 +5506,7 @@
       if (!widget.root.isConnected) { inlineStopwatches.splice(i, 1); continue; }
       if (widget.display) widget.display.textContent = formatStopwatch(elapsed);
       if (widget.toggleBtn) {
-        widget.toggleBtn.textContent = stopwatch.running ? 'Pausa' : (elapsed > 0 ? 'Fortsätt' : 'Starta');
+        widget.toggleBtn.textContent = stopwatch.running ? t('Pausa', 'Pause') : (elapsed > 0 ? t('Fortsätt', 'Resume') : t('Starta', 'Start'));
         widget.toggleBtn.setAttribute('aria-pressed', String(stopwatch.running));
       }
       if (widget.resetBtn) widget.resetBtn.disabled = elapsed <= 0 && !stopwatch.laps.length;
@@ -5588,12 +5599,12 @@
     root.querySelectorAll('[data-clock-now],.inline-stopwatch-clock')
       .forEach((el) => el.remove());
     const label = root.querySelector('.log-clock-label,.inline-stopwatch-label');
-    if (label) label.textContent = 'Stoppur';
+    if (label) label.textContent = t('Stoppur', 'Stopwatch');
     if (!root.getAttribute('role')) root.setAttribute('role', 'group');
-    root.setAttribute('aria-label', 'Stoppur');
+    root.setAttribute('aria-label', t('Stoppur', 'Stopwatch'));
     const buttons = [...root.querySelectorAll('button')];
     const toggleBtn = root.querySelector('[data-log-clock-toggle],[data-stopwatch-action="toggle"]')
-      || buttons.find((btn) => /starta|pausa|fortsätt/i.test(btn.textContent))
+      || buttons.find((btn) => /starta|pausa|fortsätt|start|pause|resume/i.test(btn.textContent))
       || buttons[0] || null;
     const resetBtn = root.querySelector('[data-log-clock-reset],[data-stopwatch-action="reset"]')
       || buttons.find((btn) => btn !== toggleBtn
@@ -5601,8 +5612,8 @@
       || null;
     const display = root.querySelector(
       '[data-log-clock-time],[data-stopwatch-display],.log-clock-time,.inline-stopwatch-time,output,time');
-    if (resetBtn && !/nollställ/i.test(resetBtn.textContent)) {
-      resetBtn.textContent = 'Nollställ';
+    if (resetBtn && resetBtn.textContent.trim() !== t('Nollställ', 'Reset')) {
+      resetBtn.textContent = t('Nollställ', 'Reset');
       resetBtn.removeAttribute('title');
     }
     for (const btn of [toggleBtn, resetBtn]) if (btn) btn.type = 'button';
@@ -5618,15 +5629,15 @@
     root.className = 'log-clock';
     root.dataset.logClock = '';
     root.setAttribute('role', 'group');
-    root.setAttribute('aria-label', 'Stoppur');
+    root.setAttribute('aria-label', t('Stoppur', 'Stopwatch'));
     root.innerHTML = `
       <span class="log-clock-main">
-        <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">Stoppur</span></span>
-        <output class="log-clock-time" data-log-clock-time aria-live="off">00:00,0</output>
+        <span class="log-clock-head"><span class="log-clock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M10 3h4M12 3v3M12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="log-clock-label">${t('Stoppur', 'Stopwatch')}</span></span>
+        <output class="log-clock-time" data-log-clock-time aria-live="off">${formatStopwatch(0)}</output>
       </span>
       <span class="log-clock-actions">
-        <button class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">Starta</button>
-        <button class="log-clock-reset" data-log-clock-reset type="button" aria-label="Nollställ stoppuret" disabled>Nollställ</button>
+        <button class="log-clock-toggle" data-log-clock-toggle type="button" aria-pressed="false">${t('Starta', 'Start')}</button>
+        <button class="log-clock-reset" data-log-clock-reset type="button" aria-label="${t('Nollställ stoppuret', 'Reset stopwatch')}" disabled>${t('Nollställ', 'Reset')}</button>
       </span>`;
     return root;
   }
@@ -5822,8 +5833,11 @@
     const first = entries[0]; const latest = entries.at(-1);
     const periodChange = entries.length > 1 ? latest.weight - first.weight : 0;
     const changeText = entries.length > 1
-      ? `, förändring ${periodChange > 0 ? '+' : ''}${numberFormat.format(periodChange)} kg under perioden` : '';
-    return `<svg class="body-weight-chart-svg chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" role="img" aria-label="Kroppsvikt senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'} från ${escapeHtml(formatKg(first.weight))} ${escapeHtml(formatDate(first.date))} till ${escapeHtml(formatKg(latest.weight))} ${escapeHtml(formatDate(latest.date))}${escapeHtml(changeText)}">
+      ? t(`, förändring ${periodChange > 0 ? '+' : ''}${numberFormat.format(periodChange)} kg under perioden`, `, change of ${periodChange > 0 ? '+' : ''}${numberFormat.format(periodChange)} kg over the period`) : '';
+    const chartLabel = t(
+      `Kroppsvikt senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'} från ${formatKg(first.weight)} ${formatDate(first.date)} till ${formatKg(latest.weight)} ${formatDate(latest.date)}${changeText}`,
+      `Body weight over the last ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'month' : 'months'} from ${formatKg(first.weight)} ${formatDate(first.date)} to ${formatKg(latest.weight)} ${formatDate(latest.date)}${changeText}`);
+    return `<svg class="body-weight-chart-svg chart-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto" role="img" aria-label="${escapeHtml(chartLabel)}">
       <defs><linearGradient id="bodyWeightLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#A3E635"/><stop offset="55%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
       <linearGradient id="bodyWeightGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#A3E635" stop-opacity="0.28"/><stop offset="100%" stop-color="#22D3EE" stop-opacity="0.04"/></linearGradient></defs>
       <text x="${margin.left - 8}" y="12" text-anchor="end" fill="#A1A1AA" font-size="11">kg</text>${grid}${body}${dots}
@@ -5855,26 +5869,26 @@
       if (!$('bodyWeightForm')) {
         section.innerHTML = `
           <div class="body-weight-topbar">
-            <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="Tillbaka till Garmin" title="Tillbaka" style="display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <div><h2 id="bodyWeightHeading" tabindex="-1">Kroppsvikt</h2><p class="categories-subtitle">Följ viktuppgång och viktnedgång över tid.</p></div>
+            <button id="bodyWeightBackBtn" class="back-btn back-btn-icon" type="button" aria-label="${t('Tillbaka till Garmin', 'Back to Garmin')}" title="${t('Tillbaka', 'Back')}" style="display:grid;place-items:center"><svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto" focusable="false" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <div><h2 id="bodyWeightHeading" tabindex="-1">${t('Kroppsvikt', 'Body weight')}</h2><p class="categories-subtitle">${t('Följ viktuppgång och viktnedgång över tid.', 'Track weight gain and loss over time.')}</p></div>
           </div>
           <div class="body-weight-summary" id="bodyWeightSummary"></div>
-          <div class="segmented body-weight-range-tabs" role="tablist" aria-label="Välj tidsperiod för viktgrafen">
-            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="1">1 månad</button>
-            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="3">3 månader</button>
-            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="6">6 månader</button>
+          <div class="segmented body-weight-range-tabs" role="tablist" aria-label="${t('Välj tidsperiod för viktgrafen', 'Choose a date range for the weight chart')}">
+            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="1">${t('1 månad', '1 month')}</button>
+            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="3">${t('3 månader', '3 months')}</button>
+            <button class="segmented-btn body-weight-range-btn" type="button" role="tab" data-range-months="6">${t('6 månader', '6 months')}</button>
           </div>
           <div class="body-weight-chart" id="bodyWeightChart"></div>
           <p id="bodyWeightEmpty" class="empty body-weight-empty"></p>
           <form class="body-weight-form" id="bodyWeightForm" novalidate>
-            <label>Datum<input id="bodyWeightDate" type="date" required></label>
-            <label>Vikt (kg)<input id="bodyWeightInput" type="text" inputmode="decimal" placeholder="T.ex. 82,5" required></label>
-            <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">Spara vikt</button>
+            <label>${t('Datum', 'Date')}<input id="bodyWeightDate" type="date" required></label>
+            <label>${t('Vikt (kg)', 'Weight (kg)')}<input id="bodyWeightInput" type="text" inputmode="decimal" placeholder="${t('T.ex. 82,5', 'e.g. 82.5')}" required></label>
+            <button type="submit" class="primary-btn body-weight-save" id="bodyWeightSave">${t('Spara vikt', 'Save weight')}</button>
             <p class="body-weight-error" id="bodyWeightError" role="alert"></p>
           </form>
           <div class="body-weight-history-wrap">
-            <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="Visa historik">
-              <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading">Historik</span>
+            <button id="bodyWeightHistoryToggle" class="body-weight-history-toggle history-toggle" type="button" aria-expanded="false" aria-controls="bodyWeightHistoryContent" aria-label="${t('Visa historik', 'Show history')}">
+              <span id="bodyWeightHistoryHeading" class="body-weight-history-heading history-heading">${t('Historik', 'History')}</span>
               <span id="bodyWeightHistoryCount" class="body-weight-history-count history-count"></span>
             </button>
             <p id="bodyWeightHistoryLatestSummary" class="muted body-weight-history-latest-summary history-latest-summary"></p>
@@ -5883,9 +5897,9 @@
               <p id="bodyWeightHistoryStatus" class="muted body-weight-history-status history-status" aria-live="polite"></p>
               <div id="bodyWeightHistorySentinel" class="body-weight-history-sentinel history-sentinel" aria-hidden="true"></div>
               <div class="body-weight-history-actions history-actions">
-                <button id="bodyWeightHistoryMoreBtn" class="ghost" type="button" hidden>Visa fler</button>
-                <button id="bodyWeightHistoryAllBtn" class="ghost" type="button" hidden>Visa alla</button>
-                <button id="bodyWeightHistoryCollapseBtn" class="ghost" type="button">Fäll ihop</button>
+                <button id="bodyWeightHistoryMoreBtn" class="ghost" type="button" hidden>${t('Visa fler', 'Show more')}</button>
+                <button id="bodyWeightHistoryAllBtn" class="ghost" type="button" hidden>${t('Visa alla', 'Show all')}</button>
+                <button id="bodyWeightHistoryCollapseBtn" class="ghost" type="button">${t('Fäll ihop', 'Collapse')}</button>
               </div>
             </div>
           </div>`;
@@ -5922,10 +5936,10 @@
     } else {
       const summary = $('bodyWeightSummary');
       if (summary) summary.innerHTML = latest ? `
-        <div class="body-weight-kpi"><span>Senaste</span><br><strong>${escapeHtml(formatKg(latest.weight))}</strong><br><small>${escapeHtml(formatDate(latest.date))}</small></div>
-        <div class="body-weight-kpi"><span>Sedan förra</span><br><strong>${previous ? escapeHtml(fmtChange(latest.weight - previous.weight)) : '–'}</strong><br><small>${previous ? escapeHtml(formatDate(previous.date)) : '–'}</small></div>
-        <div class="body-weight-kpi"><span>Totalt</span><br><strong>${first && entries.length > 1 ? escapeHtml(fmtChange(latest.weight - first.weight)) : '–'}</strong><br><small>${first ? escapeHtml(formatDate(first.date)) : '–'}</small></div>`
-        : '<p class="muted">Ingen kroppsvikt loggad ännu.</p>';
+        <div class="body-weight-kpi"><span>${t('Senaste', 'Latest')}</span><br><strong>${escapeHtml(formatKg(latest.weight))}</strong><br><small>${escapeHtml(formatDate(latest.date))}</small></div>
+        <div class="body-weight-kpi"><span>${t('Sedan förra', 'Since previous')}</span><br><strong>${previous ? escapeHtml(fmtChange(latest.weight - previous.weight)) : '–'}</strong><br><small>${previous ? escapeHtml(formatDate(previous.date)) : '–'}</small></div>
+        <div class="body-weight-kpi"><span>${t('Totalt', 'Total')}</span><br><strong>${first && entries.length > 1 ? escapeHtml(fmtChange(latest.weight - first.weight)) : '–'}</strong><br><small>${first ? escapeHtml(formatDate(first.date)) : '–'}</small></div>`
+        : `<p class="muted">${t('Ingen kroppsvikt loggad ännu.', 'No body weight logged yet.')}</p>`;
     }
 
     document.querySelectorAll('.body-weight-range-btn[data-range-months]').forEach((button) => {
@@ -5940,8 +5954,8 @@
     if (empty) {
       empty.hidden = periodEntries.length > 0;
       empty.textContent = entries.length
-        ? `Ingen kroppsvikt loggad senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'}.`
-        : 'Logga din första kroppsvikt så visas grafen här.';
+        ? t(`Ingen kroppsvikt loggad senaste ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'månaden' : 'månaderna'}.`, `No body weight logged in the last ${bodyWeightRangeMonths} ${bodyWeightRangeMonths === 1 ? 'month' : 'months'}.`)
+        : t('Logga din första kroppsvikt så visas grafen här.', 'Log your first body weight to show the chart here.');
     }
     const dateInput = $('bodyWeightDate');
     if (dateInput && !dateInput.value) dateInput.value = localDateString();
@@ -5958,15 +5972,15 @@
     if (historyToggle) {
       historyToggle.hidden = total === 0;
       historyToggle.setAttribute('aria-expanded', String(bodyWeightHistoryExpanded));
-      historyToggle.setAttribute('aria-label', bodyWeightHistoryExpanded ? 'Dölj historik' : 'Visa historik');
+      historyToggle.setAttribute('aria-label', bodyWeightHistoryExpanded ? t('Dölj historik', 'Hide history') : t('Visa historik', 'Show history'));
     }
     const historyCount = $('bodyWeightHistoryCount');
-    if (historyCount) historyCount.textContent = total === 1 ? '1 post' : `${total} poster`;
+    if (historyCount) historyCount.textContent = total === 1 ? t('1 post', '1 entry') : t(`${total} poster`, `${total} entries`);
     const historySummary = $('bodyWeightHistoryLatestSummary');
     if (historySummary) {
       historySummary.hidden = bodyWeightHistoryExpanded || total === 0;
       historySummary.textContent = !bodyWeightHistoryExpanded && latest
-        ? `Senaste: ${formatDate(latest.date)} · ${formatKg(latest.weight)}`
+        ? t(`Senaste: ${formatDate(latest.date)} · ${formatKg(latest.weight)}`, `Latest: ${formatDate(latest.date)} · ${formatKg(latest.weight)}`)
         : '';
     }
     const historyContent = $('bodyWeightHistoryContent');
@@ -5975,7 +5989,7 @@
     if (historyStatus) {
       historyStatus.hidden = !bodyWeightHistoryExpanded || total === 0;
       historyStatus.textContent = bodyWeightHistoryExpanded && total
-        ? `Visar ${visibleCount} av ${total} poster`
+        ? t(`Visar ${visibleCount} av ${total} poster`, `Showing ${visibleCount} of ${total} entries`)
         : '';
     }
     const historyMoreBtn = $('bodyWeightHistoryMoreBtn');
@@ -5992,7 +6006,7 @@
       const visible = bodyWeightHistoryExpanded ? [...entries].reverse().slice(0, visibleCount) : [];
       const items = visible.map((entry) => `
         <li class="body-weight-item"><span>${escapeHtml(formatDate(entry.date))}</span><strong>${escapeHtml(formatKg(entry.weight))}</strong>
-        <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="Ta bort kroppsvikt ${escapeHtml(formatKg(entry.weight))} ${escapeHtml(formatDate(entry.date))}">Ta bort</button></li>`).join('');
+        <button type="button" class="body-weight-delete" data-body-weight-delete="${escapeHtml(entry.id)}" aria-label="${escapeHtml(t(`Ta bort kroppsvikt ${formatKg(entry.weight)} ${formatDate(entry.date)}`, `Delete body weight ${formatKg(entry.weight)} ${formatDate(entry.date)}`))}">${t('Ta bort', 'Delete')}</button></li>`).join('');
       history.innerHTML = history.tagName === 'UL' || history.tagName === 'OL'
         ? items
         : (visible.length ? `<ul class="body-weight-list">${items}</ul>` : '');
@@ -6005,11 +6019,11 @@
     const weight = parseDecimal($('bodyWeightInput')?.value);
     const error = $('bodyWeightError');
     const fail = (message, id) => { if (error) error.textContent = message; $(id)?.focus({ preventScroll: true }); };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('Välj ett giltigt datum.', 'bodyWeightDate');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(t('Välj ett giltigt datum.', 'Choose a valid date.'), 'bodyWeightDate');
     const parsed = new Date(`${date}T00:00:00`);
-    if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== date) return fail('Välj ett giltigt datum.', 'bodyWeightDate');
-    if (date > localDateString()) return fail('Datumet kan inte vara i framtiden.', 'bodyWeightDate');
-    if (!Number.isFinite(weight) || weight < 10 || weight > 500) return fail('Ange en vikt mellan 10 och 500 kg, t.ex. 82,5.', 'bodyWeightInput');
+    if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== date) return fail(t('Välj ett giltigt datum.', 'Choose a valid date.'), 'bodyWeightDate');
+    if (date > localDateString()) return fail(t('Datumet kan inte vara i framtiden.', 'The date cannot be in the future.'), 'bodyWeightDate');
+    if (!Number.isFinite(weight) || weight < 10 || weight > 500) return fail(t('Ange en vikt mellan 10 och 500 kg, t.ex. 82,5.', 'Enter a weight between 10 and 500 kg, e.g. 82.5.'), 'bodyWeightInput');
     if (error) error.textContent = '';
     const snapshot = snapshotData();
     data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
@@ -6019,7 +6033,7 @@
     if (!await saveData()) { data = snapshot; renderBodyWeight(); return; }
     const input = $('bodyWeightInput'); if (input) input.value = '';
     renderBodyWeight();
-    showToast(existing ? 'Kroppsvikten uppdaterades.' : 'Kroppsvikten sparades.');
+    showToast(existing ? t('Kroppsvikten uppdaterades.', 'Body weight updated.') : t('Kroppsvikten sparades.', 'Body weight saved.'));
   }
   async function deleteBodyWeight(event) {
     const button = event.target.closest('[data-body-weight-delete]');
@@ -6028,7 +6042,7 @@
     data.bodyWeights = (data.bodyWeights || []).filter((entry) => entry.id !== button.dataset.bodyWeightDelete);
     if (!await saveData()) { data = snapshot; renderBodyWeight(); return; }
     renderBodyWeight();
-    showToast('Kroppsvikten togs bort.', { label: 'Ångra', onClick: () => restoreSnapshot(snapshot, 'Kroppsvikten återställdes.') });
+    showToast(t('Kroppsvikten togs bort.', 'Body weight deleted.'), { label: t('Ångra', 'Undo'), onClick: () => restoreSnapshot(snapshot, t('Kroppsvikten återställdes.', 'Body weight restored.')) });
   }
 
   // Garmin overview via a private proxy. Settings/cache stay outside export data.
@@ -6083,7 +6097,9 @@
   }
   function waitText(ms) {
     const seconds = Math.max(1, Math.ceil(ms / 1000));
-    return seconds < 90 ? `${seconds} sekunder` : `${Math.ceil(seconds / 60)} minuter`;
+    return seconds < 90
+      ? t(`${seconds} sekunder`, `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`)
+      : t(`${Math.ceil(seconds / 60)} minuter`, `${Math.ceil(seconds / 60)} minutes`);
   }
   function garminValue(value, suffix = '') {
     if (value === null || value === undefined || value === '') return '–';
@@ -6120,7 +6136,7 @@
     if (updated) {
       const fetchedAt = cache?.fetchedAt ? new Date(cache.fetchedAt) : null;
       updated.textContent = fetchedAt && !Number.isNaN(fetchedAt.getTime())
-        ? `Uppdaterad ${fetchedAt.toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+        ? t(`Uppdaterad ${fetchedAt.toLocaleString(UI_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}`, `Updated ${fetchedAt.toLocaleString(UI_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}`) : '';
     }
     const sleepScore = garminNumber(data?.sleepScore);
     const hrv = garminNumber(data?.hrv);
@@ -6130,9 +6146,9 @@
     const stepGoal = garminNumber(data?.stepGoal ?? data?.dailyStepGoal ?? data?.stepsGoal) || 12000;
     const restingHr = garminNumber(data?.restingHr);
     const calories = garminNumber(data?.calories);
-    const hrvStatusMap = { BALANCED: 'Balanserad', UNBALANCED: 'Obalanserad', LOW: 'Låg', POOR: 'Dålig' };
+    const hrvStatusMap = { BALANCED: t('Balanserad', 'Balanced'), UNBALANCED: t('Obalanserad', 'Unbalanced'), LOW: t('Låg', 'Low'), POOR: t('Dålig', 'Poor') };
     const hrvStatus = data?.hrvStatus ? (hrvStatusMap[String(data.hrvStatus).toUpperCase()] || String(data.hrvStatus)) : '–';
-    const stressLevel = stress === null ? '–' : stress <= 25 ? 'Vila' : stress <= 50 ? 'Låg stress' : stress <= 75 ? 'Medel stress' : 'Hög stress';
+    const stressLevel = stress === null ? '–' : stress <= 25 ? t('Vila', 'Rest') : stress <= 50 ? t('Låg stress', 'Low stress') : stress <= 75 ? t('Medel stress', 'Moderate stress') : t('Hög stress', 'High stress');
     const fields = {
       garminSleep: garminValue(sleepScore),
       garminHrv: garminValue(hrv),
@@ -6151,13 +6167,13 @@
     setGarminText(['garminHrvSub', 'garminHrvSubtitle', 'garminHrvStatus'], hrvStatus);
     setGarminText(['garminBodyBatterySub', 'garminBodyBatterySubtitle'], bodyBattery === null ? '–' : '/100');
     setGarminText(['garminStressSub', 'garminStressSubtitle'], stressLevel);
-    setGarminText(['garminStepsSub', 'garminStepsSubtitle', 'garminStepGoal'], steps === null ? '–' : `av ${garminValue(stepGoal)}`);
-    setGarminText(['garminRestingHrSub', 'garminRestingHrSubtitle'], restingHr === null ? '–' : 'bpm vilo');
+    setGarminText(['garminStepsSub', 'garminStepsSubtitle', 'garminStepGoal'], steps === null ? '–' : t(`av ${garminValue(stepGoal)}`, `of ${garminValue(stepGoal)}`));
+    setGarminText(['garminRestingHrSub', 'garminRestingHrSubtitle'], restingHr === null ? '–' : t('bpm vilo', 'bpm resting'));
     const activeCalories = garminNumber(data?.activeCalories ?? data?.caloriesActive);
     const restingCalories = garminNumber(data?.restingCalories ?? data?.caloriesResting);
     setGarminText(['garminCaloriesSub', 'garminCaloriesSubtitle'],
       calories === null ? '–' : (activeCalories !== null || restingCalories !== null
-        ? `${garminValue(activeCalories)} aktiv · ${garminValue(restingCalories)} vilande` : 'kcal idag'));
+        ? t(`${garminValue(activeCalories)} aktiv · ${garminValue(restingCalories)} vilande`, `${garminValue(activeCalories)} active · ${garminValue(restingCalories)} resting`) : t('kcal idag', 'kcal today')));
     setGarminBar('garminSleepBar', sleepScore);
     setGarminBar('garminBodyBatteryBar', bodyBattery);
     setGarminBar('garminHrvBar', hrv);
@@ -6168,16 +6184,16 @@
     if (overview && !renderedField) {
       overview.innerHTML = data ? `
         <div class="garmin-grid">
-          <div class="garmin-metric"><span>Sömn</span><strong>${escapeHtml(fields.garminSleep)}</strong></div>
+          <div class="garmin-metric"><span>${t('Sömn', 'Sleep')}</span><strong>${escapeHtml(fields.garminSleep)}</strong></div>
           <div class="garmin-metric"><span>HRV</span><strong>${escapeHtml(fields.garminHrv)}</strong></div>
           <div class="garmin-metric"><span>Body Battery</span><strong>${escapeHtml(fields.garminBodyBattery)}</strong></div>
           <div class="garmin-metric"><span>Stress</span><strong>${escapeHtml(fields.garminStress)}</strong></div>
-          <div class="garmin-metric"><span>Steg</span><strong>${escapeHtml(fields.garminSteps)}</strong></div>
-          <div class="garmin-metric"><span>Vilopuls</span><strong>${escapeHtml(fields.garminRestingHr)}</strong></div>
-          <div class="garmin-metric"><span>Kalorier</span><strong>${escapeHtml(fields.garminCalories)}</strong></div>
+          <div class="garmin-metric"><span>${t('Steg', 'Steps')}</span><strong>${escapeHtml(fields.garminSteps)}</strong></div>
+          <div class="garmin-metric"><span>${t('Vilopuls', 'Resting heart rate')}</span><strong>${escapeHtml(fields.garminRestingHr)}</strong></div>
+          <div class="garmin-metric"><span>${t('Kalorier', 'Calories')}</span><strong>${escapeHtml(fields.garminCalories)}</strong></div>
         </div>
 `
-        : '<p class="muted">Ingen Garmin-data hämtad ännu.</p>';
+        : `<p class="muted">${t('Ingen Garmin-data hämtad ännu.', 'No Garmin data fetched yet.')}</p>`;
     }
   }
   function fillGarminSettings() {
@@ -6189,7 +6205,7 @@
     // (bara om proxyadressen är oförändrad, se saveGarminSettings).
     if (tokenInput) {
       tokenInput.value = '';
-      tokenInput.placeholder = settings ? 'Sparad token – skriv ny för att byta' : 'Token till din proxy';
+      tokenInput.placeholder = settings ? t('Sparad token – skriv ny för att byta', 'Saved token – enter a new one to change it') : t('Token till din proxy', 'Token for your proxy');
     }
     return settings;
   }
@@ -6209,7 +6225,7 @@
       }
       proxyUrl = url.href.replace(/\/+$/, '');
     } catch {
-      setGarminStatus('Ange en giltig HTTPS-adress till Garmin-proxyn.');
+      setGarminStatus(t('Ange en giltig HTTPS-adress till Garmin-proxyn.', 'Enter a valid HTTPS address for the Garmin proxy.'));
       proxyInput?.focus({ preventScroll: true });
       return false;
     }
@@ -6219,39 +6235,39 @@
       || (existing && existing.proxyUrl === proxyUrl ? existing.appToken : '');
     if (!appToken) {
       setGarminStatus(existing && existing.proxyUrl !== proxyUrl
-        ? 'Ny proxyadress: ange app-token igen.'
-        : 'Ange app-token för Garmin-proxyn.');
+        ? t('Ny proxyadress: ange app-token igen.', 'New proxy address: enter the app token again.')
+        : t('Ange app-token för Garmin-proxyn.', 'Enter the app token for the Garmin proxy.'));
       tokenInput?.focus({ preventScroll: true });
       return false;
     }
     try {
       window.localStorage.setItem(GARMIN_SETTINGS_KEY, JSON.stringify({ proxyUrl, appToken }));
     } catch {
-      setGarminStatus('Kunde inte spara Garmin-inställningarna på den här enheten.');
+      setGarminStatus(t('Kunde inte spara Garmin-inställningarna på den här enheten.', 'Could not save Garmin settings on this device.'));
       return false;
     }
     if (proxyInput) proxyInput.value = proxyUrl;
-    if (tokenInput) tokenInput.placeholder = 'Sparad token – skriv ny för att byta';
-    setGarminStatus('Garmin-inställningarna sparades.');
+    if (tokenInput) tokenInput.placeholder = t('Sparad token – skriv ny för att byta', 'Saved token – enter a new one to change it');
+    setGarminStatus(t('Garmin-inställningarna sparades.', 'Garmin settings saved.'));
     return true;
   }
   async function refreshGarminOverview({ automatic = false } = {}) {
     if (garminRefreshing) return false;
     if (Date.now() < garminRateLimitedUntil) {
       if (!automatic) {
-        setGarminStatus(`För många förfrågningar. Vänta ${waitText(garminRateLimitedUntil - Date.now())} och försök igen.`);
+        setGarminStatus(t(`För många förfrågningar. Vänta ${waitText(garminRateLimitedUntil - Date.now())} och försök igen.`, `Too many requests. Wait ${waitText(garminRateLimitedUntil - Date.now())} and try again.`));
       }
       return false;
     }
     const settings = loadGarminSettings();
     if (!settings) {
-      if (!automatic) setGarminStatus('Spara proxyadress och app-token först.');
+      if (!automatic) setGarminStatus(t('Spara proxyadress och app-token först.', 'Save the proxy address and app token first.'));
       return false;
     }
     garminRefreshing = true;
     const refreshBtn = garminEl('garminRefresh');
     if (refreshBtn) refreshBtn.disabled = true;
-    setGarminStatus('Hämtar Garmin-data…');
+    setGarminStatus(t('Hämtar Garmin-data…', 'Fetching Garmin data…'));
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timeout = controller ? window.setTimeout(() => controller.abort(), 35000) : null;
     try {
@@ -6263,36 +6279,30 @@
       if (!response.ok) {
         // Serverns feltext visas aldrig (kan eka token) – bara fasta meddelanden.
         const messages = {
-          401: 'Garmin-proxyn nekade app-token. Kontrollera token och försök igen.',
-          403: 'Garmin-proxyn nekade åtkomst. Kontrollera inställningarna.',
-          404: 'Garmin-proxyn hittades inte. Kontrollera proxyadressen.',
+          401: t('Garmin-proxyn nekade app-token. Kontrollera token och försök igen.', 'The Garmin proxy rejected the app token. Check it and try again.'),
+          403: t('Garmin-proxyn nekade åtkomst. Kontrollera inställningarna.', 'The Garmin proxy denied access. Check the settings.'),
+          404: t('Garmin-proxyn hittades inte. Kontrollera proxyadressen.', 'The Garmin proxy was not found. Check the proxy address.'),
         };
-        if (response.status === 403 && payload?.error === 'email_not_verified' && accountSession === session) {
-          session.emailVerified = false; saveAccountSession(); renderAccount();
-        }
-        if (response.status === 429 && separateRateLimit) {
-          error.retryAfterMs=retryAfterMs(response,payload)??3600000;
-          error.message='För många försök. Vänta '+waitText(error.retryAfterMs)+' och försök igen.';
-        } else if (response.status === 429) {
+        if (response.status === 429) {
           const waitMs = retryAfterMs(response, null) ?? 60 * 1000;
           garminRateLimitedUntil = Date.now() + waitMs;
-          throw new Error(`För många förfrågningar till Garmin-proxyn. Vänta ${waitText(waitMs)} och försök igen.`);
+          throw new Error(t(`För många förfrågningar till Garmin-proxyn. Vänta ${waitText(waitMs)} och försök igen.`, `Too many requests to the Garmin proxy. Wait ${waitText(waitMs)} and try again.`));
         }
-        throw new Error(messages[response.status] || `Garmin-proxyn svarade med fel ${response.status}.`);
+        throw new Error(messages[response.status] || t(`Garmin-proxyn svarade med fel ${response.status}.`, `The Garmin proxy responded with error ${response.status}.`));
       }
       const data = await response.json();
-      if (!isPlainObject(data)) throw new Error('Garmin-proxyn returnerade ogiltig data.');
+      if (!isPlainObject(data)) throw new Error(t('Garmin-proxyn returnerade ogiltig data.', 'The Garmin proxy returned invalid data.'));
       const cache = { fetchedAt: new Date().toISOString(), data };
       try { window.localStorage.setItem(GARMIN_CACHE_KEY, JSON.stringify(cache)); } catch { /* render anyway */ }
       renderGarminOverview(cache);
-      setGarminStatus('Garmin-data uppdaterades.');
+      setGarminStatus(t('Garmin-data uppdaterades.', 'Garmin data updated.'));
       return true;
     } catch (error) {
       const message = error?.name === 'AbortError'
-        ? 'Garmin-proxyn svarade inte i tid. Försök igen.'
+        ? t('Garmin-proxyn svarade inte i tid. Försök igen.', 'The Garmin proxy did not respond in time. Try again.')
         : (error instanceof TypeError
-          ? 'Kunde inte nå Garmin-proxyn. Kontrollera adressen och uppkopplingen.'
-          : error?.message || 'Kunde inte hämta Garmin-data.');
+          ? t('Kunde inte nå Garmin-proxyn. Kontrollera adressen och uppkopplingen.', 'Could not reach the Garmin proxy. Check the address and connection.')
+          : error?.message || t('Kunde inte hämta Garmin-data.', 'Could not fetch Garmin data.'));
       setGarminStatus(message);
       return false;
     } finally {
@@ -6311,7 +6321,7 @@
     if (proxyInput) proxyInput.value = '';
     if (tokenInput) tokenInput.value = '';
     renderGarminOverview(null);
-    setGarminStatus('Garmin-inställningar och sparad Garmin-data rensades.');
+    setGarminStatus(t('Garmin-inställningar och sparad Garmin-data rensades.', 'Garmin settings and saved Garmin data cleared.'));
   }
   function maybeAutoRefreshGarmin() {
     const settings = loadGarminSettings();
@@ -6326,16 +6336,16 @@
     fillGarminSettings();
     const cache = loadGarminCache();
     renderGarminOverview(cache);
-    if (cache) setGarminStatus('Visar sparad Garmin-data.');
-    else if (loadGarminSettings()) setGarminStatus('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.');
+    if (cache) setGarminStatus(t('Visar sparad Garmin-data.', 'Showing saved Garmin data.'));
+    else if (loadGarminSettings()) setGarminStatus(t('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.', 'Garmin proxy saved. Tap Refresh Garmin to fetch data.'));
     maybeAutoRefreshGarmin();
   }
   function initGarminOverview() {
     const settings = fillGarminSettings();
     const cache = loadGarminCache();
     renderGarminOverview(cache);
-    if (cache) setGarminStatus('Visar sparad Garmin-data.');
-    else if (settings) setGarminStatus('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.');
+    if (cache) setGarminStatus(t('Visar sparad Garmin-data.', 'Showing saved Garmin data.'));
+    else if (settings) setGarminStatus(t('Garmin-proxy sparad. Tryck Uppdatera Garmin för att hämta data.', 'Garmin proxy saved. Tap Refresh Garmin to fetch data.'));
     garminEl('garminSaveSettings')?.addEventListener('click', saveGarminSettings);
     garminEl('garminRefresh')?.addEventListener('click', () => refreshGarminOverview());
     garminEl('garminClearSettings')?.addEventListener('click', clearGarminSettings);
@@ -6376,21 +6386,21 @@
     const status = accountEl('accountSyncState'), last = accountEl('accountLastSync');
     if (!status || !last) return;
     const session = accountSession, result = accountSyncResult(session);
-    let text = 'Lokalt läge', state = 'local';
+    let text = t('Lokalt läge', "Local mode"), state = 'local';
     if (session?.token) {
-      if (session.emailVerified === false) { text = 'E-post ej verifierad'; state = 'waiting'; }
-      else if (session.emailVerified !== true) { text = 'Kontrollerar konto'; state = 'waiting'; }
-      else if (accountSyncing) { text = 'Synkar…'; state = 'waiting'; }
+      if (session.emailVerified === false) { text = t('E-post ej verifierad', "Email not verified"); state = 'waiting'; }
+      else if (session.emailVerified !== true) { text = t('Kontrollerar konto', "Checking account"); state = 'waiting'; }
+      else if (accountSyncing) { text = t('Synkar…', "Syncing…"); state = 'waiting'; }
       else if (!navigator.onLine) { text = 'Offline'; state = 'waiting'; }
-      else if (accountCooldownMs() > 0) { text = 'Synk pausad'; state = 'waiting'; }
-      else if (result?.pending) { text = 'Väntar på synk'; state = 'waiting'; }
-      else if (result?.confirmed) { text = 'Synkad'; state = 'synced'; }
-      else { text = 'Ej synkad'; state = 'waiting'; }
+      else if (accountCooldownMs() > 0) { text = t('Synk pausad', "Sync paused"); state = 'waiting'; }
+      else if (result?.pending) { text = t('Väntar på synk', "Waiting to sync"); state = 'waiting'; }
+      else if (result?.confirmed) { text = t('Synkad', "Synced"); state = 'synced'; }
+      else { text = t('Ej synkad', "Not synced"); state = 'waiting'; }
     }
     status.textContent = text;
     status.dataset.state = state;
     last.hidden = !result?.lastSyncAt;
-    last.textContent = last.hidden ? '' : 'Senast synkad ' + new Intl.DateTimeFormat('sv-SE', {
+    last.textContent = last.hidden ? '' : t('Senast synkad ', "Last synced ") + new Intl.DateTimeFormat(UI_LOCALE, {
       day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
     }).format(new Date(result.lastSyncAt));
   }
@@ -6416,7 +6426,7 @@
     const input = accountEl('accountPassword');
     if (input) input.type = visible ? 'text' : 'password';
     const eye = accountEl('landingEye');
-    eye?.setAttribute('aria-label', visible ? 'Dölj lösenord' : 'Visa lösenord');
+    eye?.setAttribute('aria-label', visible ? t('Dölj lösenord', "Hide password") : t('Visa lösenord', "Show password"));
     eye?.setAttribute('aria-pressed', String(visible));
     const slash = accountEl('landingEyeSlash');
     if (slash) slash.style.display = visible ? '' : 'none';
@@ -6444,13 +6454,13 @@
       accountEl('accountEmail').value = '';
     } else if (!reset && !verify) {
       const heading = accountEl('landingAuthHeading');
-      heading.textContent = signup ? 'Skapa konto' : 'Välkommen tillbaka';
+      heading.textContent = signup ? t('Skapa konto', "Create account") : t('Välkommen tillbaka', "Welcome back");
       const dot = document.createElement('em');
       dot.textContent = '.';
       heading.appendChild(dot);
       accountEl('landingAuthDesc').textContent = signup
-        ? 'Skapa ett gratis konto och synka dina pass mellan enheter.'
-        : 'Logga in för att fortsätta där du slutade.';
+        ? t('Skapa ett gratis konto och synka dina pass mellan enheter.', "Create a free account and sync your workouts across devices.")
+        : t('Logga in för att fortsätta där du slutade.', "Log in to pick up where you left off.");
       accountEl('accountPasswordHint').hidden = !signup;
       const password = accountEl('accountPassword');
       password.autocomplete = signup ? 'new-password' : 'current-password';
@@ -6461,9 +6471,9 @@
         password.removeAttribute('minlength');
         password.removeAttribute('aria-describedby');
       }
-      accountEl('accountLoginBtn').textContent = signup ? 'Skapa konto' : 'Logga in';
-      accountEl('landingQuestion').textContent = signup ? 'Har du redan ett konto?' : 'Ny på Gymlogg?';
-      accountEl('landingChange').textContent = signup ? 'Logga in' : 'Skapa konto';
+      accountEl('accountLoginBtn').textContent = signup ? t('Skapa konto', "Create account") : t('Logga in', "Log in");
+      accountEl('landingQuestion').textContent = signup ? t('Har du redan ett konto?', "Already have an account?") : t('Ny på Gymlogg?', "New to Gymlogg?");
+      accountEl('landingChange').textContent = signup ? t('Logga in', "Log in") : t('Skapa konto', "Create account");
     }
     if (focus) {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -6508,7 +6518,7 @@
   function enterGuestMode() {
     if (accountBusy || accountSession?.token) return;
     if (!persistGuestMode(true)) {
-      setAccountStatus('Det går inte att spara lokalt. Kontrollera webbläsarens lagringsinställningar.');
+      setAccountStatus(t('Det går inte att spara lokalt. Kontrollera webbläsarens lagringsinställningar.', "Cannot save locally. Check your browser storage settings."));
       return;
     }
     if (profileFor(null, true) !== DATA_PROFILE) {
@@ -6528,7 +6538,7 @@
     renderAccount();
     showLandingMode(mode);
     if (DATA_PROFILE === 'guest' && (data.exercises.length || data.workouts.length || data.bodyWeights.length || data.templates.length)) {
-      setAccountStatus('Gästhistoriken sparas separat på den här enheten. Du kan exportera den under Konto om du vill flytta den till ett annat konto.');
+      setAccountStatus(t('Gästhistoriken sparas separat på den här enheten. Du kan exportera den under Konto om du vill flytta den till ett annat konto.', "Guest history is saved separately on this device. Export it under Account if you want to move it to another account."));
     }
   }
 
@@ -6647,11 +6657,10 @@
 
   function ownerMismatchMessage(session = accountSession) {
     const owner = loadDataOwner();
-    const ownerLabel = owner?.email || 'ett annat konto';
-    const sessionLabel = normalizeAccountEmail(session?.email) || 'det inloggade kontot';
-    return `Synk pausad: datan på den här enheten tillhör ${ownerLabel}, `
-      + `men du är inloggad som ${sessionLabel}. Ingenting har laddats upp eller skrivits över. `
-      + 'Tryck på Synka för att välja vad som ska hända.';
+    const ownerLabel = owner?.email || t('ett annat konto', "another account");
+    const sessionLabel = normalizeAccountEmail(session?.email) || t('det inloggade kontot', "the signed-in account");
+    return t(`Synk pausad: datan på den här enheten tillhör ${ownerLabel}, men du är inloggad som ${sessionLabel}. Ingenting har laddats upp eller skrivits över. Tryck på Synka för att välja vad som ska hända.`,
+      `Sync paused: this device’s data belongs to ${ownerLabel}, but you are logged in as ${sessionLabel}. Nothing has been uploaded or overwritten. Tap Sync to choose what happens.`);
   }
 
   // Första kontot (ingen ägare ännu) med befintlig lokal data får ladda upp:
@@ -6697,7 +6706,7 @@
     if (!expiresMs) return; // äldre session utan expiresAt: serverns 401 avgör
     const delay = expiresMs - Date.now();
     if (delay <= 0) {
-      clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+      clearAccountSession(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
       return;
     }
     // setTimeout klarar max ~24,8 dygn; vakna då och räkna om.
@@ -6748,10 +6757,10 @@
     const guestPanel = accountEl('accountGuestPanel');
     if (guestPanel) guestPanel.hidden = loggedIn;
     const note = accountEl('accountNote');
-    if (note) note.textContent = loggedIn ? (pending ? 'Bekräfta din e-postadress för att aktivera molnsynk.' : 'Din träningsdata synkas mellan dina enheter när du är online.') : 'Du använder Gymlogg gratis. Dina pass sparas lokalt på den här enheten.';
+    if (note) note.textContent = loggedIn ? (pending ? t('Bekräfta din e-postadress för att aktivera molnsynk.', "Verify your email address to enable cloud sync.") : t('Din träningsdata synkas mellan dina enheter när du är online.', "Your training data syncs across your devices when you are online.")) : t('Du använder Gymlogg gratis. Dina pass sparas lokalt på den här enheten.', "You are using Gymlogg for free. Your workouts are saved locally on this device.");
     const badge = accountEl('accountBadge');
     if (badge) {
-      badge.textContent = loggedIn ? (accountSession.emailVerified === true ? '✓ Verifierad e-post' : pending ? 'E-post ej verifierad' : 'Verifieringsstatus kontrolleras') : '';
+      badge.textContent = loggedIn ? (accountSession.emailVerified === true ? t('✓ Verifierad e-post', "✓ Verified email") : pending ? t('E-post ej verifierad', "Email not verified") : t('Verifieringsstatus kontrolleras', "Checking verification status")) : '';
       badge.dataset.state = loggedIn && accountSession.emailVerified === true ? 'verified' : 'unknown';
     }
     for (const id of ['accountSyncBtn', 'accountExportAllBtn', 'accountSecurityPanel']) {
@@ -6761,7 +6770,7 @@
     const showPass = accountEl('accountShowHomePass');
     if (showPass) showPass.setAttribute('aria-checked', String(showHomePass()));
     updateAccountSyncState();
-    if (els.accountNavBtn) els.accountNavBtn.title = loggedIn ? 'Konto och inställningar' : 'Gratis · Konto och inställningar';
+    if (els.accountNavBtn) els.accountNavBtn.title = loggedIn ? t('Konto och inställningar', "Account and settings") : t('Gratis · Konto och inställningar', "Free · Account and settings");
     const form = accountEl('accountForm');
     const panel = accountEl('accountLoggedIn');
     const userEmail = accountEl('accountUserEmail');
@@ -6792,28 +6801,28 @@
     const raw = payload?.error ?? payload?.message;
     const text = typeof raw === 'string' ? raw : (isPlainObject(raw) ? (raw.message || raw.code) : '');
     const known = {
-      invalid_email: 'Ange en giltig e-postadress.',
-      password_too_short: 'Lösenordet måste vara minst 8 tecken.',
-      email_taken: 'Om kontot redan finns kan du logga in eller återställa lösenordet.',
-      email_not_verified: 'Bekräfta din e-postadress innan molnsynk. Lokal data finns kvar.',
-      invalid_credentials: 'Fel e-post eller lösenord.',
-      unauthorized: 'Sessionen har gått ut. Logga in igen — lokal data finns kvar.',
-      payload_too_large: 'Datan är för stor för att synka.',
-      revision_conflict: 'Datan har ändrats på en annan enhet.',
-      session_expired: 'Sessionen har gått ut. Logga in igen — lokal data finns kvar.',
-      rate_limited: 'För många försök. Vänta en stund och försök igen.',
-      too_many_requests: 'För många försök. Vänta en stund och försök igen.',
-      invalid_password: 'Fel e-post eller lösenord.',
-      invalid_current_password: 'Fel nuvarande lösenord.',
-      credentials_changed: 'Kontot ändrades under tiden. Försök igen.',
-      weak_password: 'Lösenordet måste vara minst 8 tecken.',
+      invalid_email: t('Ange en giltig e-postadress.', "Enter a valid email address."),
+      password_too_short: t('Lösenordet måste vara minst 8 tecken.', "The password must contain at least 8 characters."),
+      email_taken: t('Om kontot redan finns kan du logga in eller återställa lösenordet.', "If the account already exists, you can log in or reset your password."),
+      email_not_verified: t('Bekräfta din e-postadress innan molnsynk. Lokal data finns kvar.', "Verify your email address before cloud syncing. Local data is still available."),
+      invalid_credentials: t('Fel e-post eller lösenord.', "Incorrect email or password."),
+      unauthorized: t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."),
+      payload_too_large: t('Datan är för stor för att synka.', "The data is too large to sync."),
+      revision_conflict: t('Datan har ändrats på en annan enhet.', "The data has changed on another device."),
+      session_expired: t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."),
+      rate_limited: t('För många försök. Vänta en stund och försök igen.', "Too many attempts. Wait a moment and try again."),
+      too_many_requests: t('För många försök. Vänta en stund och försök igen.', "Too many attempts. Wait a moment and try again."),
+      invalid_password: t('Fel e-post eller lösenord.', "Incorrect email or password."),
+      invalid_current_password: t('Fel nuvarande lösenord.', "Incorrect current password."),
+      credentials_changed: t('Kontot ändrades under tiden. Försök igen.', "The account changed in the meantime. Try again."),
+      weak_password: t('Lösenordet måste vara minst 8 tecken.', "The password must contain at least 8 characters."),
     };
     // Serverns feltext visas aldrig ordagrant (kan eka lösenord/token).
     if (text && known[text]) return known[text];
-    if (status === 401) return 'Fel e-post eller lösenord, eller sessionen har gått ut.';
-    if (status === 409) return 'Det finns redan ett konto med den e-postadressen, eller datan har ändrats på en annan enhet.';
-    if (status === 429) return 'För många försök. Vänta en stund och försök igen.';
-    return `Servern svarade med fel ${status}. Försök igen.`;
+    if (status === 401) return t('Fel e-post eller lösenord, eller sessionen har gått ut.', "Incorrect email or password, or your session has expired.");
+    if (status === 409) return t('Det finns redan ett konto med den e-postadressen, eller datan har ändrats på en annan enhet.', "An account with that email address already exists, or the data has changed on another device.");
+    if (status === 429) return t('För många försök. Vänta en stund och försök igen.', "Too many attempts. Wait a moment and try again.");
+    return t(`Servern svarade med fel ${status}. Försök igen.`, `The server returned error ${status}. Try again.`);
   }
 
   // session: den session anropet hör till. Token tas från den (aldrig från
@@ -6825,9 +6834,9 @@
       const expiresMs = sessionExpiresAtMs(session);
       if (expiresMs && expiresMs <= Date.now()) {
         if (accountSession === session) {
-          clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+          clearAccountSession(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
         }
-        const error = new Error('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        const error = new Error(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
         error.status = 401;
         throw error;
       }
@@ -6861,22 +6870,22 @@
           accountRateLimitedUntil = Math.max(accountRateLimitedUntil, Date.now() + waitMs);
           armCooldownTimer();
           error.retryAfterMs = accountCooldownMs();
-          message = `För många försök. Vänta ${waitText(error.retryAfterMs)} och försök igen.`;
+          message = t(`För många försök. Vänta ${waitText(error.retryAfterMs)} och försök igen.`, `Too many attempts. Wait ${waitText(error.retryAfterMs)} and try again.`);
           error.message = message;
         }
         if (response.status === 401 && auth && sentToken
             && accountSession === session && accountSession?.token === sentToken) {
           // Sessionen nekades/utgått. Rensa direkt (men inte en nyare
           // session som hunnit loggas in under tiden).
-          clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+          clearAccountSession(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
         }
         throw error;
       }
       accountRateLimitStreak = 0;
       return payload;
     } catch (error) {
-      if (error?.name === 'AbortError') throw new Error('Servern svarade inte i tid. Kontrollera uppkopplingen och försök igen.');
-      if (error instanceof TypeError) throw new Error('Kunde inte nå servern. Kontrollera uppkopplingen och försök igen.');
+      if (error?.name === 'AbortError') throw new Error(t('Servern svarade inte i tid. Kontrollera uppkopplingen och försök igen.', "The server did not respond in time. Check your connection and try again."));
+      if (error instanceof TypeError) throw new Error(t('Kunde inte nå servern. Kontrollera uppkopplingen och försök igen.', "Could not reach the server. Check your connection and try again."));
       throw error;
     } finally {
       if (timer) window.clearTimeout(timer);
@@ -6964,7 +6973,7 @@
 
   function assertSessionCurrent(session) {
     if (!session || accountSession !== session) {
-      const error = new Error('Kontot byttes under synkningen. Ingenting skrevs över.');
+      const error = new Error(t('Kontot byttes under synkningen. Ingenting skrevs över.', "The account changed during sync. Nothing was overwritten."));
       error.sessionChanged = true;
       throw error;
     }
@@ -6993,7 +7002,7 @@
       const localIds = new Set([...sanitized.exercises, ...(before.draftExercises || [])].map(item => item.id));
       const compatible = sanitized.templates.some(item => item.id === before.templateId)
         && [...(before.exerciseIds || []), ...(before.draftWorkouts || []).map(item => item.exerciseId)].every(id => localIds.has(id));
-      if (!compatible) throw new Error('Spara eller avbryt ditt pågående pass innan molndatan hämtas.');
+      if (!compatible) throw new Error(t('Spara eller avbryt ditt pågående pass innan molndatan hämtas.', "Save or cancel your active workout before downloading cloud data."));
       sanitized.activeTemplateSession = before;
     }
     const previousHistoryExpanded = historyExpanded;
@@ -7018,7 +7027,7 @@
     if (!saved) {
       render();
       prefillSetsForSelected();
-      const message = 'Molndatan kunde inte sparas lokalt. Lokal data finns kvar.';
+      const message = t('Molndatan kunde inte sparas lokalt. Lokal data finns kvar.', "Cloud data could not be saved locally. Local data is still available.");
       setAccountStatus(message);
       throw new Error(message);
     }
@@ -7033,10 +7042,13 @@
   }
 
   function confirmCloudOrLocal() {
-    return window.confirm(
+    return window.confirm(t(
       'Molnet och den här enheten har olika data.\n\n'
       + 'OK = använd molnets data (ersätter datan på den här enheten)\n'
-      + 'Avbryt = använd den här enhetens data (ersätter molnets data)');
+      + 'Avbryt = använd den här enhetens data (ersätter molnets data)',
+      'The cloud and this device contain different data.\n\n'
+      + 'OK = use cloud data (replaces data on this device)\n'
+      + 'Cancel = use this device’s data (replaces cloud data)'));
   }
 
   async function putLocalData(baseRevision, allowConflict = true, session = accountSession, ownerApproved = false) {
@@ -7060,7 +7072,7 @@
       if (accountSession === session) {
         bindDataOwnerToSession(session);
         setAccountRevision(revision, session);
-        setAccountStatus('Synkad med molnet.');
+        setAccountStatus(t('Synkad med molnet.', "Synced with the cloud."));
       }
       return true;
     } catch (error) {
@@ -7082,17 +7094,17 @@
     if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
       setAccountRevision(server.revision, session);
-      setAccountStatus('Synkad med molnet.');
+      setAccountStatus(t('Synkad med molnet.', "Synced with the cloud."));
       return true;
     }
     if (confirmCloudOrLocal()) {
       assertSessionCurrent(session);
       await applyServerData(serverSanitized, server.revision, session);
-      setAccountStatus('Molnets data hämtades till den här enheten.');
+      setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
       await putLocalData(server.revision ?? 0, false, session);
-      setAccountStatus('Den här enhetens data sparades till molnet.');
+      setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
     return true;
   }
@@ -7102,30 +7114,32 @@
   // Avbryt = synka ingenting (både lokal data och molnet lämnas orörda).
   async function resolveOwnerMismatch(session) {
     const owner = loadDataOwner();
-    const ownerLabel = owner?.email || 'ett annat konto';
-    const sessionLabel = normalizeAccountEmail(session.email) || 'det inloggade kontot';
+    const ownerLabel = owner?.email || t('ett annat konto', "another account");
+    const sessionLabel = normalizeAccountEmail(session.email) || t('det inloggade kontot', "the signed-in account");
     const server = parseServerSync(await accountFetch('/sync', { session }));
     assertSessionCurrent(session);
     const cloudEmpty = !server.data || isEmptySyncData(server.data);
-    const proceed = window.confirm(
+    const proceed = window.confirm(t(
       'VARNING: datan på den här enheten tillhör ' + ownerLabel
       + ', men du är inloggad som ' + sessionLabel + '.\n\n'
       + 'Ingenting har laddats upp till ' + sessionLabel
       + ' och ingenting har skrivits över.\n\n'
       + 'OK = välj vad som ska hända\n'
-      + 'Avbryt = synka ingenting (rekommenderas om du loggat in på fel konto)');
+      + 'Avbryt = synka ingenting (rekommenderas om du loggat in på fel konto)',
+      `WARNING: this device’s data belongs to ${ownerLabel}, but you are logged in as ${sessionLabel}.\n\nNothing has been uploaded to ${sessionLabel} and nothing has been overwritten.\n\nOK = choose what happens\nCancel = do not sync (recommended if you logged into the wrong account)`));
     if (!proceed) {
       setAccountStatus(ownerMismatchMessage(session));
       return false;
     }
     assertSessionCurrent(session);
-    const useCloud = window.confirm(
+    const useCloud = window.confirm(t(
       'Välj för kontot ' + sessionLabel + ':\n\n'
       + 'OK = hämta molnets data för ' + sessionLabel
       + (cloudEmpty ? ' (molnet är tomt, så datan på enheten raderas)' : '')
       + ' och ERSÄTT datan på den här enheten som tillhör ' + ownerLabel + '.\n\n'
       + 'Avbryt = ladda upp datan på den här enheten (tillhör ' + ownerLabel
-      + ') till ' + sessionLabel + ' och ERSÄTT molnets data där.');
+      + ') till ' + sessionLabel + ' och ERSÄTT molnets data där.',
+      `Choose for account ${sessionLabel}:\n\nOK = download cloud data for ${sessionLabel}${cloudEmpty ? ' (the cloud is empty, so this device’s data will be erased)' : ''} and REPLACE the data on this device that belongs to ${ownerLabel}.\n\nCancel = upload this device’s data (belonging to ${ownerLabel}) to ${sessionLabel} and REPLACE that account’s cloud data.`));
     assertSessionCurrent(session);
     if (useCloud) {
       const cloudData = cloudEmpty
@@ -7133,12 +7147,12 @@
         : sanitizeData(server.data);
       await applyServerData(cloudData, server.revision, session, true);
       if (accountSession === session) {
-        setAccountStatus('Molnets data för ' + sessionLabel + ' hämtades till den här enheten.');
+        setAccountStatus(t(`Molnets data för ${sessionLabel} hämtades till den här enheten.`, `Cloud data for ${sessionLabel} was downloaded to this device.`));
       }
     } else {
       await putLocalData(server.revision ?? 0, false, session, true);
       if (accountSession === session) {
-        setAccountStatus('Den här enhetens data laddades upp till ' + sessionLabel + '.');
+        setAccountStatus(t(`Den här enhetens data laddades upp till ${sessionLabel}.`, `This device’s data was uploaded to ${sessionLabel}.`));
       }
     }
     return true;
@@ -7155,7 +7169,7 @@
         // data som skapas inloggad hör till rätt konto.
         bindDataOwnerToSession(session);
         setAccountRevision(server.revision ?? 0, session);
-        setAccountStatus('Inloggad. Ingen data att synka ännu.');
+        setAccountStatus(t('Inloggad. Ingen data att synka ännu.', "Logged in. No data to sync yet."));
         return;
       }
       await putLocalData(server.revision ?? 0, true, session); // molnet tomt -> ladda upp lokalt
@@ -7164,13 +7178,13 @@
     const serverSanitized = sanitizeData(server.data);
     if (localEmpty) {
       await applyServerData(serverSanitized, server.revision, session); // lokalt tomt -> hämta
-      setAccountStatus('Molnets data hämtades till den här enheten.');
+      setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
       return;
     }
     if (canonicalSync(serverSanitized) === canonicalSync(local)) {
       bindDataOwnerToSession(session);
       setAccountRevision(server.revision, session);
-      setAccountStatus('Synkad med molnet.');
+      setAccountStatus(t('Synkad med molnet.', "Synced with the cloud."));
       return;
     }
     // Känd revision och molnet oförändrat sedan senast: lokala ändringar laddas upp.
@@ -7182,11 +7196,11 @@
     if (confirmCloudOrLocal()) {
       assertSessionCurrent(session);
       await applyServerData(serverSanitized, server.revision, session);
-      setAccountStatus('Molnets data hämtades till den här enheten.');
+      setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
       await putLocalData(server.revision ?? 0, false, session);
-      setAccountStatus('Den här enhetens data sparades till molnet.');
+      setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
   }
 
@@ -7208,14 +7222,14 @@
         await refreshVerification(session);
         if (accountSession !== session || session.emailVerified !== true) return false;
       } catch (error) {
-        if (accountSession === session) setAccountStatus(error.message || 'Kontostatus kunde inte kontrolleras.');
+        if (accountSession === session) setAccountStatus(error.message || t('Kontostatus kunde inte kontrolleras.', "Could not check account status."));
         return false;
       }
     }
     const cooldownMs = accountCooldownMs();
     if (cooldownMs > 0) {
       // 429: ingen förfrågan under cooldown; ett (1) nytt försök efteråt.
-      setAccountStatus(`För många försök. Synkar igen om ${waitText(cooldownMs)}.`);
+      setAccountStatus(t(`För många försök. Synkar igen om ${waitText(cooldownMs)}.`, `Too many attempts. Syncing again in ${waitText(cooldownMs)}.`));
       window.clearTimeout(accountSyncTimer);
       accountSyncTimer = window.setTimeout(() => { syncAccount(mode, allowOwnerPrompt); }, cooldownMs + 100);
       renderAccount();
@@ -7230,7 +7244,7 @@
     const syncResult = accountSyncResult(session);
     syncResult.confirmed = false;
     syncResult.pending = false;
-    renderAccount('Synkar…');
+    renderAccount(t('Synkar…', "Syncing…"));
     try {
       claimLocalDataForSession(session);
       if (localDataOwnerMismatch(session)) {
@@ -7255,14 +7269,14 @@
         return false;
       }
       if (error?.status === 401) {
-        clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        clearAccountSession(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
       } else if (error?.status === 429) {
         const waitMs = Math.max(accountCooldownMs(), error.retryAfterMs || 0);
-        setAccountStatus(`För många försök. Synkar igen om ${waitText(waitMs)} — lokal data finns kvar.`);
+        setAccountStatus(t(`För många försök. Synkar igen om ${waitText(waitMs)} — lokal data finns kvar.`, `Too many attempts. Syncing again in ${waitText(waitMs)} — local data is still available.`));
         window.clearTimeout(accountSyncTimer);
         accountSyncTimer = window.setTimeout(() => { syncAccount(mode, allowOwnerPrompt); }, waitMs + 100);
       } else {
-        setAccountStatus(error?.message || 'Synkningen misslyckades. Lokal data finns kvar.');
+        setAccountStatus(error?.message || t('Synkningen misslyckades. Lokal data finns kvar.', "Sync failed. Local data is still available."));
       }
       return false;
     } finally {
@@ -7309,16 +7323,16 @@
     const fail = (message) => { clearPasswordField(); password = ''; setAccountStatus(message); };
     const cooldownMs = accountCooldownMs();
     if (cooldownMs > 0) {
-      fail(`För många försök. Vänta ${waitText(cooldownMs)} och försök igen.`);
+      fail(t(`För många försök. Vänta ${waitText(cooldownMs)} och försök igen.`, `Too many attempts. Wait ${waitText(cooldownMs)} and try again.`));
       return;
     }
-    if (!email || !email.includes('@')) { fail('Ange en giltig e-postadress.'); return; }
-    if (!password) { fail('Ange ett lösenord.'); return; }
+    if (!email || !email.includes('@')) { fail(t('Ange en giltig e-postadress.', "Enter a valid email address.")); return; }
+    if (!password) { fail(t('Ange ett lösenord.', "Enter a password.")); return; }
     if (path.endsWith('register') && password.length < 8) {
-      fail('Lösenordet måste vara minst 8 tecken.'); return;
+      fail(t('Lösenordet måste vara minst 8 tecken.', "The password must contain at least 8 characters.")); return;
     }
     accountBusy = true;
-    renderAccount(path.endsWith('register') ? 'Skapar konto…' : 'Loggar in…');
+    renderAccount(path.endsWith('register') ? t('Skapar konto…', "Creating account…") : t('Loggar in…', "Logging in…"));
     try {
       const payload = await accountFetch(path, { method: 'POST', body: { email, password }, auth: false });
       clearPasswordField();
@@ -7326,13 +7340,13 @@
       if (path.endsWith('register') && payload?.ok===true && !payload.token) {
         showLandingMode('login');
         accountEl('accountEmail').value=email;
-        setAccountStatus('Om kontot kunde skapas skickas en bekräftelselänk. Logga in med ditt lösenord; kolla inkorgen och skräpposten.');
+        setAccountStatus(t('Om kontot kunde skapas skickas en bekräftelselänk. Logga in med ditt lösenord; kolla inkorgen och skräpposten.', "If the account was created, a verification link will be sent. Log in with your password and check your inbox and spam folder."));
         return;
       }
       const account = extractAccount(payload, email);
-      if (!account.token) throw new Error('Servern returnerade ingen session. Försök igen.');
+      if (!account.token) throw new Error(t('Servern returnerade ingen session. Försök igen.', "The server returned no session. Try again."));
       if (account.expiresAt && Date.parse(account.expiresAt) <= Date.now()) {
-        throw new Error('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+        throw new Error(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
       }
       accountSession = {
         token: account.token, userId: account.userId || '', email: account.email || email,
@@ -7351,13 +7365,13 @@
       if (!loadDataOwner() || ownerMatchesSession(loadDataOwner(), accountSession)) bindDataOwnerToSession(accountSession);
       armSessionExpiryTimer();
       accountBusy = false;
-      renderAccount(account.emailVerified===false?'Inloggad. Bekräfta e-postadressen för molnsynk.':'Inloggad. Synkar…');
+      renderAccount(account.emailVerified===false?t('Inloggad. Bekräfta e-postadressen för molnsynk.', "Logged in. Verify your email address to enable cloud sync."):t('Inloggad. Synkar…', "Logged in. Syncing…"));
       // Login/register: tillhör lokal data ett annat konto krävs ett
       // uttryckligt val här — aldrig automatisk uppladdning till nya kontot.
       await syncAccount('reconcile', true);
     } catch (error) {
       // 429-meddelandet från accountFetch innehåller redan väntetiden.
-      setAccountStatus(error?.message || 'Det gick inte att logga in. Försök igen.');
+      setAccountStatus(error?.message || t('Det gick inte att logga in. Försök igen.', "Could not log in. Try again."));
     } finally {
       clearPasswordField();
       password = '';
@@ -7370,7 +7384,7 @@
     if (accountBusy) return;
     accountBusy = true;
     clearPasswordField();
-    renderAccount('Loggar ut…');
+    renderAccount(t('Loggar ut…', "Logging out…"));
     window.clearTimeout(accountSyncTimer);
     // Under 429-cooldown eller med utgången session: logga bara ut lokalt,
     // skicka ingen förfrågan (och ingen utgången token).
@@ -7385,7 +7399,7 @@
     // Bara om ingen ny session hunnit loggas in under utloggningen.
     // Lokal data + ägarbindning behålls alltid.
     if (accountSession === session) {
-      clearAccountSession('Utloggad. Lokal data finns kvar på den här enheten.');
+      clearAccountSession(t('Utloggad. Lokal data finns kvar på den här enheten.', "Logged out. Local data is still available on this device."));
     }
   }
 
@@ -7428,7 +7442,7 @@
     let newPassword = accountEl('accountNewPassword').value;
     if (newPassword.length < 8 || newPassword !== accountEl('accountNewPasswordConfirm').value) {
       clearAccountSecurityFields();
-      setAccountStatus('Ange minst 8 tecken och upprepa samma nya lösenord.');
+      setAccountStatus(t('Ange minst 8 tecken och upprepa samma nya lösenord.', "Enter at least 8 characters and repeat the same new password."));
       return;
     }
     const session = beginAccountMaintenance();
@@ -7436,18 +7450,18 @@
     clearAccountSecurityFields();
     try {
       const result = await accountFetch('/auth/change-password', { method:'POST', body:{currentPassword,newPassword}, session });
-      if (result?.ok !== true) throw new Error('Lösenordsbytet kunde inte bekräftas.');
+      if (result?.ok !== true) throw new Error(t('Lösenordsbytet kunde inte bekräftas.', "Could not confirm the password change."));
       assertSessionCurrent(session);
       accountEl('accountPasswordDetails').open = false;
-      setAccountStatus('Lösenordet är ändrat. Övriga enheter är utloggade.');
-    } catch (error) { setAccountStatus(error.message || 'Lösenordet kunde inte ändras.'); }
+      setAccountStatus(t('Lösenordet är ändrat. Övriga enheter är utloggade.', "Your password has been changed. Other devices have been logged out."));
+    } catch (error) { setAccountStatus(error.message || t('Lösenordet kunde inte ändras.', "Could not change your password.")); }
     finally { currentPassword = newPassword = ''; finishAccountMaintenance(); }
   }
 
   function openAccountDelete() {
     if (!accountSession?.token || accountBusy || accountSyncing) return;
     if (loadDataOwner() && !ownerMatchesSession(loadDataOwner(), accountSession)) {
-      setAccountStatus('Den lokala profilen tillhör ett annat konto. Synka eller byt till rätt profil innan kontot raderas.');
+      setAccountStatus(t('Den lokala profilen tillhör ett annat konto. Synka eller byt till rätt profil innan kontot raderas.', "The local profile belongs to another account. Sync or switch to the correct profile before deleting the account."));
       return;
     }
     clearAccountSecurityFields();
@@ -7488,17 +7502,17 @@
     const keep = accountEl('accountKeepLocalData').checked;
     const status = accountEl('accountDeleteStatus');
     if (loadDataOwner() && !ownerMatchesSession(loadDataOwner(), accountSession)) {
-      clearAccountSecurityFields(); status.textContent = 'Den lokala profilen tillhör ett annat konto. Avbryt och byt profil.'; return;
+      clearAccountSecurityFields(); status.textContent = t('Den lokala profilen tillhör ett annat konto. Avbryt och byt profil.', "The local profile belongs to another account. Cancel and switch profiles."); return;
     }
     const session = beginAccountMaintenance();
     if (!session) { clearAccountSecurityFields(); return; }
     clearAccountSecurityFields();
     const checkbox = accountEl('accountKeepLocalData');
     checkbox.disabled = true;
-    status.textContent = 'Raderar kontot…';
+    status.textContent = t('Raderar kontot…', "Deleting account…");
     try {
       const result = await accountFetch('/auth/delete-account', {method:'POST',body:{currentPassword,confirm:true},session});
-      if (result?.ok !== true) throw new Error('Kontoraderingen kunde inte bekräftas.');
+      if (result?.ok !== true) throw new Error(t('Kontoraderingen kunde inte bekräftas.', "Could not confirm account deletion."));
       assertSessionCurrent(session);
       // No client data is removed until the server confirms the permanent deletion.
       let localSuccess = true;
@@ -7512,16 +7526,16 @@
         guestMode = persistGuestMode(true);
         if (guestMode) {
           window.history.replaceState(null,'','#/account');
-          renderAccount('Kontot är raderat. Lokal träningsdata finns kvar som gäst.');
+          renderAccount(t('Kontot är raderat. Lokal träningsdata finns kvar som gäst.', "The account has been deleted. Local training data is still available in guest mode."));
         }
       } else if (!keep && localSuccess) {
-        renderAccount('Kontot och denna enhets träningsdata har raderats.');
+        renderAccount(t('Kontot och denna enhets träningsdata har raderats.', "The account and this device’s training data have been deleted."));
       }
       if (!localSuccess || (keep && !guestMode)) {
-        renderAccount('Kontot raderades, men den lokala ändringen kunde inte bekräftas. Lokal data kan finnas kvar.');
+        renderAccount(t('Kontot raderades, men den lokala ändringen kunde inte bekräftas. Lokal data kan finnas kvar.', "The account was deleted, but the local changes could not be confirmed. Local data may still be available."));
       }
       render();
-    } catch (error) { status.textContent = error.message || 'Kontot kunde inte raderas. Försök igen.'; }
+    } catch (error) { status.textContent = error.message || t('Kontot kunde inte raderas. Försök igen.', "Could not delete the account. Try again."); }
     finally { currentPassword = ''; checkbox.disabled = false; finishAccountMaintenance(); }
   }
 
@@ -7537,13 +7551,13 @@
     const session = beginAccountMaintenance();
     if (!session) return;
     try {
-      if (localDataOwnerMismatch(session)) throw new Error('Byt till rätt lokal profil innan du exporterar.');
+      if (localDataOwnerMismatch(session)) throw new Error(t('Byt till rätt lokal profil innan du exporterar.', "Switch to the correct local profile before exporting."));
       const me = await accountFetch('/me',{session});
       assertSessionCurrent(session);
       const user = me?.user;
       const cloud = user?.emailVerified===false ? {data:null,revision:0} : await accountFetch('/sync',{session});
       assertSessionCurrent(session);
-      if (!user || String(user.id) !== String(session.userId)) throw new Error('Kontot kunde inte verifieras.');
+      if (!user || String(user.id) !== String(session.userId)) throw new Error(t('Kontot kunde inte verifieras.', "Could not verify the account."));
       const local = sanitizeData(data);
       // Local and server snapshots are exported separately so conflicts cannot
       // silently lose either copy. Never spread a raw server/account response.
@@ -7554,10 +7568,10 @@
         cloud: {data:cloud?.data ? sanitizeData(cloud.data) : null, revision:Number.isInteger(cloud?.revision)?cloud.revision:null},
         exportedAt: new Date().toISOString(),
       };
-      downloadTrainingExport(exported, `gymlogg-konto-${localDateString()}.json`);
-      setAccountStatus('Konto, lokal träningsdata och molndata exporterades.');
+      downloadTrainingExport(exported, t(`gymlogg-konto-${localDateString()}.json`, `gymlogg-account-${localDateString()}.json`));
+      setAccountStatus(t('Konto, lokal träningsdata och molndata exporterades.', "Account, local training data and cloud data were exported."));
     } catch (error) {
-      setAccountStatus((error.message || 'Fullständig export misslyckades.')+' Lokal export finns under Data & uppdatering.');
+      setAccountStatus((error.message || t('Fullständig export misslyckades.', "Full export failed."))+t(' Lokal export finns under Data & uppdatering.', " Local export is available under Data & updates."));
     } finally { finishAccountMaintenance(); }
   }
 
@@ -7570,7 +7584,7 @@
     saveAccountSession();
     renderAccount();
     if (session.emailVerified!==true) {
-      setAccountStatus(session.emailVerified===false?'Bekräfta e-postadressen. Dina pass sparas lokalt.':'Kontostatus kunde inte verifieras. Lokal data finns kvar.');
+      setAccountStatus(session.emailVerified===false?t('Bekräfta e-postadressen. Dina pass sparas lokalt.', "Verify your email address. Your workouts are saved locally."):t('Kontostatus kunde inte verifieras. Lokal data finns kvar.', "Could not verify account status. Local data is still available."));
       return false;
     }
     return true;
@@ -7582,9 +7596,9 @@
     const status=accountEl('verificationStatus');
     try {
       await accountFetch('/auth/verify/resend',{method:'POST',body:{},session,separateRateLimit:true});
-      if(accountSession===session) status.textContent='Om e-postadressen inte är bekräftad skickas en ny länk. Kolla inkorgen och skräpposten.';
+      if(accountSession===session) status.textContent=t('Om e-postadressen inte är bekräftad skickas en ny länk. Kolla inkorgen och skräpposten.', "If the email address is not verified, a new link will be sent. Check your inbox and spam folder.");
     } catch(error) {
-      if(accountSession===session) status.textContent=error.message||'Kunde inte skicka länken.';
+      if(accountSession===session) status.textContent=error.message||t('Kunde inte skicka länken.', "Could not send the link.");
       if(error.status===429) {verificationRetryUntil=Date.now()+error.retryAfterMs;window.setTimeout(()=>renderAccount(),error.retryAfterMs+100);}
     } finally {verificationBusy=false;renderAccount();}
   }
@@ -7594,9 +7608,9 @@
     const session=accountSession;verificationBusy=true;renderAccount();
     try {
       const confirmed=await refreshVerification(session);
-      if(confirmed) { setAccountStatus('E-postadressen är bekräftad.'); await syncAccount('reconcile',true); }
-      else accountEl('verificationStatus').textContent='E-postadressen är inte bekräftad ännu.';
-    } catch(error) {accountEl('verificationStatus').textContent=error.message||'Kunde inte kontrollera status.';}
+      if(confirmed) { setAccountStatus(t('E-postadressen är bekräftad.', "The email address is verified.")); await syncAccount('reconcile',true); }
+      else accountEl('verificationStatus').textContent=t('E-postadressen är inte bekräftad ännu.', "The email address is not verified yet.");
+    } catch(error) {accountEl('verificationStatus').textContent=error.message||t('Kunde inte kontrollera status.', "Could not check status.");}
     finally {verificationBusy=false;renderAccount();}
   }
 
@@ -7610,7 +7624,7 @@
     accountEl('verifySubmitBtn').hidden=false;
     accountEl('verifySubmitBtn').disabled=!verificationToken;
     accountEl('verifyContinueBtn').hidden=false;
-    accountEl('verifyLinkStatus').textContent=verificationToken?'':'Länken saknar en giltig kod. Logga in och begär en ny.';
+    accountEl('verifyLinkStatus').textContent=verificationToken?'':t('Länken saknar en giltig kod. Logga in och begär en ny.', "The link does not contain a valid code. Log in and request a new one.");
   }
 
   async function confirmVerificationLink() {
@@ -7621,9 +7635,9 @@
       if(result?.ok!==true) throw new Error('Verification failed');
       verificationToken='';
       accountEl('verifySubmitBtn').hidden=true;
-      accountEl('verifyLinkStatus').textContent='Din e-postadress är bekräftad!';
+      accountEl('verifyLinkStatus').textContent=t('Din e-postadress är bekräftad!', "Your email address is verified!");
     } catch {
-      accountEl('verifyLinkStatus').textContent='Länken är ogiltig eller har gått ut. Logga in och skicka en ny länk om det behövs.';
+      accountEl('verifyLinkStatus').textContent=t('Länken är ogiltig eller har gått ut. Logga in och skicka en ny länk om det behövs.', "The link is invalid or has expired. Log in and send a new link if needed.");
     } finally {verificationBusy=false;accountEl('verifySubmitBtn').disabled=!verificationToken;}
   }
 
@@ -7640,21 +7654,23 @@
 
   // --- Lösenordsåterställning ---
   // Generiskt svar oavsett utfall: avslöjar aldrig om kontot finns.
-  const RESET_REQUEST_MESSAGE = 'Om det finns ett konto med den e-postadressen '
-    + 'skickas en återställningslänk dit. Kolla inkorgen (och skräpposten).';
-  const RESET_ERROR_MESSAGE = 'Länken är ogiltig eller har gått ut, eller så '
-    + 'gick det inte att spara. Begär en ny återställningslänk och försök igen.';
+  const RESET_REQUEST_MESSAGE = t('Om det finns ett konto med den e-postadressen '
+    + 'skickas en återställningslänk dit. Kolla inkorgen (och skräpposten).',
+    'If an account exists with that email address, a reset link will be sent there. Check your inbox (and spam folder).');
+  const RESET_ERROR_MESSAGE = t('Länken är ogiltig eller har gått ut, eller så '
+    + 'gick det inte att spara. Begär en ny återställningslänk och försök igen.',
+    'The link is invalid or has expired, or saving failed. Request a new reset link and try again.');
 
   async function accountForgotPassword() {
     if (accountBusy) return;
     const email = String(accountEl('accountEmail')?.value || '').trim();
     clearPasswordField();
     if (!email || !email.includes('@')) {
-      setAccountStatus('Ange din e-postadress ovan först, tryck sedan på Glömt lösenord?.');
+      setAccountStatus(t('Ange din e-postadress ovan först, tryck sedan på Glömt lösenord?.', "Enter your email address above first, then tap Forgot password?"));
       return;
     }
     accountBusy = true;
-    renderAccount('Skickar…');
+    renderAccount(t('Skickar…', "Sending…"));
     try {
       await accountFetch('/auth/password-reset/request', {
         method: 'POST', body: { email }, auth: false,
@@ -7702,11 +7718,11 @@
     }
     clearResetFields();
     setResetStatus(passwordResetToken ? ''
-      : 'Länken saknar en giltig kod. Begär en ny återställningslänk från Konto.');
+      : t('Länken saknar en giltig kod. Begär en ny återställningslänk från Konto.', "The link does not contain a valid code. Request a new reset link from Account."));
     authOverlay = true;
     showLandingMode('reset');
     renderAccount();
-    setResetStatus(passwordResetToken ? '' : 'Länken saknar en giltig kod. Begär en ny återställningslänk från inloggningen.');
+    setResetStatus(passwordResetToken ? '' : t('Länken saknar en giltig kod. Begär en ny återställningslänk från inloggningen.', "The link does not contain a valid code. Request a new reset link from the login screen."));
   }
 
   async function accountResetConfirm() {
@@ -7719,15 +7735,15 @@
     };
     if (!passwordResetToken) { fail(RESET_ERROR_MESSAGE); return; }
     if (password.length < 8) {
-      fail('Lösenordet måste vara minst 8 tecken.'); return;
+      fail(t('Lösenordet måste vara minst 8 tecken.', "The password must contain at least 8 characters.")); return;
     }
     if (password !== confirm) {
-      fail('Lösenorden matchar inte. Försök igen.'); return;
+      fail(t('Lösenorden matchar inte. Försök igen.', "The passwords do not match. Try again.")); return;
     }
     passwordResetBusy = true;
     const submitBtn = accountEl('resetSubmitBtn');
     if (submitBtn) submitBtn.disabled = true;
-    setResetStatus('Sparar nytt lösenord…');
+    setResetStatus(t('Sparar nytt lösenord…', "Saving new password…"));
     try {
       await accountFetch('/auth/password-reset/confirm', {
         method: 'POST', body: { token: passwordResetToken, password }, auth: false,
@@ -7740,7 +7756,7 @@
       window.history.replaceState(null, '', '#/');
       clearAccountSession('');
       showLandingMode('login', { clearStatus: false });
-      renderAccount('Lösenordet är ändrat. Logga in med ditt nya lösenord.');
+      renderAccount(t('Lösenordet är ändrat. Logga in med ditt nya lösenord.', "Your password has been changed. Log in with your new password."));
     } catch {
       // Generiskt fel: serverns felkod/text visas aldrig. Token finns kvar
       // bara i minnet (URL:en är redan rensad) så ett nytt försök går.
@@ -7796,7 +7812,7 @@
     accountEl('accountExportAllBtn')?.addEventListener('click', exportAllAccountData);
     accountEl('accountShowHomePass')?.addEventListener('click', () => {
       try { localStorage.setItem(HOME_PASS_SETTING, String(!showHomePass())); }
-      catch { showToast('Inställningen kunde inte sparas på den här enheten.'); }
+      catch { showToast(t('Inställningen kunde inte sparas på den här enheten.', "The setting could not be saved on this device.")); }
       const showPass = accountEl('accountShowHomePass');
       if (showPass) showPass.setAttribute('aria-checked', String(showHomePass()));
       renderHomeNextPass();
@@ -7813,7 +7829,7 @@
     accountGateReady = true;
     armSessionExpiryTimer(); // rensar direkt om sessionen redan gått ut
     if (/^#\/(reset|verify)(?:\?|$)/.test(window.location.hash)) handleRoute();
-    renderAccount(accountSession?.token ? 'Inloggad.' : guestMode ? 'Gratis · data sparas lokalt. Exportera som backup.' : '');
+    renderAccount(accountSession?.token ? t('Inloggad.', "Logged in.") : guestMode ? t('Gratis · data sparas lokalt. Exportera som backup.', "Free · Data is saved locally. Export to make a backup.") : '');
     if (!accountSession?.token) return;
     if (accountCooldownMs() > 0) { syncAccount('reconcile'); return; }
     const session = accountSession;
@@ -7834,15 +7850,15 @@
       } catch (error) {
         if (accountSession !== session) return;
         if (error?.status === 401) {
-          clearAccountSession('Sessionen har gått ut. Logga in igen — lokal data finns kvar.');
+          clearAccountSession(t('Sessionen har gått ut. Logga in igen — lokal data finns kvar.', "Your session has expired. Log in again — local data is still available."));
         } else if (error?.status === 429) {
           // Sessionen behålls; synk försöks igen efter cooldown.
-          renderAccount(`För många försök. Synkar igen om ${waitText(accountCooldownMs())} — lokal data finns kvar.`);
+          renderAccount(t(`För många försök. Synkar igen om ${waitText(accountCooldownMs())} — lokal data finns kvar.`, `Too many attempts. Syncing again in ${waitText(accountCooldownMs())} — local data is still available.`));
           window.clearTimeout(accountSyncTimer);
           accountSyncTimer = window.setTimeout(
             () => { syncAccount('reconcile'); }, accountCooldownMs() + 100);
         } else {
-          renderAccount('Inloggad. Kunde inte synka just nu — lokal data finns kvar.');
+          renderAccount(t('Inloggad. Kunde inte synka just nu — lokal data finns kvar.', "Logged in. Could not sync right now — local data is still available."));
         }
       }
     })();
@@ -7878,7 +7894,7 @@
     if (!await saveData()) return;
     render();
     prefillSetsForSelected();
-    showToast('Exempeldata lades till.');
+    showToast(t('Exempeldata lades till.', "Sample data added."));
   });
 
   els.exportBtn?.addEventListener('click', () => {
@@ -7888,7 +7904,7 @@
     try {
       exportData = sanitizeData(data);
     } catch {
-      showToast('Kunde inte exportera datan just nu.');
+      showToast(t('Kunde inte exportera datan just nu.', "Could not export the data right now."));
       return;
     }
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -7900,7 +7916,7 @@
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    showToast('Data exporterades som JSON.');
+    showToast(t('Data exporterades som JSON.', "Data exported as JSON."));
   });
 
   els.importBtn?.addEventListener('click', () => els.importInput?.click());
@@ -7910,7 +7926,7 @@
     if (!file) return;
     try {
       const imported = sanitizeData(JSON.parse(await file.text()));
-      if (!window.confirm('Ersätta all nuvarande Gymlogg-data med den importerade filen?')) return;
+      if (!window.confirm(t('Ersätta all nuvarande Gymlogg-data med den importerade filen?', "Replace all current Gymlogg data with the imported file?"))) return;
       data = imported;
       historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
       if (!await saveData()) return;
@@ -7919,9 +7935,9 @@
       prefillSetsForSelected();
       if (currentView === 'exercise') closeExercise();
       else handleRoute();
-      showToast('Data importerades.');
+      showToast(t('Data importerades.', "Data imported."));
     } catch {
-      showToast('Kunde inte importera filen. Kontrollera att den är giltig Gymlogg-JSON.');
+      showToast(t('Kunde inte importera filen. Kontrollera att den är giltig Gymlogg-JSON.', "Could not import the file. Check that it is valid Gymlogg JSON."));
     } finally {
       els.importInput.value = '';
     }
@@ -7961,7 +7977,7 @@
 
   async function checkForUpdate({ manual = false } = {}) {
     if (!('serviceWorker' in navigator) || !swRegistration) {
-      if (manual) showToast('Uppdatering kräver den installerade HTTPS-versionen av appen.');
+      if (manual) showToast(t('Uppdatering kräver den installerade HTTPS-versionen av appen.', "Updating requires the installed HTTPS version of the app."));
       return;
     }
     try {
@@ -7971,19 +7987,19 @@
         showUpdateBanner();
       } else if (swRegistration.installing) {
         watchInstallingWorker(swRegistration.installing);
-        if (manual) showToast('En uppdatering laddas ned…');
+        if (manual) showToast(t('En uppdatering laddas ned…', "Downloading an update…"));
       } else if (manual) {
-        showToast('Du har senaste versionen.');
+        showToast(t('Du har senaste versionen.', "You have the latest version."));
       }
     } catch {
-      if (manual) showToast('Kunde inte kontrollera uppdateringar just nu.');
+      if (manual) showToast(t('Kunde inte kontrollera uppdateringar just nu.', "Could not check for updates right now."));
     }
   }
 
   els.updateBtn?.addEventListener('click', () => {
     const waitingWorker = swRegistration?.waiting;
     if (!waitingWorker) {
-      showToast('Ingen uppdatering väntar just nu.');
+      showToast(t('Ingen uppdatering väntar just nu.', "No update is currently pending."));
       checkForUpdate({ manual: true });
       return;
     }
@@ -8022,7 +8038,7 @@
       });
       await checkForUpdate();
     } catch {
-      showToast('Uppdateringar kunde inte aktiveras just nu.');
+      showToast(t('Uppdateringar kunde inte aktiveras just nu.', "Could not enable updates right now."));
     }
   }
 

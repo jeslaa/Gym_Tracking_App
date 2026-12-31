@@ -494,3 +494,14 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #phaseFilterDialog .phase-filter-actions .ghost{background:#1d2118!important;border:1px solid #3b4533!important;color:#c5cfba!important}
 @media(min-width:640px){#phaseFilterDialog{margin:auto;border-radius:18px}}
 @media(max-width:350px){#progressSection .phase-chart-panel{padding:9px}#progressSection .phase-period-tabs button{padding-inline:6px!important}#progressSection .phase-point-controls button{width:32px;min-width:32px}}
+
+/* Match the other analysis sections: disclosure indicators on the right. */
+#progressSection #setProgressComparison{padding:0!important;border-radius:12px;background:#151713}
+#progressSection #setProgressComparison>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;padding:12px;min-height:44px;line-height:1.35;cursor:pointer;font-size:14px;font-weight:650}
+#progressSection #setProgressContent{padding:0 12px 12px;min-width:0}
+#progressSection #setProgressComparison>summary::-webkit-details-marker,#progressSection .set-history-details>summary::-webkit-details-marker{display:none}
+#progressSection #setProgressComparison>summary::marker,#progressSection .set-history-details>summary::marker{content:''}
+#progressSection #setProgressComparison>summary::after,#progressSection .set-history-details>summary::after{content:'⌄';flex:none;color:#a6af9b;font-size:17px;line-height:1}
+#progressSection #setProgressComparison[open]>summary::after,#progressSection .set-history-details[open]>summary::after{transform:rotate(180deg)}
+#progressSection .set-history-details>summary{display:flex;align-items:center;justify-content:space-between;list-style:none;gap:8px;min-height:40px}
+#progressSection #setProgressComparison>summary:focus-visible,#progressSection .set-history-details>summary:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px;border-radius:9px}

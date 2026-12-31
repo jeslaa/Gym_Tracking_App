@@ -7,12 +7,14 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const t = globalThis.GymloggI18n?.t || ((sv,en)=>sv);
+  const LOCALE = globalThis.GymloggI18n?.locale || 'sv-SE';
   const TYPES = ['external', 'bodyweight', 'assisted', 'unknown'];
   const METRICS = ['performance', 'weight', 'reps', 'e1rm', 'volume', 'rir'];
   const TYPE_NAMES = {
-    external: 'Extern vikt', bodyweight: 'Kroppsvikt', assisted: 'Assisterad', unknown: 'Ej angiven belastningstyp',
+    external: t("Extern vikt","External weight"), bodyweight: t("Kroppsvikt","Bodyweight"), assisted: t("Assisterad","Assisted"), unknown: t("Ej angiven belastningstyp","Load type not specified"),
   };
-  const NUMBER_FORMAT = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 });
+  const NUMBER_FORMAT = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
   const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   const average = values => values.length ? values.reduce((a,b) => a+b, 0) / values.length : null;
@@ -88,14 +90,14 @@
   function labelMetric(metric, type, adjusted, filters) {
     const repsType = type === 'bodyweight' || type === 'assisted';
     switch (metric) {
-      case 'weight': return {metricLabel:type === 'assisted'?'Assistans':type === 'bodyweight'?'Loggad tillsatsvikt':'Vikt',axisLabel:'kg'};
-      case 'reps': return {metricLabel:'Repetitioner',axisLabel:'reps'};
+      case 'weight': return {metricLabel:type === 'assisted'?t("Assistans","Assistance"):type === 'bodyweight'?t("Loggad tillsatsvikt","Logged added weight"):t("Vikt","Weight"),axisLabel:'kg'};
+      case 'reps': return {metricLabel:t("Repetitioner","Reps"),axisLabel:'reps'};
       case 'rir': return {metricLabel:'RIR',axisLabel:'RIR'};
-      case 'volume': return {metricLabel:filters?.set==='best'?(filters.weight===null?'Total passvolym':'Passvolym vid vald vikt'):'Volym för valda set',axisLabel:'kg × reps'};
-      case 'e1rm': return {metricLabel:adjusted?'Uppskattat 1RM · RIR':'Uppskattat 1RM',axisLabel:'kg'};
+      case 'volume': return {metricLabel:filters?.set==='best'?(filters.weight===null?t("Total passvolym","Total workout volume"):t("Passvolym vid vald vikt","Workout volume at selected weight")):t("Volym för valda set","Volume of selected sets"),axisLabel:'kg × reps'};
+      case 'e1rm': return {metricLabel:adjusted?t("Uppskattat 1RM · RIR","Estimated 1RM · RIR"):t("Uppskattat 1RM","Estimated 1RM"),axisLabel:'kg'};
       default: return repsType
-        ? {metricLabel:adjusted?'Reps + RIR vid samma belastning':'Reps vid samma belastning',axisLabel:'reps'}
-        : {metricLabel:adjusted?'Vikt + reps · RIR':'Vikt + reps',axisLabel:'Prestationsindex'};
+        ? {metricLabel:adjusted?t("Reps + RIR vid samma belastning","Reps + RIR at the same load"):t("Reps vid samma belastning","Reps at the same load"),axisLabel:'reps'}
+        : {metricLabel:adjusted?t("Vikt + reps · RIR","Weight + reps · RIR"):t("Vikt + reps","Weight + reps"),axisLabel:t("Prestationsindex","Performance index")};
     }
   }
   function metricValue(set, filter) {
@@ -123,14 +125,14 @@
     return (type === 'assisted' || type === 'bodyweight') && (filter.metric === 'performance' || filter.metric === 'reps' || filter.metric === 'rir');
   }
   function seriesDescription(set, filter) {
-    if (filter.metric==='volume' && filter.set==='best') return {key:`${set.loadType}:passVolume`,label:'Passvolym'};
+    if (filter.metric==='volume' && filter.set==='best') return {key:`${set.loadType}:passVolume`,label:t("Passvolym","Workout volume")};
     const specific = isWeightSpecificComparison(filter,set.loadType);
     const ordinal = filter.set === 'all' ? set.setIndex : filter.set;
-    let label = ordinal === 'best' ? 'Bästa set' : `Set ${ordinal}`;
+    let label = ordinal === 'best' ? t("Bästa set","Best set") : `Set ${ordinal}`;
     let key = `${set.loadType}:${ordinal}`;
     if (specific) {
       key += `:${set.weight}`;
-      label += ` · ${NUMBER_FORMAT.format(set.weight)} kg${set.loadType==='assisted'?' assistans':''}`;
+      label += ` · ${NUMBER_FORMAT.format(set.weight)} kg${set.loadType==='assisted'?t(" assistans"," assistance"):''}`;
     }
     return {key,label};
   }
@@ -176,11 +178,11 @@
       if (!definitions.has(key)) definitions.set(key,{key,label,direction,byDate:new Map()});
       return definitions.get(key);
     };
-    const weightLabel=type==='assisted'?'Lägsta assistans':type==='bodyweight'?'Högsta loggade tillsatsvikt':type==='unknown'?'Tyngsta loggade vikt':'Tyngsta vikt';
+    const weightLabel=type==='assisted'?t("Lägsta assistans","Lowest assistance"):type==='bodyweight'?t("Högsta loggade tillsatsvikt","Highest recorded added weight"):type==='unknown'?t("Tyngsta loggade vikt","Heaviest recorded weight"):t("Tyngsta vikt","Heaviest weight");
     define('weight',weightLabel,type==='assisted'?'lower':'higher');
-    define('repsAtWeight',selectedWeight===null?'Flest reps vid vald vikt':`Flest reps · ${NUMBER_FORMAT.format(selectedWeight)} kg${type==='assisted'?' assistans':''}`);
-    define('volume',typeof filters.set==='number'||filters.weight!==null?'Högsta volym för valda set':'Högsta passvolym');
-    define('e1rm','Uppskattat 1RM');
+    define('repsAtWeight',selectedWeight===null?t("Flest reps vid vald vikt","Most reps at selected weight"):`${t('Flest reps','Most reps')} · ${NUMBER_FORMAT.format(selectedWeight)} kg${type==='assisted'?t(" assistans"," assistance"):''}`);
+    define('volume',typeof filters.set==='number'||filters.weight!==null?t("Högsta volym för valda set","Highest volume of selected sets"):t("Högsta passvolym","Highest workout volume"));
+    define('e1rm',t("Uppskattat 1RM","Estimated 1RM"));
     for (const count of [5,6,8]) define('rep:'+count,`${count} reps`,type==='assisted'?'lower':'higher');
     const candidate=(def, point, value)=>{
       if (!finite(value)) return;
@@ -193,7 +195,7 @@
         // Bodyweight/unknown only report raw logged load. Assisted lower means less assistance, not more weight.
         candidate(definitions.get('weight'),set,set.weight);
         if (selectedWeight!==null && set.weight===selectedWeight) candidate(definitions.get('repsAtWeight'),set,set.reps);
-        if (allRepWeights && set.weight!==selectedWeight) candidate(define('repsWeight:'+set.weight,`Flest reps · ${NUMBER_FORMAT.format(set.weight)} kg${type==='assisted'?' assistans':''}`),set,set.reps);
+        if (allRepWeights && set.weight!==selectedWeight) candidate(define('repsWeight:'+set.weight,`${t('Flest reps','Most reps')} · ${NUMBER_FORMAT.format(set.weight)} kg${type==='assisted'?t(" assistans"," assistance"):''}`),set,set.reps);
         if (type==='external') {
           candidate(definitions.get('e1rm'),set,estimatedOneRm(set.weight,set.reps));
           volume += set.weight*set.reps;
@@ -251,7 +253,7 @@
       if (w.templateId) templates.set(w.templateId,w.templateName||templates.get(w.templateId)||w.templateId);
       if (w.loadType===f.loadType) for (const set of w.sets) {weights.add(set.weight);options.setCount=Math.max(options.setCount,set.setIndex);}
     }
-    options.templates=[...templates].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,'sv'));
+    options.templates=[...templates].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,LOCALE));
     options.weights=[...weights].sort((a,b)=>a-b);
     const period=normalized.filter(w=>w.loadType===f.loadType&&templateMatches(w,f.templateId)&&dateMatches(w.date,f));
     const periodSets=period.reduce((n,w)=>n+w.sets.length,0);
@@ -303,7 +305,7 @@
         seriesMap.get(key).points.push(set);
       }
     }
-    const series=[...seriesMap.values()].sort((a,b)=>a.label.localeCompare(b.label,'sv',{numeric:true}));
+    const series=[...seriesMap.values()].sort((a,b)=>a.label.localeCompare(b.label,LOCALE,{numeric:true}));
     for (const line of series) line.trend=rollingAverage(line.points,f.trend);
     const changesBySeries=series.map(line=>firstLastComparison(line,f));
     const single=changesBySeries.length===1?changesBySeries[0]:null;

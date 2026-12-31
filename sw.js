@@ -1,5 +1,5 @@
-const CACHE = 'gymlogg-v124';
-const PRECACHE = ['./', 'index.html', 'styles.css?v=124', 'mobile.css?v=124', 'auth.css?v=124', 'analysis-engine.js?v=124', 'app.js?v=124', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'gymlogg-v125';
+const PRECACHE = ['./', 'index.html', 'styles.css?v=125', 'mobile.css?v=125', 'auth.css?v=125', 'language.css?v=125', 'i18n.js?v=125', 'analysis-engine.js?v=125', 'app.js?v=125', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // Kontrollerad uppdatering: vänta tills appen ber den nya versionen ta över.
