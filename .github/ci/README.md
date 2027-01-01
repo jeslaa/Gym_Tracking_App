@@ -37,3 +37,6 @@ Documentation:
 - https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
 - https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/
 - https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+
+### Completed-set logging (2.1)
+`completed-sets-ui.cjs` uses real local IndexedDB in a synthetic guest profile at 320/360/390/430 px in Swedish and English. It checks untouched prefills, zero completed sets, invalid checked versus unchecked rows, actual optional RIR/rest, notes, removal/undo, reopening a durable staged exercise after reload, cancellation and final history. Unchecked sets are excluded only in the active template quick-log flow. The current exercise's unsaved DOM edits are not yet crash-recovered (roadmap 2.6).
