@@ -1,0 +1,71 @@
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const root=require('./root.cjs');
+const A=require(path.join(root,'analysis-engine.js'));
+const P=require(path.join(root,'analysis-phase2-engine.js'));
+const O=require(path.join(root,'analysis-overview.js'));
+const T=require(path.join(root,'training-period-engine.js'));
+const markers=[
+ {id:'m1',date:'2026-01-19',type:'technique',note:'Djupare ROM'},
+ {id:'m2',date:'2026-01-19',type:'foot'},
+ {id:'m3',date:'2026-02-05',type:'machine'},
+];
+const exercise={id:'leg',name:'Leg press',muscle:'Ben',loadType:'external',executionMarkers:markers};
+const S=(weight,reps=8,rir=1)=>({weight,reps,rir,restSeconds:180});
+const W=(id,date,weight,reps=8,extra={})=>({id,date,exerciseId:'leg',templateId:'lower',templateName:'Lower A',loadType:'external',sets:[S(weight,reps),S(weight,reps-2,0)],...extra});
+const workouts=[W('old1','2026-01-05',255),W('old2','2026-01-12',265),W('first','2026-01-19',210),W('next','2026-01-21',215),W('last','2026-01-26',220)];
+const data={exercises:[exercise],workouts,templates:[{id:'lower',name:'Lower A',exerciseIds:['leg']}],trainingPhases:[{id:'a',name:'Before',startDate:'2026-01-01',endDate:'2026-01-18'},{id:'b',name:'After',startDate:'2026-01-19',endDate:'2026-01-31'}]};
+const original=JSON.stringify(data);
+const build=(filters={},now='2026-01-31',ex=exercise,logs=workouts)=>A.buildAnalysis({exercise:ex,workouts:logs,now,filters:{metric:'weight',loadType:'external',...filters}});
+assert.equal(A.executionSegment(exercise,'2026-01-18'),'');
+assert.equal(A.executionSegment(exercise,'2026-01-19'),'2026-01-19');
+assert.equal(A.executionMarker(exercise,'2026-01-19').id,'m2');
+assert.equal(A.executionMarker({executionMarkers:[{...markers[0],id:'a'},{...markers[0],id:'Z'}]},'2026-01-19').id,'a');
+assert.equal(A.executionMarker(exercise,'2026-01-18'),null);
+assert.equal(A.executionSegment({executionMarkers:[...markers,{id:'bad',date:'2026-02-30',type:'technique'},{id:'bad2',date:'2026-01-25',type:'x'}]},'2026-02-28'),'2026-02-05');
+assert.equal(A.executionSegment({executionMarkers:[markers[2],markers[0],markers[1]]},'2026-01-26'),'2026-01-19');
+const a=A.bestSetForWorkout(workouts[1],exercise),b=A.bestSetForWorkout(workouts[2],exercise),c=A.bestSetForWorkout(workouts[3],exercise);
+assert.equal(A.comparisonReason(a,b),'different-execution');assert.equal(A.comparisonReason(a,b,{exercise}),'different-execution');assert.equal(A.comparisonReason(b,c,{exercise}),null);
+let r=build({trend:3});
+assert.equal(r.series.length,2);
+assert.equal(new Set(r.series.map(l=>l.contextKey)).size,1);assert.equal(new Set(r.series.map(l=>l.key)).size,2);
+const earlier=r.series.find(l=>l.executionSegment===''),later=r.series.find(l=>l.executionSegment==='2026-01-19');
+assert.deepEqual(earlier.points.map(p=>p.weight),[255,265]);assert.deepEqual(later.points.map(p=>p.weight),[210,215,220]);
+assert.equal(earlier.trend.length,0);assert.equal(later.trend.length,1);assert.equal(later.trend[0].value,215);
+assert.equal(r.coverage.totalWorkouts,5);assert.equal(r.coverage.comparableWorkouts,5);
+assert.equal(r.execution.segmentCount,2);assert.equal(r.execution.activeSegment,'2026-01-19');assert.equal(r.execution.hasDataInActiveSegment,true);
+assert.equal(r.stats.first.weight,210);assert.equal(r.stats.last.weight,220);assert.equal(r.stats.weightChange,10);assert.equal(r.stats.analysisWorkouts,3);assert.equal(r.stats.avgWeight,215);
+assert.equal(r.records.heaviest.weight,220);assert.equal(r.records.categories.find(x=>x.key==='weight').count,2);
+assert.deepEqual(r.records.categories.find(x=>x.key==='weight').history.map(x=>[x.weight,x.baseline]),[[210,true],[215,false],[220,false]]);
+r=build({executionSince:'2026-01-19'});assert.equal(r.series.length,1);assert.equal(r.coverage.totalWorkouts,3);assert.equal(r.stats.weightChange,10);
+r=build({executionSince:'2026-01-19',from:'2026-01-21'});assert.equal(r.coverage.totalWorkouts,2);assert.equal(r.stats.first.weight,215);
+r=build({executionSince:'2026-01-19',to:'2026-01-18'});assert.equal(r.series.length,0);assert.equal(r.stats.analysisWorkouts,0);assert.equal(r.records.heaviest,null);
+r=build({to:'2026-01-18'});assert.equal(r.execution.activeSegment,'');assert.equal(r.records.heaviest.weight,265);assert.equal(r.stats.weightChange,10);
+r=build({},'2026-02-05');assert.equal(r.series.length,2);assert.equal(r.execution.activeSegment,'2026-02-05');assert.equal(r.execution.hasDataInActiveSegment,false);assert.equal(r.stats.first,null);assert.equal(r.stats.weightChange,null);assert.equal(r.records.heaviest,null);
+r=build({executionSince:'2026-02-05'},'2026-02-05');assert.equal(r.series.length,0);assert.equal(r.coverage.totalWorkouts,0);
+// Empty marks behave identically; historical performance legitimately rejoins after a user deletes a marker.
+const removed={...exercise,executionMarkers:[]};
+r=build({},'2026-01-31',removed);assert.equal(r.series.length,1);assert.equal(r.stats.weightChange,-35);
+assert.deepEqual(A.summaryPoints({exercise,workouts}).map(p=>p.weight),[210,215,220]);
+const events=A.recordEventsByWorkout({exercise,workouts,now:'2026-01-31'});
+assert.equal(events.has('old1'),false);assert.equal(events.has('first'),false);assert.ok(events.get('old2').some(x=>x.category==='weight'));assert.ok(events.get('next').some(x=>x.category==='weight'));
+const historical=P.progressionRows({data,from:'2026-01-01',to:'2026-01-19'})[0];assert.equal(historical.latest.weight,210);assert.equal(historical.previous,null);assert.equal(historical.previousReason,'different-execution');assert.equal(historical.observationCount,1);assert.equal(historical.changePct,null);assert.equal(historical.previousRaw.weight,265);
+const progression=P.progressionRows({data,from:'2026-01-01',to:'2026-01-31'})[0];assert.equal(progression.previous.weight,215);assert.equal(progression.first.weight,210);assert.equal(progression.observationCount,3);
+const ov=O.calculate({data,range:{from:'2026-01-19',to:'2026-01-19'},now:'2026-01-19'});assert.equal(ov.progression.items[0].previous,null);assert.equal(ov.progression.items[0].change,null);assert.equal(ov.pr.latest,null);
+// Same exact load and set before vs after technique change must not form one set analysis history.
+const afterLast=O.calculate({data,range:{from:'2026-01-01',to:'2026-02-05'},now:'2026-02-05'}).progression.items[0];
+assert.equal(afterLast.latest.weight,220);assert.equal(afterLast.executionPending,true);assert.equal(afterLast.previous,null);assert.equal(afterLast.change,null);
+const afterLastRow=P.progressionRows({data,from:'2026-01-01',to:'2026-02-05'})[0];
+assert.equal(afterLastRow.latest.weight,220);assert.equal(afterLastRow.executionPending,true);assert.equal(afterLastRow.previous,null);assert.equal(afterLastRow.changePct,null);assert.equal(afterLastRow.trend.length,0);
+const setData={...data,workouts:[W('s1','2026-01-12',210,10),W('s2','2026-01-19',210,8),W('s3','2026-01-25',210,9)]};
+const sets=P.setAnalysis({data:setData,exerciseId:'leg',from:'2026-01-01',to:'2026-01-31',weight:210});
+assert.equal(sets.history.executionSegment,'2026-01-19');assert.deepEqual(sets.history.points.map(p=>p.workoutId),['s2','s3']);assert.equal(sets.history.comparisonCount,2);
+const phaseArgs={data,phaseAId:'a',phaseBId:'b',exerciseId:'leg',now:'2026-01-31',metric:'weight',reps:8,templateId:'lower'};
+let p=T.compare(phaseArgs);
+assert.equal(p.performance.a.last.weight,265);assert.equal(p.performance.b.last.weight,220);assert.equal(p.performance.comparison.reasonCode,'different-execution');assert.equal(p.performance.comparison.comparable,false);assert.equal(p.performance.comparison.absoluteChange,null);assert.equal(p.performance.comparison.changePct,null);
+p=T.compare({...phaseArgs,a:{from:'2026-01-19',to:'2026-01-21'},b:{from:'2026-01-22',to:'2026-01-31'}});assert.equal(p.performance.comparison.comparable,true);assert.equal(p.performance.comparison.absoluteChange,5);
+p=T.compare({...phaseArgs,a:{from:'2026-01-01',to:'2026-01-31'},trend:3});assert.equal(p.performance.a.segmentCount,2);assert.equal(p.performance.a.avgValue,null);assert.equal(p.performance.a.points.length,5);assert.equal(p.performance.a.trend.length,1);assert.equal(p.performance.a.trend[0].value,215);assert.equal(p.a.sets,10);
+const simple=P.periodCompare({data,a:{from:'2026-01-01',to:'2026-01-18'},b:{from:'2026-01-19',to:'2026-01-31'},exerciseId:'leg',now:'2026-01-31'});assert.equal(simple.comparison.reasonCode,'different-execution');assert.equal(simple.comparison.changePct,null);
+assert.equal(JSON.stringify(data),original);
+console.log('PASS execution markers: inclusive date, same date boundary, invalid marker safety, graph/genuine trend splits, same-context comparisons, active segment stats/PR, marker with no subsequent data, filter intersection, deletion, historical raw, dashboard, set analysis, period comparisons and unchanged data');

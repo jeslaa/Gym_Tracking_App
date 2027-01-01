@@ -71,10 +71,10 @@
   const realDelta=(c,n,metric)=>!finite(n)?'–':(n>0?'+':n<0?'−':'')+num(c,Math.abs(n),2)+(metric==='weight'?' kg':' '+t(c,Math.abs(n)===1?'rep':'reps',Math.abs(n)===1?'rep':'reps'));
   function performanceCard(c,r,p,key){
     const name=phaseName(c,r,key),first=p?.first,last=p?.last,n=p?.count||0;
-    const valid=n>=2&&r.performance.loadType!=='unknown';
+    const valid=n>=2&&r.performance.loadType!=='unknown'&&first?.executionSegment===last?.executionSegment;
     const delta=valid?realDelta(c,last.value-first.value,r.performance.metric):'–';
     const actual=(caption,x)=>'<div class="pc-actual"><small>'+esc(caption)+'</small><strong>'+esc(raw(c,x))+'</strong>'+(x?'<small>'+esc(date(c,x.date)+(finite(x.rir)?' · RIR '+num(c,x.rir):''))+'</small>':'')+'</div>';
-    return '<div class="pc-perf-card"><strong class="pc-phase-name pc-'+key+'">'+esc(name)+'</strong><span class="pc-delta">'+esc(delta)+'</span><small>'+labelPointCount(c,n)+'</small>'+
+    return '<div class="pc-perf-card"><strong class="pc-phase-name pc-'+key+'">'+esc(name)+'</strong><span class="pc-delta">'+esc(delta)+'</span><small>'+(n>=2&&!valid?title(c,'Olika utföranden','Different execution'):labelPointCount(c,n))+'</small>'+
       (n?actual(n===1?t(c,'Enda matchning','Only match'):t(c,'Första matchning','First match'),first)+(n>1?actual(t(c,'Senaste matchning','Latest match'),last):''):'<p class="pc-muted">'+title(c,'Inga matchande set','No matching sets')+'</p>')+
       '<small class="pc-coverage">'+num(c,n,0)+' / '+num(c,p?.eligibleCount||0,0)+' '+title(c,'matchande loggningar','matching logs')+'</small></div>';
   }
@@ -91,8 +91,12 @@
     const xy=(point,phase,i)=>[L+Math.min(1,Math.max(0,rel(point,phase,i)/span))*(W-L-R),T+(max-point.value)/(max-min)*(H-T-B)];
     const sample=rows=>rows; // the engine already preserves extrema while bounding plot points
     function line(rows,phase,key){
-      const ps=sample(rows).map((point,i)=>xy(point,phase,i));
-      return '<g class="pc-line-'+key+'">'+(ps.length>1?'<polyline points="'+ps.map(([x,y])=>x.toFixed(2)+','+y.toFixed(2)).join(' ')+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"'+(key==='a'?' stroke-dasharray="4 3"':'')+'/>':'')+ps.map(([x,y])=>'<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="2.8" fill="currentColor"/>').join('')+'</g>';
+      const groups=new Map();
+      for(const point of sample(rows)){const segment=point.executionSegment||'';if(!groups.has(segment))groups.set(segment,[]);groups.get(segment).push(point);}
+      return '<g class="pc-line-'+key+'">'+[...groups.values()].map(group=>{
+        const ps=group.map((point,i)=>xy(point,phase,i));
+        return (ps.length>1?'<polyline points="'+ps.map(([x,y])=>x.toFixed(2)+','+y.toFixed(2)).join(' ')+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"'+(key==='a'?' stroke-dasharray="4 3"':'')+'/>':'')+ps.map(([x,y])=>'<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="2.8" fill="currentColor"/>').join('');
+      }).join('')+'</g>';
     }
     const grid=[max,(min+max)/2,min].map(n=>{const y=T+(max-n)/(max-min)*(H-T-B);return '<path d="M'+L+' '+y+'H'+(W-R)+'" stroke="#343a2e" stroke-dasharray="3 4"/><text x="'+(L-5)+'" y="'+y+'" text-anchor="end" dominant-baseline="middle">'+esc(num(c,n,1))+'</text>';}).join('');
     return '<div class="pc-chart"><p class="pc-chart-title">'+esc(p.axisLabel||p.metricLabel||t(c,'Registrerad prestation','Recorded performance'))+'</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+title(c,'Registrerade set i båda perioderna på gemensam skala','Recorded sets in both periods on a shared scale')+'">'+grid+line(a,r.a,'a')+line(b,r.b,'b')+'<text x="'+L+'" y="'+(H-5)+'" text-anchor="start">'+title(c,'Start','Start')+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end">'+esc(num(c,span+1,0)+' '+t(c,'dagar','days'))+'</text></svg><p class="pc-legend"><span class="pc-a"><i></i> '+esc(phaseName(c,r,'a'))+'</span><span class="pc-b"><i></i> '+esc(phaseName(c,r,'b'))+'</span><span>'+title(c,'Dagar sedan periodstart','Days since phase start')+'</span></p></div>';
@@ -127,11 +131,12 @@
     const lastDelta=valid?realDelta(c,comp.absoluteChange,p.metric):'–';
     const actual='<div class="pc-perf-grid">'+performanceCard(c,r,p.a,'a')+performanceCard(c,r,p.b,'b')+'</div>'+
       '<div class="pc-comparison"><strong>'+title(c,'Senaste matchade','Latest matched')+': '+esc(lastDelta)+'</strong><small>'+esc(phaseName(c,r,'b')+' '+t(c,'mot','vs')+' '+phaseName(c,r,'a'))+'</small></div>';
-    const notes=(p.loadType==='unknown'?empty(c,'Belastningstyp saknas. Ingen direkt jämförelse.','Load type is unspecified. No direct comparison.'):comp.reasonCode==='missing'?empty(c,'Det saknas matchande set i en av faserna. Ändra filtret om du vill.','Matching sets are missing in one phase. Change the filter if needed.'):'')+
+    const notes=(p.loadType==='unknown'?empty(c,'Belastningstyp saknas. Ingen direkt jämförelse.','Load type is unspecified. No direct comparison.'):comp.reasonCode==='different-execution'?empty(c,'Utförandet har ändrats. Ingen direkt jämförelse.','Execution changed. No direct comparison.'):comp.reasonCode==='missing'?empty(c,'Det saknas matchande set i en av faserna. Ändra filtret om du vill.','Matching sets are missing in one phase. Change the filter if needed.'):'')+
+      ((p.a?.segmentCount>1||p.b?.segmentCount>1)?empty(c,'Grafen visar olika utföranden som separata linjer. Utveckling mellan dem beräknas inte.','The chart shows different execution segments as separate lines. Change across them is not calculated.'):'')+
       (s.template==='all'&&p.templateId?empty(c,'Jämför endast samma mall: '+nameFor(p.templateId)+'.','Comparing within one template: '+nameFor(p.templateId)+'.'):'')+
       (((p.a?.unknownCount||0)+(p.b?.unknownCount||0))?empty(c,'Äldre loggar utan belastningstyp ingår inte i prestationsjämförelsen.','Older logs without a recorded load type are excluded from performance comparison.'):'');
     return head+actual+notes+detail(c,s,'graph',t(c,'Visa graf','Show chart'),'',()=>seriesGraph(c,r))+
-      detail(c,s,'method',t(c,'Så jämförs prestation','How performance is compared'),'',()=>empty(c,'Samma övning, passmall, sparad belastningstyp och valt seturval: jämför vid exakt samma reps eller registrerade vikt. Första och sista matchningen ligger i respektive fas. RIR är faktisk kontext när loggat; skillnader är inte en styrkepoäng. Täckningen avser loggningar med vald mall, belastningstyp och seturval.','Same exercise, workout template, recorded load type and selected set: compare at the exact same reps or recorded load. First and last matches are within each phase. RIR is recorded context, not a strength score. Coverage is logs matching the selected template, load type and set selection.'));
+      detail(c,s,'method',t(c,'Så jämförs prestation','How performance is compared'),'',()=>empty(c,'Samma övning, utförande, passmall, sparad belastningstyp och valt seturval: jämför vid exakt samma reps eller registrerade vikt. Första och sista matchningen ligger i respektive fas. RIR är faktisk kontext när loggat; skillnader är inte en styrkepoäng. Täckningen avser loggningar med vald mall, belastningstyp och seturval.','Same exercise, execution, workout template, recorded load type and selected set: compare at the exact same reps or recorded load. First and last matches are within each phase. RIR is recorded context, not a strength score. Coverage is logs matching the selected template, load type and set selection.'));
   }
   const noData=(c,n,test)=>test?num(c,n):'–';
   function volume(c,r){

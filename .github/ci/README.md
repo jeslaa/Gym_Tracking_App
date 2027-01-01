@@ -60,3 +60,5 @@ The strict comparison policy treats legacy missing or explicitly unknown histori
 ### Execution change markers (schema 9)
 
 `worker-schema9.mjs` covers optional per-exercise marker history, bounded canonical validation, explicit empty-array deletion, omission preservation by stable exercise ID, older schema write/restore compatibility, v8 weight-step authority, authenticated exact v9 restore, encrypted revisions and conflict handling. D1 schema unchanged: the field is inside the existing encrypted sync payload. Deploy the Worker first.
+
+`execution-markers-engine.cjs` verifies dated inclusive boundaries for comparable sets, graphs, trends, records, dashboard, period comparison, no post-marker data and raw history preservation. `execution-markers-ui.cjs`, `execution-markers-details-ui.cjs` validate split and filtered chart, optional marker CRUD/undo, pagination, period/set views, SV/EN at 320/360/390/430 px. `execution-marker-sync-ui.cjs` exercises real encrypted Worker and two browsers, compact storage, legacy hydration, rollback, stale tabs, JSON import/export and duplication.

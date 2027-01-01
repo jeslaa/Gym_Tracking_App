@@ -965,3 +965,45 @@ body #quickLogDraftStatus[hidden]{display:none!important}
 #progressSection .phase-coverage-sets{text-align:right;display:grid;gap:6px}
 #progressSection .phase-coverage-more{min-height:44px;width:100%;margin-top:5px}
 #progressSection .set-comparison-explanation{font-size:12px;line-height:1.45}
+
+/* Fas 3.2: användarens valfria utförandemarkeringar. Samma befintliga graf,
+   samma axlar och sparade mätpunkter; jämförelselinjer bryts vid datumgränser. */
+#progressSection .phase-marker-control{display:flex;align-items:center;justify-content:space-between;gap:7px;margin:6px 0 8px;min-width:0}
+#progressSection .phase-marker-control p{margin:0;display:grid;gap:3px;min-width:0;font-size:12px;color:var(--gl-muted);line-height:1.35;overflow-wrap:anywhere}
+#progressSection .phase-marker-control strong{display:block;color:#90b7ff;font-size:12px}
+#progressSection .phase-marker-control button{min-height:44px!important;padding:7px 10px!important;flex:0 0 auto;font-size:12px!important;font-weight:650;white-space:nowrap;box-shadow:none!important}
+#progressSection .phase-marker-control button[aria-pressed=true]{color:var(--gl-primary)!important;border-color:#53692f!important;background:#26331a!important}
+#progressSection .phase-marker-disclosure{min-width:0;border-top:1px solid #34382f;padding-top:5px;margin-top:8px}
+#progressSection .phase-marker-disclosure>summary{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;align-items:center;gap:6px;min-height:44px;color:var(--gl-text);font-weight:650;font-size:13px;list-style:none;cursor:pointer;overflow-wrap:anywhere}
+#progressSection .phase-marker-disclosure>summary::-webkit-details-marker,#progressSection .phase-marker-disclosure>summary::marker{display:none;content:''}
+#progressSection .phase-marker-disclosure>summary small{font-weight:500;color:var(--gl-muted);font-size:12px;text-align:right}
+#progressSection .phase-marker-chevron{display:block;width:18px!important;height:18px!important;min-width:18px;justify-self:center;align-self:center;stroke:var(--gl-muted);margin:0}
+#progressSection .phase-marker-disclosure[open]>summary .phase-marker-chevron{transform:rotate(180deg);stroke:var(--gl-primary)}
+#progressSection .phase-marker-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0 10px;font-size:13px;border-top:1px solid #30362a}
+#progressSection .phase-marker-entry p{margin:4px 0 0;color:var(--gl-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+#progressSection .phase-marker-entry strong{overflow-wrap:anywhere}
+#progressSection .phase-marker-entry button{min-height:44px!important;min-width:44px!important;font-size:12px!important;padding:8px 12px!important;box-shadow:none!important}
+#progressSection .phase-marker-add{width:100%;min-height:44px!important;border:1px solid #53692f!important;color:var(--gl-primary)!important;background:#26331a!important;font-size:13px!important;box-shadow:none!important}
+#progressSection #exerciseMarkerPager button{min-height:44px!important;min-width:44px!important}
+#progressSection .phase-graph .phase-execution-marker-date{fill:#90b7ff;font-size:11px}
+#progressSection .phase-graph .phase-execution-marker-line{stroke:#90b7ff;stroke-width:1.4;stroke-dasharray:4 4;opacity:.8}
+#exerciseMarkerDialog{margin:auto auto 0;padding:0;width:min(100%,480px);max-width:100%;max-height:min(94dvh,820px);color:var(--gl-text);background:#151713;border:1px solid #394234;border-radius:21px 21px 0 0;overflow:auto;overscroll-behavior:contain}
+#exerciseMarkerDialog:not([open]){display:none!important}
+#exerciseMarkerDialog::backdrop{background:rgb(0 0 0/.72)}
+#exerciseMarkerDialog .phase-marker-dialog-inner{padding:11px 16px max(16px,env(safe-area-inset-bottom));min-width:0;display:grid;gap:10px}
+#exerciseMarkerDialog .phase-marker-handle{width:42px;height:4px;background:#555e4d;border-radius:3px;margin:0 auto 3px}
+#exerciseMarkerDialog .phase-marker-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+body #exerciseMarkerDialog #exerciseMarkerDialogTitle{font-size:21px!important;line-height:1.2!important;margin:0!important;color:var(--gl-text);overflow-wrap:anywhere}
+#exerciseMarkerDialog #exerciseMarkerClose{display:grid!important;place-items:center!important;flex:none;min-width:44px;min-height:44px!important;padding:0!important;font-size:23px!important;background:#20251b!important;border:1px solid #394232!important;border-radius:11px!important;box-shadow:none!important}
+#exerciseMarkerDialog .phase-marker-explain{margin:0;font-size:13px;line-height:1.45;color:var(--gl-muted);overflow-wrap:anywhere}
+#exerciseMarkerDialog #exerciseMarkerForm{display:grid;gap:12px;min-width:0}
+#exerciseMarkerDialog label{display:grid;gap:5px;font-size:13px;color:var(--gl-muted);min-width:0;line-height:1.4}
+#exerciseMarkerDialog select,#exerciseMarkerDialog input[type=date],#exerciseMarkerDialog textarea{font:inherit!important;font-size:16px!important;width:100%;max-width:100%;min-width:0;min-height:44px!important;background:#10130e!important;border:1px solid #3b4533!important;color:var(--gl-text)!important;border-radius:9px!important;padding:9px 10px!important;box-shadow:none!important;color-scheme:dark;box-sizing:border-box}
+#exerciseMarkerDialog textarea{min-height:80px!important;resize:vertical;font-size:14px!important}
+#exerciseMarkerDialog #exerciseMarkerError{margin:0;color:var(--gl-danger,#ff9d8a);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#exerciseMarkerDialog #exerciseMarkerError:empty{display:none}
+#exerciseMarkerDialog #exerciseMarkerDelete{min-height:44px!important;width:100%;box-shadow:none!important}
+#exerciseMarkerDialog .phase-marker-dialog-actions{display:grid;grid-template-columns:1fr 2fr;gap:7px;min-width:0;background:#151713}
+#exerciseMarkerDialog .phase-marker-dialog-actions button{min-height:48px!important;border-radius:10px!important;font-size:13px!important;font-weight:650;box-shadow:none!important}
+#exerciseMarkerDialog button:focus-visible,#exerciseMarkerDialog input:focus-visible,#exerciseMarkerDialog select:focus-visible,#exerciseMarkerDialog textarea:focus-visible{outline:2px solid var(--gl-primary);outline-offset:2px}
+@media(min-width:640px){#exerciseMarkerDialog{margin:auto;border-radius:18px}}

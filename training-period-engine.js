@@ -100,7 +100,7 @@
   }
   function pointOf(workout,set,index,exercise){
     const loadType=A.effectiveLoadType(workout,exercise);
-    return {date:workout.date,exerciseId:workout.exerciseId,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:Number.isInteger(set.restSeconds)&&set.restSeconds>=0&&set.restSeconds<=86400?set.restSeconds:null,setIndex:index+1,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value:A.rawPerformance(set,loadType)};
+    return {date:workout.date,exerciseId:workout.exerciseId,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:Number.isInteger(set.restSeconds)&&set.restSeconds>=0&&set.restSeconds<=86400?set.restSeconds:null,setIndex:index+1,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,executionSegment:A.executionSegment(exercise,workout.date),value:A.rawPerformance(set,loadType)};
   }
   function validPoints(workouts,exercise,ordinal){
     const out=[];for(const workout of workouts){
@@ -118,6 +118,7 @@
   }
   function simplify(points,max=160){
     if(points.length<=max)return points.slice();
+    if(max<3)return [points[0],points.at(-1)];
     const output=[points[0]],mid=points.slice(1,-1),groups=Math.floor((max-2)/2);
     for(let i=0;i<groups;i++){
       const start=Math.floor(i*mid.length/groups),end=Math.floor((i+1)*mid.length/groups);if(start>=end)continue;
@@ -183,16 +184,22 @@
       }
       points.sort((a,b)=>a.date.localeCompare(b.date)||a.setIndex-b.setIndex);
       const first=points[0]||null,last=points.at(-1)||null;
-      const trend=trendPoints(points,window);
-      return {first,last,representative:last,count:points.length,points,plotPoints:simplify(points),trend,plotTrend:simplify(trend),avgValue:average(points.map(p=>p.value)),eligibleCount:typeRows.length,filteredWorkouts:all.length,unknownCount:all.filter(entry=>entry.points.some(p=>p.loadType==='unknown')).length,candidateSetCount,coverage:typeRows.length?points.length/typeRows.length:null};
+      const segments=new Map();
+      for(const point of points){if(!segments.has(point.executionSegment))segments.set(point.executionSegment,[]);segments.get(point.executionSegment).push(point);}
+      const groups=[...segments.values()],segmentCount=groups.length,plotBudget=Math.max(2,Math.floor(160/Math.max(1,segmentCount)));
+      const plotPoints=groups.flatMap(group=>simplify(group,plotBudget));
+      const trend=groups.flatMap(group=>trendPoints(group,window).map(point=>({...point,executionSegment:group[0].executionSegment})));
+      const plotTrend=groups.flatMap(group=>simplify(trend.filter(p=>p.executionSegment===group[0].executionSegment),plotBudget));
+      const activeSegment=A.executionSegment(exercise,span.to);
+      return {first,last,representative:last,count:points.length,points,plotPoints,trend,plotTrend,segmentCount,activeSegment,avgValue:segmentCount<=1?average(points.map(p=>p.value)):null,eligibleCount:typeRows.length,filteredWorkouts:all.length,unknownCount:all.filter(entry=>entry.points.some(p=>p.loadType==='unknown')).length,candidateSetCount,coverage:typeRows.length?points.length/typeRows.length:null};
     }
     const a=summarize(allA,spanA),b=summarize(allB,spanB),l=a.representative,r=b.representative;
     let reasonCode=null,reason=null,changePct=null;
-    const contextReason=A.comparisonReason(l,r,{sameOrdinal:ordinal!=='best',sameLoad:mode==='reps'});
+    const contextReason=A.comparisonReason(l,r,{sameOrdinal:ordinal!=='best',sameLoad:mode==='reps',exercise});
     const comparable=contextReason===null&&(mode!=='weight'||l.reps===r.reps);
     if(type==='unknown'&&(flat.length>0)){reasonCode='unknown-load-type';reason=t('Belastningstyp saknas. Ingen jämförbar prestation kan visas.','Load type not specified. No comparable performance can be shown.');}
     else if(!l||!r){reasonCode='missing';reason=t('Saknar jämförbara observationer i en period.','Comparable observations are missing from one period.');}
-    else if(!comparable){reasonCode=contextReason||'incomparable';reason=t('Olika belastning eller repsantal kan inte jämföras direkt.','Different loads or rep counts cannot be compared directly.');}
+    else if(!comparable){reasonCode=contextReason||'incomparable';reason=reasonCode==='different-execution'?t('Utförandet har ändrats. Prestationerna jämförs separat.','Execution changed. Performances are compared separately.'):t('Olika belastning eller repsantal kan inte jämföras direkt.','Different loads or rep counts cannot be compared directly.');}
     else if(!num(l.value)||l.value<=0){reasonCode='invalid-baseline';reason=t('Procentuell förändring saknar giltigt utgångsvärde.','Percentage change has no valid baseline.');}
     else changePct=(r.value-l.value)/l.value*100;
     const values=[...a.points,...b.points].map(p=>p.value),rawMin=values.length?values.reduce((min,x)=>Math.min(min,x),Infinity):null,rawMax=values.length?values.reduce((max,x)=>Math.max(max,x),-Infinity):null;
