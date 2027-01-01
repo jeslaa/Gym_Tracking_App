@@ -1,7 +1,7 @@
 import {makeWorker,randomPassword} from './worker-harness.mjs';import {randomUUID} from 'node:crypto';import assert from 'node:assert/strict';
 const harness=makeWorker();
 try{const {send,messages,sqlite}=harness;const post=(path,body,token)=>send(path,{method:'POST',body,token});const email=randomUUID()+'@example.invalid',password=randomPassword();assert.equal((await post('/auth/register',{email,password})).status,202);assert.equal((await post('/auth/verify/confirm',{token:messages[0].textContent.match(/token=([\w-]+)/)[1]})).status,200);const token=(await post('/auth/login',{email,password})).data.token;
-assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'7');
+assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'8');
 const now='2026-12-30T00:00:00.000Z';const plan={id:'p',activity:'other',weekdays:[0,6],templateIds:['deleted-template'],customName:' custom ',speedKmh:0,createdAt:now,updatedAt:now};const entry={id:'c',date:'2026-12-30',activity:'bike',durationMinutes:1,planId:'p',templateId:'deleted-template',templateName:' Historical ',createdAt:now,updatedAt:now};
 const value={exercises:[],workouts:[],templates:[],activeTemplateSession:null,selectedExerciseId:null,bodyWeights:[],trainingPhases:[{id:'p1',name:'Bulk',startDate:'2026-01-01',createdAt:now,updatedAt:now}],cardioEntries:[entry,{...entry,id:'c2'}],cardioPlans:[plan,{...plan,id:'p2',activity:'bike',customName:undefined,durationMinutes:1440,weekdays:[]}]};
 const sync=(data,baseRevision,version=6)=>send('/sync',{method:'PUT',body:{data,baseRevision,...(version===null?{}:{dataSchemaVersion:version})},token});const get=async()=>(await send('/sync',{token})).data.data;const copy=structuredClone;

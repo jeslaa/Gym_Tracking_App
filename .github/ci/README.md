@@ -40,3 +40,6 @@ Documentation:
 
 ### Completed-set logging (2.1)
 `completed-sets-ui.cjs` uses real local IndexedDB in a synthetic guest profile at 320/360/390/430 px in Swedish and English. It checks untouched prefills, zero completed sets, invalid checked versus unchecked rows, actual optional RIR/rest, notes, removal/undo, reopening a durable staged exercise after reload, cancellation and final history. Unchecked sets are excluded only in the active template quick-log flow. The current exercise's unsaved DOM edits are not yet crash-recovered (roadmap 2.6).
+
+### Exercise weight steps (schema 8)
+`worker-schema8.mjs` validates the optional `exercise.weightStepKg` field (0.01–2000 kg, at most two decimal places). An explicit `null` resets to the default; omission preserves the prior preference for the same stable exercise ID. Schemas 1–7 and unknown declarations cannot overwrite or erase it. Deleted IDs are not recreated. v8 also retains existing v7 authority over older fields. The test verifies actual encrypted revision frames, revision conflict and authenticated restoration. The D1 schema is unchanged because this is an optional field inside the existing encrypted JSON sync payload; deploy the Worker before a schema-8-writing client.
