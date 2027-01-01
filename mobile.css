@@ -695,3 +695,106 @@ body #templateRunView .template-run-actions{margin-top:4px!important}
 @media (min-width:371px){
   body #quickLogDialog #quickLogSets .set-row :is(.weight,.reps){font-size:18px!important}
 }
+
+/* Roadmap 1.3: user-approved set layout A and template layout B.
+   Preserve existing controls, event handlers, set order and data semantics.
+   The 44px touch targets are real boxes (not overlapping pseudo hit areas). */
+body :is(#quickLogSets,#editWorkoutSets,#setsContainer) .set-rir-label .set-rir{
+  height:var(--gl-touch)!important;min-height:var(--gl-touch)!important
+}
+body :is(#quickLogSets,#editWorkoutSets,#setsContainer) .set-rest-details summary{
+  display:flex;align-items:center;min-height:var(--gl-touch)!important;padding:4px 0!important;gap:6px;line-height:1.2!important
+}
+body :is(#quickLogSets,#editWorkoutSets,#setsContainer) .set-rest-details summary::before{
+  content:'›';font-size:17px;flex-shrink:0
+}
+body :is(#quickLogSets,#editWorkoutSets,#setsContainer) .set-rest-details[open] summary::before{transform:rotate(90deg)}
+body :is(#quickLogSets,#editWorkoutSets,#setsContainer) .set-row .set-rest-seconds,
+body #quickLogDialog #quickLogSets .set-row .set-rest-seconds{
+  min-height:var(--gl-touch)!important;height:var(--gl-touch)!important
+}
+body :is(#quickLogSets,#editWorkoutSets,#setsContainer) .set-row .set-reference{font-size:var(--gl-font-secondary);overflow-wrap:anywhere}
+body #quickLogDialog #quickLogSets .set-row :is(.stepper-btn,.reps,.weight,.set-check){
+  height:var(--gl-touch)!important;min-height:var(--gl-touch)!important
+}
+body #templateEditorDialog #templateSelectedList .template-selected-item>button,
+body #templateEditorDialog #templateSelectedList .template-set-stepper button{
+  width:var(--gl-touch)!important;height:var(--gl-touch)!important;min-width:var(--gl-touch)!important;min-height:var(--gl-touch)!important
+}
+body #templateEditorDialog #templateDays button{min-width:var(--gl-touch)!important}
+body #templateRunView .template-done-label{
+  min-width:var(--gl-touch)!important;min-height:var(--gl-touch)!important;justify-content:center;align-items:center;padding:0!important
+}
+body #templateSessionExerciseDialog :is([data-template-session-mode],[data-template-session-source]){min-height:var(--gl-touch)!important}
+body .secondary-muscle-picker summary,body .secondary-muscle-list label,
+body #phaseFilterDialog .phase-check,body .account-delete-dialog .account-keep-data{
+  min-height:var(--gl-touch)!important;box-sizing:border-box
+}
+body #accountLanding #landingEye{width:var(--gl-touch)!important;min-width:var(--gl-touch)!important;min-height:var(--gl-touch)!important}
+@media(max-width:430px){
+  /* A: weight/reps stay adjacent where both 44px steppers fit. Previous
+     performance has its own line; RIR, optional rest and check are grouped. */
+  body #quickLogDialog #quickLogSets .set-row{
+    grid-template-columns:minmax(83px,auto) minmax(0,1fr) var(--gl-touch)!important;align-items:center!important
+  }
+  body #quickLogDialog #quickLogSets .set-fields{
+    grid-column:1/-1!important;grid-row:2!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important
+  }
+  body #quickLogDialog #quickLogSets .field-control,
+  body :is(#editWorkoutSets,#setsContainer) .field-control{
+    grid-template-columns:var(--gl-touch) minmax(0,1fr) var(--gl-touch)!important;gap:2px!important;min-width:0!important
+  }
+  body :is(#editWorkoutSets,#setsContainer) .set-fields{gap:6px!important}
+  body :is(#editWorkoutSets,#setsContainer) .field-control :is(.stepper-btn,.reps,.weight){
+    min-height:var(--gl-touch)!important;width:100%!important;min-width:0!important
+  }
+  body #quickLogDialog #quickLogSets .set-row .set-extra{display:contents!important}
+  body #quickLogDialog #quickLogSets .set-row .set-reference{
+    grid-row:3;grid-column:1/-1;padding-top:5px;border-top:1px solid var(--gl-line);min-height:18px
+  }
+  body #quickLogDialog #quickLogSets .set-row .set-rir-label{grid-row:4;grid-column:1;justify-self:start}
+  body #quickLogDialog #quickLogSets .set-row .set-rest-details{grid-row:4!important;grid-column:2!important}
+  body #quickLogDialog #quickLogSets .set-row .set-rest-details[open]{grid-row:5!important;grid-column:1/-1!important}
+  body #quickLogDialog #quickLogSets .set-row .set-rest-details summary{font-size:var(--gl-font-secondary);overflow-wrap:anywhere}
+  body #quickLogDialog #quickLogSets .set-row .set-check{
+    grid-row:4!important;grid-column:3!important;align-self:center!important;min-width:var(--gl-touch)!important
+  }
+  /* B: red remove remains before the name; reorder has its own rail at
+     the opposite edge. The set count is independent on the second row. */
+  body #templateEditorDialog #templateSelectedList .template-selected-item{
+    grid-template-columns:var(--gl-touch) minmax(0,1fr) var(--gl-touch)!important;gap:6px!important
+  }
+  body #templateEditorDialog #templateSelectedList .template-selected-item>[data-template-remove-id]{grid-column:1;grid-row:1;align-self:start}
+  body #templateEditorDialog #templateSelectedList .template-selected-item>span{grid-column:2;grid-row:1}
+  body #templateEditorDialog #templateSelectedList .template-selected-item>[data-direction="-1"]{grid-column:3;grid-row:1;align-self:start}
+  body #templateEditorDialog #templateSelectedList .template-selected-item>[data-direction="1"]{grid-column:3;grid-row:2}
+  body #templateEditorDialog #templateSelectedList .template-set-target{
+    grid-column:1/3!important;grid-row:2;justify-content:space-between;gap:4px;padding:4px 0 0;border-top:1px solid var(--gl-line)
+  }
+  body #templateEditorDialog #templateSelectedList .template-set-stepper{gap:0;flex-shrink:0}
+  body #templateEditorDialog #templateSelectedList .template-set-stepper output{min-width:28px!important}
+}
+@media(max-width:375px){
+  body #templateEditorDialog #templateDays{grid-template-columns:repeat(4,minmax(var(--gl-touch),1fr))!important}
+  /* The non-quick log editors have narrower inset cards. */
+  body :is(#editWorkoutSets,#setsContainer) .set-fields{grid-template-columns:minmax(0,1fr)!important}
+  body :is(#editWorkoutSets,#setsContainer) .field-control{
+    grid-template-columns:57px var(--gl-touch) minmax(0,1fr) var(--gl-touch)!important;align-items:center!important
+  }
+  body :is(#editWorkoutSets,#setsContainer) .field-control label{grid-column:1!important;grid-row:1!important;text-align:left!important;font-size:var(--gl-font-meta)!important;letter-spacing:0!important}
+  body :is(#editWorkoutSets,#setsContainer) .field-control :is(.reps,.weight){grid-column:3!important;grid-row:1!important;font-size:var(--gl-font-input)!important}
+  body :is(#editWorkoutSets,#setsContainer) .field-control .stepper-btn[data-step^="-"]{grid-column:2!important;grid-row:1!important}
+  body :is(#editWorkoutSets,#setsContainer) .field-control .stepper-btn:not([data-step^="-"]){grid-column:4!important;grid-row:1!important}
+}
+@media(max-width:345px){
+  body #quickLogDialog #quickLogSets .set-fields{grid-template-columns:minmax(0,1fr)!important}
+  body #quickLogDialog #quickLogSets .field-control{
+    grid-template-columns:57px var(--gl-touch) minmax(0,1fr) var(--gl-touch)!important;align-items:center!important
+  }
+  body #quickLogDialog #quickLogSets .field-control label{grid-column:1!important;grid-row:1!important;text-align:left!important;font-size:var(--gl-font-meta)!important;letter-spacing:0!important}
+  body #quickLogDialog #quickLogSets .field-control :is(.reps,.weight){grid-column:3!important;grid-row:1!important;font-size:var(--gl-font-input)!important}
+  body #quickLogDialog #quickLogSets .field-control .stepper-btn[data-step^="-"]{grid-column:2!important;grid-row:1!important}
+  body #quickLogDialog #quickLogSets .field-control .stepper-btn:not([data-step^="-"]){grid-column:4!important;grid-row:1!important}
+}
+/* Pager width must not depend on metrics of short translated labels. */
+body :is(#analysisContent,#analysisDetailContent) .p2d .p2d-pager button{min-width:var(--gl-touch)!important}

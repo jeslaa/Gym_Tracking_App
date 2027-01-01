@@ -62,7 +62,7 @@ Do not change existing, approved sizes just because the written scale offers an 
 
 ## Known exceptions and staged roadmap work
 
-The v149 mobile set logging has legacy 26–40 px horizontal stepper targets, 42 px height and 33 px RIR selector; its row layout also takes ~213 px per set. **Do not force 44 px across this grid with a blanket selector**: at 320 px it would overflow or overlap. Solve it with a separately approved prototype in 1.2/2.1, then verify actual hit rectangles in 1.3. We are deliberately not changing the result checkmark, draft semantics or rounding/weight logic in a styling task. Older CSS overrides are not globally deleted; migrate them incrementally with evidence that their removal is equivalent. The set-progress and rest disclosures and any small historical navigation controls are part of the full 1.3 mobile matrix. No new UI or new content in 1.1.
+The legacy v149–v151 set grid used 26–40 px horizontal stepper targets, 42 px height and 33 px RIR selector. Roadmap 1.3 uses approved responsive layouts instead of blanket sizing: 44 px controls, stacked weight/reps on very narrow screens, and an independent rest/check row. Template removal stays before the title, reorder is separated to the far edge. Do not silently change the result checkmark, draft semantics, weight rounding or field logic. Older CSS overrides are migrated incrementally. Physical Android/iOS keyboard and one-handed reach tests remain separate from browser-emulated geometry.
 
 ## Verification checklist for every subsequent component
 
@@ -78,3 +78,7 @@ Consolidated the eight unconditional `:root` rules into one effective theme, wit
 ### 1.2 scope record
 
 Approved before/after prototypes refine only the active workout and quick-log hierarchy. Preserve the sticky rest clock, all modes and presets, data inputs, references, RIR, optional rest and support buttons; reduce unused vertical spacing and use toned lime for supporting workout actions. The next exercise and save controls retain solid lime, edit stays blue and deletion red. At <=370 px keep existing numeric font sizes to avoid clipping. The set row model, small legacy stepper/RIR targets and save semantics remain for separate approved phases 1.3 and 2.1–2.6.
+
+### 1.3 scope record
+
+Approved pass-template B and set-log A. All frequent independent controls in the audited mobile views use measured 44 px touch targets, including the 320 px layout. Keep the red remove action away from reordered and numbered set controls. The 320 px template weekday selector wraps onto two lines; reordering remains on the opposite edge. The inline log and historical editor follow the same target sizes, with a stacked layout at narrow widths. Initial focus stays on a non-input heading/control when creating/editing an exercise, template, historical workout or adding a set. No history, draft, timer, calculation, account or sync semantics changed. The 1.3 browser matrix covers guest and account surfaces, populated and empty states, sticky timer at short viewport heights and long translated/user-created names; physical-device checks remain.

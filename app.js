@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='151';
+  const APP_VERSION='152';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -4620,7 +4620,8 @@
     form.hidden = !form.hidden;
     $('addExerciseToggle').setAttribute('aria-expanded', String(!form.hidden));
     $('addExerciseToggle').textContent = form.hidden ? t("＋ Lägg till", "＋ Add") : t("Stäng", "Close");
-    if (!form.hidden) els.exerciseName.focus();
+    // Announce the expanded form without opening the mobile keyboard.
+    if (!form.hidden) $('addExerciseToggle')?.focus({ preventScroll: true });
   });
   bindMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName);
   bindSecondaryMuscles('exerciseSecondaryMuscles', $('exerciseLoadType'), els.exerciseMuscle, els.exerciseName);
@@ -5062,8 +5063,9 @@
       reps: last.querySelector('.reps').value,
       weight: last.querySelector('.weight').value,
     } : {}, container);
-    row?.querySelector('.reps')?.focus({ preventScroll: true });
-    row?.querySelector('.reps')?.select?.();
+    // Adding a row must not move focus into a numeric input on mobile.
+    const heading = row?.querySelector('.set-number');
+    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   }
 
   attachSetContainer(els.setsContainer);
@@ -5848,8 +5850,8 @@
     renderTemplatePicker();
     openModal(els.templateEditorBackdrop || $('templateEditorBackdrop'),
       els.templateEditorDialog || $('templateEditorDialog'));
-    // Redigering från veckans pass öppnar ingen tangentbordspanel automatiskt.
-    window.requestAnimationFrame(() => (weekTemplateEditorResume ? title : nameInput)?.focus({ preventScroll: true }));
+    // Focus the dialog heading for every entry point, not the name input.
+    window.requestAnimationFrame(() => title?.focus({ preventScroll: true }));
   }
 
   function closeTemplateEditor() {
@@ -6129,8 +6131,7 @@
     refreshSecondaryMuscles('editExerciseSecondaryMuscles', els.editExerciseMuscle, els.editExerciseName, exercise.secondaryMuscles || [], true);
     openModal(els.editExerciseBackdrop, els.editExerciseDialog);
     window.requestAnimationFrame(() => {
-      els.editExerciseName?.focus({ preventScroll: true });
-      els.editExerciseName?.select?.();
+      $('editExerciseHeading')?.focus({ preventScroll: true });
     });
   }
 
@@ -6212,7 +6213,7 @@
     resetSets(workout.sets, els.editWorkoutSets, comparableWorkout(workout.exerciseId,workout.date,workout.templateId).workout);
     openModal(els.editWorkoutBackdrop, els.editWorkoutDialog);
     window.requestAnimationFrame(() => {
-      els.editWorkoutDate?.focus({ preventScroll: true });
+      $('editWorkoutTitle')?.focus({ preventScroll: true });
     });
   }
 
