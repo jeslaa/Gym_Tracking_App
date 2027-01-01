@@ -90,7 +90,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '7',
+  'X-Gymlogg-Data-Schema': '8',
 };
 
 function corsHeaders(request) {
@@ -407,6 +407,13 @@ const LOAD_TYPES = new Set(['external', 'bodyweight', 'assisted', 'unknown']);
 function validLoadType(value) {
   return typeof value === 'string' && LOAD_TYPES.has(value);
 }
+// Optional exercise-specific increment. null is an explicit reset; absence
+// is not an instruction to erase an existing preference (including upgrades).
+function validWeightStepKg(value) {
+  return value === null || (typeof value === 'number' && Number.isFinite(value)
+    && value >= 0.01 && value <= 2000
+    && Math.abs(value * 100 - Math.round(value * 100)) < 1e-8);
+}
 function validExerciseIndex(value) {
   return Number.isInteger(value) && value >= 0 && value < LIMITS.exerciseIdsPerList;
 }
@@ -540,13 +547,14 @@ function validateSyncData(data) {
   const exerciseIds = new Set();
   for (const item of data.exercises) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'secondaryMuscles', 'favorite', 'order', 'createdAt', 'note'])
+      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'weightStepKg', 'secondaryMuscles', 'favorite', 'order', 'createdAt', 'note'])
       || !validId(item.id) || exerciseIds.has(item.id)
       || typeof item.name !== 'string' || !item.name.trim() || item.name.length > LIMITS.nameLength
       || (item.muscle !== undefined && (typeof item.muscle !== 'string' || item.muscle.length > LIMITS.muscleLength))
       || (item.secondaryMuscles !== undefined && !validSecondaryMuscles(item.secondaryMuscles, item.muscle))
       || (item.muscleRegion !== undefined && !validMuscleRegion(item.muscle,item.muscleRegion))
       || (item.loadType !== undefined && !validLoadType(item.loadType))
+      || (item.weightStepKg !== undefined && !validWeightStepKg(item.weightStepKg))
       || (item.favorite !== undefined && typeof item.favorite !== 'boolean')
       || (item.order !== undefined && item.order !== null && !Number.isFinite(item.order))
       || (item.createdAt !== undefined && !validTimestamp(item.createdAt))
@@ -565,6 +573,7 @@ function validateSyncData(data) {
     if (item.note) exercise.note = item.note;
     if (item.muscleRegion) exercise.muscleRegion = item.muscleRegion;
     if (item.loadType) exercise.loadType = item.loadType;
+    if (item.weightStepKg !== undefined) exercise.weightStepKg = item.weightStepKg === null ? null : Math.round(item.weightStepKg * 100) / 100;
     if (item.secondaryMuscles !== undefined) exercise.secondaryMuscles = [...item.secondaryMuscles];
     exercises.push(exercise);
   }
@@ -1263,16 +1272,16 @@ async function commitProtectedSync(request,env,auth,current,prior,serialized,new
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = [2,3,4,5,6,7].includes(dataSchemaVersion);
-  const knowsV3 = [3,4,5,6,7].includes(dataSchemaVersion);
-  const knowsV4 = [4,5,6,7].includes(dataSchemaVersion);
+  const knowsV2 = [2,3,4,5,6,7,8].includes(dataSchemaVersion);
+  const knowsV3 = [3,4,5,6,7,8].includes(dataSchemaVersion);
+  const knowsV4 = [4,5,6,7,8].includes(dataSchemaVersion);
   // Whole collections are unknown to legacy clients. An older client can
   // update its strength/bodyweight data, but cannot delete these arrays.
-  if (![5,6,7].includes(dataSchemaVersion)) {
+  if (![5,6,7,8].includes(dataSchemaVersion)) {
     incoming.trainingPhases = previous.trainingPhases ?? [];
     incoming.cardioEntries = previous.cardioEntries ?? [];
   }
-  if (![6,7].includes(dataSchemaVersion)) {
+  if (![6,7,8].includes(dataSchemaVersion)) {
     incoming.cardioPlans = previous.cardioPlans ?? [];
     if (dataSchemaVersion === 5) {
       // v5 may edit or delete cardio entries, but it does not know links.
@@ -1296,11 +1305,17 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
     const old = priorExercises.get(exercise.id);
+    // Only v8 may change/reset this field. Absent is also preserved for
+    // v8: an older installed client may have rewritten its local DB.
+    // Match stable IDs only, never resurrect deleted exercises.
+    if (exercise.weightStepKg === undefined && old?.weightStepKg !== undefined)
+      exercise.weightStepKg = old.weightStepKg;
     if (!knowsV2 && !exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
     if (!knowsV4 && exercise.secondaryMuscles === undefined && validPrimaryMuscle(exercise.muscle) && Array.isArray(old?.secondaryMuscles))
       exercise.secondaryMuscles = old.secondaryMuscles.filter(group => group !== exercise.muscle);
     if (!knowsV3 && exercise.loadType === undefined && old?.loadType !== undefined) exercise.loadType = old.loadType;
   }
+  if (knowsV4) return incoming; // newer clients know all workout metadata
   const priorWorkouts = new Map((previous.workouts || []).map(item=>[item.id,item]));
   for (const workout of incoming.workouts) {
     const old = priorWorkouts.get(workout.id);
@@ -1357,6 +1372,10 @@ async function handlePutSync(request,env,auth) {
     return error(request,400,'invalid_base_revision');
   let validated=validateSyncData(data);
   if (!validated) return error(request,400,'invalid_data');
+  // Schema 1–7 (and unknown future schema declarations) cannot express a
+  // deliberate v8 preference change. Strip incoming values, then retain
+  // the existing preference for exercise ids still present in the write.
+  if (dataSchemaVersion !== 8) for (const exercise of validated.exercises) delete exercise.weightStepKg;
   const current=await readCurrentSync(db,userId);
   if ((current?.revision??0)!==baseRevision) return conflictResponse(request,env,userId);
   // A missing primary with surviving history is recoverable only explicitly,
@@ -1365,7 +1384,7 @@ async function handlePutSync(request,env,auth) {
     return error(request,409,'restore_required');
   const key=await verifiedSyncKey(env); // fail closed before any mutation
   const prior=current?await protectedCurrent(current,env,userId,key):null;
-  if (prior && dataSchemaVersion!==7) {
+  if (prior) {
     validated=validateSyncData(retainNewFieldsOnLegacyWrite(validated,prior.data,dataSchemaVersion));
     if (!validated) return error(request,400,'invalid_data');
   }
