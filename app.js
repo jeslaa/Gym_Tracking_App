@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='155';
+  const APP_VERSION='156';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -287,6 +287,9 @@
   let exerciseDrag = null;
   let suppressExerciseClickUntil = 0;
   let editingTemplateId = null;
+  let templateDraftExercises = [];
+  let templateEditorDirty = false;
+  let templateEditorSaving = false;
   let templateDraftExerciseIds = [];
   let templateEditorEpoch = 0;
   let templateDraftSetCounts = Object.create(null);
@@ -296,6 +299,7 @@
   let templateSessionEditorMode = 'add'; // 'add' | 'swap' (bara pågående pass)
   let templateSessionEditorSource = 'existing'; // 'existing' | 'new'
   let editExerciseReturnFocus = null;
+  let editExerciseCopySource = null, editExerciseCopySaving = false;
   let editWorkoutId = null;
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
@@ -2122,7 +2126,7 @@
   function renderTemplateSelected() {
     const target = els.templateSelectedList || $('templateSelectedList');
     if (!target) return;
-    const byId = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+    const byId = new Map([...data.exercises, ...templateDraftExercises].map((exercise) => [exercise.id, exercise]));
     target.innerHTML = templateDraftExerciseIds.length ? templateDraftExerciseIds.map((id, index) => {
       const exercise = byId.get(id);
       if (!exercise) return '';
@@ -2147,12 +2151,12 @@
   function renderTemplatePicker() {
     const target = els.templateExercisePicker || $('templateExercisePicker');
     if (!target) return;
-    if (!data.exercises.length) {
+    if (!data.exercises.length && !templateDraftExercises.length) {
       target.innerHTML = t("<p class=\"empty\">Lägg till övningar under Ny övning först.</p>","<p class=\"empty\">Add exercises under New exercise first.</p>");
       renderTemplateSelected();
       return;
     }
-    const sorted = sortedExercises();
+    const sorted = [...sortedExercises(), ...templateDraftExercises];
     target.innerHTML = MUSCLE_GROUPS.map((group) => {
       const exercises = sorted.filter((exercise) => normalizeMuscle(exercise.muscle, exercise.name) === group);
       if (!exercises.length) return '';
@@ -4435,7 +4439,10 @@
 
   function showView(view) {
     if(currentView==='account'&&view!=='account'&&!backupRestoreBusy)resetBackupSecurity();
-    if (view !== currentView) invalidateSetUndo();
+    if (view !== currentView) {
+      invalidateSetUndo();
+      if (!$('templateEditorBackdrop').hidden && !templateEditorSaving) { weekTemplateEditorResume = null; closeTemplateEditor(); }
+    }
     if (view !== 'exercise') phaseCloseFilter(false);
     if (view !== 'templates' && $('trainingDeleteDialog')?.open) closeTrainingDeleteDialog();
     if (currentView === 'week' && view !== 'week') {
@@ -6068,10 +6075,105 @@
       ?.focus({ preventScroll: true });
   }
 
+  function setTemplateEditorControls() {
+    const inline = !$('templateDraftExercisePanel').hidden;
+    // Keep the entire editor inert while its snapshot is being persisted.
+    // In particular, late taps on a picker/stepper cannot change the draft
+    // after Save has captured it.
+    els.templateEditorForm.inert = templateEditorSaving;
+    for (const id of ['templateEditorSave', 'templateEditorCancel', 'templateEditorDelete', 'templateDuplicateBtn'])
+      $(id).disabled = templateEditorSaving || inline;
+    $('templateNewExerciseBtn').disabled = templateEditorSaving;
+    $('templateNewExerciseBtn').hidden = inline;
+    $('templateNewExerciseBtn').setAttribute('aria-expanded', String(inline));
+  }
+
+  function closeTemplateDraftExercise() {
+    $('templateDraftExercisePanel').hidden = true;
+    setTemplateEditorControls();
+  }
+
+  function resetTemplateAuthoring() {
+    templateDraftExercises = [];
+    templateEditorDirty = false;
+    $('templateCopyHint').hidden = true;
+    closeTemplateDraftExercise();
+  }
+
+  function openTemplateDraftExercise() {
+    if (templateEditorSaving) return;
+    const name = $('templateDraftExerciseName'), muscle = $('templateDraftExerciseMuscle');
+    name.value = ''; name.removeAttribute('aria-invalid');
+    muscle.replaceChildren(new Option(t('Välj muskelgrupp', 'Choose muscle group'), ''),
+      ...MUSCLE_GROUPS.map(group => new Option(uiMuscle(group), group)));
+    muscle.removeAttribute('aria-invalid');
+    $('templateDraftExerciseLoad').value = 'unknown';
+    $('templateDraftExerciseWeightStep').value = '';
+    $('templateDraftExerciseWeightStep').removeAttribute('aria-invalid');
+    refreshMuscleRegionSelect($('templateDraftExerciseRegion'), muscle, name, '');
+    refreshSecondaryMuscles('templateDraftExerciseSecondary', muscle, name, [], true);
+    $('templateDraftExerciseOptions').open = false;
+    $('templateDraftExercisePanel').hidden = false;
+    setTemplateEditorControls();
+    $('templateDraftExerciseTitle').focus({preventScroll:true});
+  }
+
+  function stageTemplateExercise() {
+    if (templateEditorSaving || $('templateDraftExercisePanel').hidden) return;
+    const nameInput = $('templateDraftExerciseName'), muscleInput = $('templateDraftExerciseMuscle');
+    const name = nameInput.value.trim();
+    if (name.length > 200) { markInvalid(nameInput, t('Använd högst 200 tecken.', 'Use no more than 200 characters.')); return; }
+    if (!name) { markInvalid(nameInput, t('Skriv ett namn på övningen.', 'Enter an exercise name.')); return; }
+    if ([...data.exercises, ...templateDraftExercises].some(exercise => exercise.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'))) {
+      markInvalid(nameInput, t('Övningen finns redan. Välj den under Välj övningar eller använd ett annat namn.', 'This exercise already exists. Select it under Choose exercises or use a different name.')); return;
+    }
+    const muscle = muscleInput.value;
+    if (!MUSCLE_GROUPS.includes(muscle)) { markInvalid(muscleInput, t('Välj muskelgrupp.', 'Choose a muscle group.')); return; }
+    const weightInput = $('templateDraftExerciseWeightStep');
+    if (weightInput.value.trim()) $('templateDraftExerciseOptions').open = true;
+    const weightStep = readWeightStep(weightInput);
+    if (!weightStep.ok) return;
+    const muscleRegion = normalizeMuscleRegion($('templateDraftExerciseRegion').value, muscle);
+    const loadType = normalizeLoadType($('templateDraftExerciseLoad').value);
+    const exercise = { id: uid(), name, muscle, ...(muscleRegion ? {muscleRegion} : {}),
+      ...(loadType ? {loadType} : {}), ...(weightStep.value !== null ? {weightStepKg:weightStep.value} : {}),
+      secondaryMuscles: normalizeSecondaryMuscles(readSecondaryMuscles('templateDraftExerciseSecondary'), muscle),
+      favorite:false, createdAt:new Date().toISOString() };
+    templateDraftExercises.push(exercise);
+    templateDraftExerciseIds.push(exercise.id);
+    templateEditorDirty = true;
+    closeTemplateDraftExercise();
+    renderTemplatePicker();
+    $('templateNewExerciseBtn').focus({preventScroll:true});
+  }
+
+  function duplicateSavedTemplate() {
+    const original = editingTemplateId && templateById(editingTemplateId);
+    if (!original || templateEditorSaving || !$('templateDraftExercisePanel').hidden) return;
+    if (templateEditorDirty && !window.confirm(t('Duplicera den sparade mallen? Osparade ändringar följer inte med. Ursprungliga mallen ändras inte.', 'Duplicate the saved template? Unsaved edits are discarded. The original template is unchanged.'))) return;
+    const suffix = t(' (kopia)', ' (copy)');
+    let index = 1, name;
+    do {
+      const ending = suffix + (index > 1 ? ' ' + index : '');
+      name = original.name.slice(0, 80 - ending.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + ending;
+      index++;
+    } while (data.templates.some(item => item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE')));
+    const ids = [...original.exerciseIds];
+    const counts = templateSetCounts(original.setCounts, ids);
+    openTemplateEditor(null, templateEditorReturnFocus, name);
+    templateDraftExerciseIds = ids;
+    templateDraftSetCounts = Object.assign(Object.create(null), counts);
+    $('templateEditorTitle').textContent = t('Duplicera mall', 'Duplicate template');
+    $('templateCopyHint').hidden = false;
+    renderTemplatePicker();
+  }
+
   function openTemplateEditor(templateId = null, trigger = null, presetName = '') {
     templateEditorEpoch++;
     invalidateSetUndo(els.templateSelectedList);
     const template = templateId ? templateById(templateId) : null;
+    resetTemplateAuthoring();
+    $('templateDuplicateBtn').hidden = !template;
     editingTemplateId = template?.id || null;
     $('templateEditorDelete').hidden = !template;
     const days = trainingDays(template?.id);
@@ -6093,6 +6195,8 @@
   }
 
   function closeTemplateEditor() {
+    if (templateEditorSaving) return;
+    resetTemplateAuthoring();
     templateEditorEpoch++;
     invalidateSetUndo(els.templateSelectedList);
     const trigger = templateEditorReturnFocus;
@@ -6263,6 +6367,7 @@
       const checkbox = document.querySelector(`[data-template-pick-id="${CSS.escape(id)}"]`);
       if (checkbox) checkbox.checked = checked;
     };
+    templateEditorDirty = true;
     templateDraftExerciseIds = templateDraftExerciseIds.filter(item => item !== id);
     delete templateDraftSetCounts[id];
     setPicked(false); renderTemplateSelected();
@@ -6270,7 +6375,7 @@
       label: t('Ångra','Undo'), onClick: () => {
         if (scope !== templateEditorEpoch || els.templateEditorBackdrop.hidden ||
             document.body.classList.contains('account-required') ||
-            templateDraftExerciseIds.includes(id) || !data.exercises.some(item => item.id === id)) return;
+            templateDraftExerciseIds.includes(id) || ![...data.exercises, ...templateDraftExercises].some(item => item.id === id)) return;
         const nextIndex = templateDraftExerciseIds.indexOf(next);
         templateDraftExerciseIds.splice(nextIndex >= 0 ? nextIndex : Math.min(index,templateDraftExerciseIds.length),0,id);
         if (count) templateDraftSetCounts[id] = count;
@@ -6279,6 +6384,26 @@
       },
     });
   }
+
+  bindMuscleRegionSelect($('templateDraftExerciseRegion'), $('templateDraftExerciseMuscle'), $('templateDraftExerciseName'));
+  bindSecondaryMuscles('templateDraftExerciseSecondary', $('templateDraftExerciseLoad'), $('templateDraftExerciseMuscle'), $('templateDraftExerciseName'));
+  $('templateNewExerciseBtn').addEventListener('click', openTemplateDraftExercise);
+  $('templateDraftExerciseCancel').addEventListener('click', () => {
+    closeTemplateDraftExercise(); $('templateNewExerciseBtn').focus({preventScroll:true});
+  });
+  $('templateDraftExerciseAdd').addEventListener('click', stageTemplateExercise);
+  $('templateDraftExercisePanel').addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target.matches('input[type="text"]')) {
+      event.preventDefault(); stageTemplateExercise();
+    }
+  });
+  $('templateDuplicateBtn').addEventListener('click', duplicateSavedTemplate);
+  for (const type of ['input', 'change']) els.templateEditorForm.addEventListener(type, event => {
+    if (!event.target.closest('#templateDraftExercisePanel')) templateEditorDirty = true;
+  });
+  els.templateEditorForm.addEventListener('click', event => {
+    if (event.target.closest('[data-day],[data-template-move-id],[data-template-remove-id],[data-template-set-id],[data-tc-day-mode],[data-tc-weekday],[data-template-cardio-action="stage"]')) templateEditorDirty = true;
+  });
 
   (els.templateExercisePicker || $('templateExercisePicker'))?.addEventListener('change', (event) => {
     const checkbox = event.target.closest('[data-template-pick-id]');
@@ -6335,6 +6460,7 @@
   });
   els.templateEditorForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (templateEditorSaving || !$('templateDraftExercisePanel').hidden || document.body.classList.contains('account-required')) return;
     const nameInput = els.templateName || $('templateName');
     const name = nameInput?.value.trim().slice(0, 80) || '';
     if (!name) { if (nameInput) markInvalid(nameInput, t("Skriv ett namn på mallen.", "Enter a name for the template.")); return; }
@@ -6342,13 +6468,25 @@
     const duplicate = (data.templates || []).some((item) => item.id !== editingTemplateId
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
     if (duplicate) { if (nameInput) markInvalid(nameInput, t("En annan mall har redan det namnet.", "Another template already has that name.")); return; }
+    const staged = templateDraftExercises.filter(exercise => templateDraftExerciseIds.includes(exercise.id));
+    if (templateDraftExerciseIds.some(id => !data.exercises.some(exercise => exercise.id === id) && !staged.some(exercise => exercise.id === id))) {
+      showToast(t('En vald övning är inte längre tillgänglig. Öppna mallen igen.', 'A selected exercise is no longer available. Reopen the template.')); return;
+    }
+    if (staged.some(exercise => data.exercises.some(existing => existing.id === exercise.id || existing.name.toLocaleLowerCase('sv-SE') === exercise.name.toLocaleLowerCase('sv-SE')))) {
+      showToast(t('En ny övning finns redan i biblioteket. Ta bort den från utkastet och välj den befintliga.', 'A new exercise already exists in your library. Remove it from the draft and select the existing exercise.')); renderTemplatePicker(); return;
+    }
+    if (editingTemplateId && !templateById(editingTemplateId)) { closeTemplateEditor(); return; }
     const templateId = editingTemplateId || uid();
     const preparedCardioPlans = window.GymloggTemplateCardio?.prepare(templateId, data.cardioPlans);
     if (preparedCardioPlans === null) return;
     const days = Array.from($('templateDays').querySelectorAll('[aria-pressed="true"]'), el => Number(el.dataset.day));
     templateEditorEpoch++;
     invalidateSetUndo(els.templateSelectedList);
+    const model = data;
     const snapshot = snapshotData();
+    templateEditorSaving = true;
+    setTemplateEditorControls();
+    for (const exercise of staged) data.exercises.push({...exercise, order: nextExerciseOrder(exercise.muscle)});
     const now = new Date().toISOString();
     if (editingTemplateId) {
       const template = templateById(editingTemplateId);
@@ -6366,7 +6504,15 @@
       });
     }
     if (preparedCardioPlans !== undefined) data.cardioPlans = preparedCardioPlans;
-    if (!await saveData()) { data = snapshot; render(); return; }
+    const saved = await saveData();
+    templateEditorSaving = false;
+    setTemplateEditorControls();
+    if (!saved) { if (data === model) data = snapshot; render(); renderTemplatePicker(); return; }
+    if (data !== model) {
+      closeTemplateEditor();
+      showToast(t('Lokal data ändrades under sparningen. Kontrollera mallen igen.', 'Local data changed during save. Check the template again.'));
+      return;
+    }
     let savedDays = true;
     try {
       if (days.length) localStorage.setItem(profileKey('gymlogg-days-' + templateId), JSON.stringify(days));
@@ -6380,10 +6526,38 @@
   });
 
 
+  function setExerciseCopyMode(copySource = null) {
+    editExerciseCopySource = copySource;
+    const isCopy = !!copySource;
+    $('editExerciseHeading').textContent = isCopy ? t('Duplicera övning', 'Duplicate exercise') : t('Redigera övning', 'Edit exercise');
+    $('editExerciseDuplicate').hidden = isCopy;
+    $('editExerciseCopyHint').hidden = !isCopy;
+    $('editExerciseCopyHint').textContent = t(
+      'Inställningarna i formuläret och övningsanteckningen kopieras. Originalet ändras inte. Ingen träningshistorik kopieras.',
+      'Form settings and the exercise note are copied. The original is unchanged. No workout history is copied.');
+    els.editExerciseSave.textContent = isCopy ? t('Spara kopia', 'Save copy') : t('Spara', 'Save');
+    $('editExerciseLoadTypeHelp').textContent = isCopy
+      ? t('Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt.', 'For bodyweight exercises, logged weight is extra load; for assisted exercises, it is assistance weight.')
+      : t('Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt. Vald typ används även för äldre loggar utan sparad typ. Redan typmärkta pass ändras inte.', 'For bodyweight exercises, logged weight is extra load; for assisted exercises, it is assistance weight. The selected type also applies to older logs without a saved type. Logs with an existing type are unchanged.');
+    if (isCopy) els.editExerciseName.maxLength = 200;
+    else els.editExerciseName.removeAttribute('maxlength');
+  }
+
+  function uniqueExerciseCopyName(base) {
+    for (let number = 1; ; number++) {
+      const suffix = ' (' + t('kopia', 'copy') + (number > 1 ? ' ' + number : '') + ')';
+      let prefix = base.slice(0, 200 - suffix.length).trimEnd();
+      if (/[\uD800-\uDBFF]$/.test(prefix)) prefix = prefix.slice(0, -1);
+      const candidate = prefix + suffix;
+      if (!findExerciseByName(candidate)) return candidate;
+    }
+  }
+
   function openEditExercise(trigger = null) {
     const exercise = selectedExercise();
     if (!exercise || !els.editExerciseBackdrop) return;
     editExerciseReturnFocus = trigger;
+    setExerciseCopyMode();
     if (els.editExerciseName) {
       els.editExerciseName.value = exercise.name;
       els.editExerciseName.removeAttribute('aria-invalid');
@@ -6406,6 +6580,8 @@
   }
 
   function closeEditExercise() {
+    if (editExerciseCopySaving) return;
+    setExerciseCopyMode();
     const trigger = editExerciseReturnFocus;
     editExerciseReturnFocus = null;
     closeModal(els.editExerciseBackdrop, els.editExerciseDialog);
@@ -6415,6 +6591,16 @@
   bindMuscleRegionSelect($('editExerciseMuscleRegion'), els.editExerciseMuscle, els.editExerciseName);
   bindSecondaryMuscles('editExerciseSecondaryMuscles', $('editExerciseLoadType'), els.editExerciseMuscle, els.editExerciseName);
   els.editExerciseBtn?.addEventListener('click', () => openEditExercise(els.editExerciseBtn));
+  $('editExerciseDuplicate')?.addEventListener('click', () => {
+    const source = selectedExercise();
+    if (!source || editExerciseCopySource || editExerciseCopySaving) return;
+    // Keep the visible draft fields intact; nothing is written to the original.
+    setExerciseCopyMode({ id: source.id, note: normalizeNote(source.note), weightStepKg: source.weightStepKg });
+    els.editExerciseName.value = uniqueExerciseCopyName(els.editExerciseName.value.trim() || source.name);
+    els.editExerciseName.removeAttribute('aria-invalid');
+    $('editExerciseHeading')?.focus({ preventScroll: true });
+    els.editExerciseDialog.scrollTop = 0;
+  });
   els.editExerciseCancel?.addEventListener('click', (event) => {
     event.preventDefault();
     closeEditExercise();
@@ -6427,14 +6613,15 @@
   });
   els.editExerciseForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (editExerciseCopySaving) return;
     const exercise = selectedExercise();
-    if (!exercise) { closeEditExercise(); return; }
+    if (!exercise || (editExerciseCopySource && editExerciseCopySource.id !== exercise.id)) { closeEditExercise(); return; }
     const name = els.editExerciseName?.value.trim() || '';
     if (!name) {
       if (els.editExerciseName) markInvalid(els.editExerciseName, t("Skriv ett namn på övningen.", "Enter a name for the exercise."));
       return;
     }
-    const duplicate = data.exercises.some((item) => item.id !== exercise.id
+    const duplicate = data.exercises.some((item) => (editExerciseCopySource || item.id !== exercise.id)
       && item.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE'));
     if (duplicate) {
       if (els.editExerciseName) markInvalid(els.editExerciseName, t("En annan övning har redan det namnet.", "Another exercise already has that name."));
@@ -6442,6 +6629,52 @@
     }
     const step = readWeightStep($('editExerciseWeightStep'));
     if (!step.ok) return;
+    if (editExerciseCopySource) {
+      if (name.length > 200) {
+        markInvalid(els.editExerciseName, t('Namnet får vara högst 200 tecken.', 'The name can be at most 200 characters.'));
+        return;
+      }
+      const muscle = normalizeMuscle(els.editExerciseMuscle?.value || exercise.muscle, name);
+      const region = normalizeMuscleRegion($('editExerciseMuscleRegion')?.value, muscle);
+      const loadType = normalizeLoadType($('editExerciseLoadType')?.value);
+      const copied = { id: uid(), name, muscle, ...(region ? { muscleRegion: region } : {}),
+        ...(loadType ? { loadType } : {}),
+        ...(step.value !== null || editExerciseCopySource.weightStepKg !== undefined ? { weightStepKg: step.value } : {}),
+        ...(editExerciseCopySource.note ? { note: editExerciseCopySource.note } : {}),
+        secondaryMuscles: normalizeSecondaryMuscles(readSecondaryMuscles('editExerciseSecondaryMuscles'), muscle),
+        favorite: false, order: nextExerciseOrder(muscle), createdAt: new Date().toISOString() };
+      const model = data;
+      const previousSelected = data.selectedExerciseId;
+      data.exercises.push(copied);
+      data.selectedExerciseId = copied.id;
+      editExerciseCopySaving = true;
+      els.editExerciseForm.inert = true;
+      els.editExerciseSave.disabled = els.editExerciseCancel.disabled = true;
+      const saved = await saveData();
+      editExerciseCopySaving = false;
+      els.editExerciseForm.inert = false;
+      els.editExerciseSave.disabled = els.editExerciseCancel.disabled = false;
+      if (!saved) {
+        if (data === model) {
+          data.exercises = data.exercises.filter((item) => item.id !== copied.id);
+          if (data.selectedExerciseId === copied.id) data.selectedExerciseId = previousSelected;
+        }
+        render();
+        return;
+      }
+      if (data !== model) {
+        closeEditExercise();
+        showToast(t('Lokal data ändrades under sparningen. Kontrollera övningen igen.', 'Local data changed during save. Check the exercise again.'));
+        return;
+      }
+      openCategoryGroup = muscle;
+      historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
+      pendingDetailFocus = 'heading';
+      closeEditExercise();
+      window.location.hash = '#/exercise/' + encodeURIComponent(copied.id);
+      showToast(t('Övningen duplicerades.', 'Exercise duplicated.'));
+      return;
+    }
     const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, loadType: exercise.loadType, secondaryMuscles: exercise.secondaryMuscles, order: exercise.order, weightStepKg: exercise.weightStepKg };
     const previousGroup = normalizeMuscle(previous.muscle, previous.name);
     exercise.name = name;
@@ -8156,6 +8389,7 @@
       el.hidden = locked;
     }
     if (locked && !wasLocked) {
+      resetTemplateAuthoring();
       window.GymloggTemplateCardio?.clear();
       globalThis.GymloggCardio?.leave();
       globalThis.GymloggCardioPlans?.leave($('cardioPlansScreen'));
