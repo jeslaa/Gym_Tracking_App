@@ -15,7 +15,7 @@
 //   POST /auth/logout   (Bearer token)    -> 200 {ok:true}
 //   GET  /me            (Bearer token)    -> 200 {user}
 //   GET  /sync          (Bearer token)    -> 200 {data, revision, updatedAt}
-//   PUT  /sync          (Bearer token) {data, baseRevision}
+//   PUT  /sync          (Bearer token) {data, baseRevision, dataSchemaVersion}
 //                       -> 200 {ok:true, revision, updatedAt}
 //                       -> 409 {error:"revision_conflict", revision, data, updatedAt}
 // Additional error codes: 429 {error:"rate_limited"} (+ Retry-After header),
@@ -90,7 +90,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '8',
+  'X-Gymlogg-Data-Schema': '9',
 };
 
 function corsHeaders(request) {
@@ -342,6 +342,7 @@ const LIMITS = {
   cardioEntries: 20000,
   cardioPlans: 500,
   setsPerWorkout: 100,
+  executionMarkersPerExercise: 200,
   exerciseIdsPerList: 500,
   idLength: 128,
   nameLength: 200,
@@ -413,6 +414,24 @@ function validWeightStepKg(value) {
   return value === null || (typeof value === 'number' && Number.isFinite(value)
     && value >= 0.01 && value <= 2000
     && Math.abs(value * 100 - Math.round(value * 100)) < 1e-8);
+}
+// v9 exercise-local, user-authored technique/equipment/context boundaries.
+// An empty array explicitly removes all markers; absence is a legacy or
+// upgrade omission. Canonical order is ascending date then code-unit ID.
+const EXECUTION_MARKER_TYPES = new Set(['machine','technique','rom','grip','seat','foot','break','custom']);
+function validateExecutionMarkers(raw) {
+  if (!Array.isArray(raw) || raw.length > LIMITS.executionMarkersPerExercise) return null;
+  const ids = new Set(), markers = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)
+      || !hasOnlyKeys(item, ['id','date','type','note'])
+      || !validId(item.id) || ids.has(item.id)
+      || !validDateString(item.date) || !EXECUTION_MARKER_TYPES.has(item.type)
+      || !validOptionalText(item.note,LIMITS.noteLength)) return null;
+    ids.add(item.id);
+    markers.push({id:item.id,date:item.date,type:item.type,...(item.note?.trim()?{note:item.note.trim()}:{})});
+  }
+  return markers.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id<b.id?-1:a.id>b.id?1:0);
 }
 function validExerciseIndex(value) {
   return Number.isInteger(value) && value >= 0 && value < LIMITS.exerciseIdsPerList;
@@ -547,7 +566,7 @@ function validateSyncData(data) {
   const exerciseIds = new Set();
   for (const item of data.exercises) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'weightStepKg', 'secondaryMuscles', 'favorite', 'order', 'createdAt', 'note'])
+      || !hasOnlyKeys(item, ['id', 'name', 'muscle', 'muscleRegion', 'loadType', 'weightStepKg', 'executionMarkers', 'secondaryMuscles', 'favorite', 'order', 'createdAt', 'note'])
       || !validId(item.id) || exerciseIds.has(item.id)
       || typeof item.name !== 'string' || !item.name.trim() || item.name.length > LIMITS.nameLength
       || (item.muscle !== undefined && (typeof item.muscle !== 'string' || item.muscle.length > LIMITS.muscleLength))
@@ -575,6 +594,11 @@ function validateSyncData(data) {
     if (item.loadType) exercise.loadType = item.loadType;
     if (item.weightStepKg !== undefined) exercise.weightStepKg = item.weightStepKg === null ? null : Math.round(item.weightStepKg * 100) / 100;
     if (item.secondaryMuscles !== undefined) exercise.secondaryMuscles = [...item.secondaryMuscles];
+    if (item.executionMarkers !== undefined) {
+      const markers=validateExecutionMarkers(item.executionMarkers);
+      if (!markers) return null;
+      exercise.executionMarkers=markers;
+    }
     exercises.push(exercise);
   }
 
@@ -1272,16 +1296,16 @@ async function commitProtectedSync(request,env,auth,current,prior,serialized,new
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = [2,3,4,5,6,7,8].includes(dataSchemaVersion);
-  const knowsV3 = [3,4,5,6,7,8].includes(dataSchemaVersion);
-  const knowsV4 = [4,5,6,7,8].includes(dataSchemaVersion);
+  const knowsV2 = [2,3,4,5,6,7,8,9].includes(dataSchemaVersion);
+  const knowsV3 = [3,4,5,6,7,8,9].includes(dataSchemaVersion);
+  const knowsV4 = [4,5,6,7,8,9].includes(dataSchemaVersion);
   // Whole collections are unknown to legacy clients. An older client can
   // update its strength/bodyweight data, but cannot delete these arrays.
-  if (![5,6,7,8].includes(dataSchemaVersion)) {
+  if (![5,6,7,8,9].includes(dataSchemaVersion)) {
     incoming.trainingPhases = previous.trainingPhases ?? [];
     incoming.cardioEntries = previous.cardioEntries ?? [];
   }
-  if (![6,7,8].includes(dataSchemaVersion)) {
+  if (![6,7,8,9].includes(dataSchemaVersion)) {
     incoming.cardioPlans = previous.cardioPlans ?? [];
     if (dataSchemaVersion === 5) {
       // v5 may edit or delete cardio entries, but it does not know links.
@@ -1305,11 +1329,15 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
     const old = priorExercises.get(exercise.id);
-    // Only v8 may change/reset this field. Absent is also preserved for
-    // v8: an older installed client may have rewritten its local DB.
+    // Only v8/v9 may change/reset weightStepKg; absence still preserves it.
+    // An older installed client may have rewritten its local DB.
     // Match stable IDs only, never resurrect deleted exercises.
     if (exercise.weightStepKg === undefined && old?.weightStepKg !== undefined)
       exercise.weightStepKg = old.weightStepKg;
+    // v9 can explicitly replace or clear markers. Earlier/unknown versions
+    // are stripped before this merge; omission is preserved even in v9.
+    if (exercise.executionMarkers === undefined && old?.executionMarkers !== undefined)
+      exercise.executionMarkers = old.executionMarkers;
     if (!knowsV2 && !exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
     if (!knowsV4 && exercise.secondaryMuscles === undefined && validPrimaryMuscle(exercise.muscle) && Array.isArray(old?.secondaryMuscles))
       exercise.secondaryMuscles = old.secondaryMuscles.filter(group => group !== exercise.muscle);
@@ -1372,10 +1400,13 @@ async function handlePutSync(request,env,auth) {
     return error(request,400,'invalid_base_revision');
   let validated=validateSyncData(data);
   if (!validated) return error(request,400,'invalid_data');
-  // Schema 1–7 (and unknown future schema declarations) cannot express a
-  // deliberate v8 preference change. Strip incoming values, then retain
-  // the existing preference for exercise ids still present in the write.
-  if (dataSchemaVersion !== 8) for (const exercise of validated.exercises) delete exercise.weightStepKg;
+  // Earlier (and unknown future schema declarations) cannot express an
+  // authoritative change to new fields. Strip pass-through values, then
+  // retain existing preferences/history for still-present stable IDs.
+  for (const exercise of validated.exercises) {
+    if (![8,9].includes(dataSchemaVersion)) delete exercise.weightStepKg;
+    if (dataSchemaVersion !== 9) delete exercise.executionMarkers;
+  }
   const current=await readCurrentSync(db,userId);
   if ((current?.revision??0)!==baseRevision) return conflictResponse(request,env,userId);
   // A missing primary with surviving history is recoverable only explicitly,
@@ -1412,7 +1443,7 @@ async function handleRestoreSync(request,env,auth) {
   const db=env.DB,userId=auth.user.id;
   const body=await readJsonBody(request),invalid=bodyError(request,body);
   if (invalid) return invalid;
-  const {sourceRevision,baseRevision,currentPassword,confirm}=body.value;
+  const {sourceRevision,baseRevision,currentPassword,confirm,dataSchemaVersion}=body.value;
   if (confirm!==true) return error(request,400,'confirmation_required');
   if (!Number.isSafeInteger(baseRevision)||baseRevision<0||baseRevision>=Number.MAX_SAFE_INTEGER)
     return error(request,400,'invalid_base_revision');
@@ -1426,6 +1457,20 @@ async function handleRestoreSync(request,env,auth) {
   if (!source) return error(request,404,'backup_not_found');
   const key=await verifiedSyncKey(env), prior=current?await protectedCurrent(current,env,userId,key):null;
   const snapshot=validatedStoredSync(await decryptSync(source.data,userId,source.revision,key));
+  // Restoring is an explicit, authenticated snapshot operation. A v9
+  // client knows about marker history and can restore it exactly, even to
+  // a pre-v9 snapshot. A legacy client cannot silently replace or erase
+  // marker history on still-present exercise IDs. Restoring/deleting
+  // whole exercises remains unchanged (including restoring an absent ID).
+  if (dataSchemaVersion !== 9 && prior) {
+    const currentById=new Map(prior.data.exercises.map(exercise=>[exercise.id,exercise]));
+    for (const exercise of snapshot.exercises) {
+      const old=currentById.get(exercise.id);
+      if (!old) continue;
+      if (old.executionMarkers === undefined) delete exercise.executionMarkers;
+      else exercise.executionMarkers=old.executionMarkers;
+    }
+  }
   const serialized=JSON.stringify(snapshot);
   if (encoder.encode(serialized).length>MAX_D1_SYNC_BYTES) return error(request,413,'payload_too_large');
   const latest=await db.prepare('SELECT MAX(revision) AS revision FROM sync_versions WHERE user_id=?').bind(userId).first();

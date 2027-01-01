@@ -1,7 +1,7 @@
 import {makeWorker,randomPassword} from './worker-harness.mjs';import {randomUUID} from 'node:crypto';import assert from 'node:assert/strict';
 const harness=makeWorker();
 try{const {send,messages}=harness;const post=(path,body,token)=>send(path,{method:'POST',body,token});const email=randomUUID()+'@example.invalid',password=randomPassword();assert.equal((await post('/auth/register',{email,password})).status,202);assert.equal((await post('/auth/verify/confirm',{token:messages[0].textContent.match(/token=([\w-]+)/)[1]})).status,200);const token=(await post('/auth/login',{email,password})).data.token;
-assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'8');
+assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'9');
 const now='2026-12-30T00:00:00.000Z';const p={id:'p',activity:'bike',weekdays:[0],templateIds:['a','b','c'],templateDays:[{templateId:'a',weekdays:[5,2]},{templateId:'b',weekdays:[1]},{templateId:'c',weekdays:[0,1,2,3,4,5,6]}],createdAt:now,updatedAt:now};const entry={id:'e',date:'2026-12-30',activity:'bike',durationMinutes:10,planId:'p',templateId:'a',templateName:'Old name',createdAt:now,updatedAt:now};
 const value={exercises:[],workouts:[],templates:[],bodyWeights:[],trainingPhases:[],cardioEntries:[entry],cardioPlans:[p,{...p,id:'standalone',weekdays:[],templateIds:[],templateDays:[]}]};
 const sync=(data,baseRevision,version=7)=>send('/sync',{method:'PUT',body:{data,baseRevision,...(version===null?{}:{dataSchemaVersion:version})},token});const get=async()=>(await send('/sync',{token})).data.data;const copy=structuredClone;
