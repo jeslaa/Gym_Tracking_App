@@ -56,3 +56,7 @@ Documentation:
 
 ### Historical comparison policy (3.1)
 The strict comparison policy treats legacy missing or explicitly unknown historical load snapshots as unknown, even when the exercise currently has a known setting. Same stable exercise, recorded type, template context and selected set ordinal (where specified), and same recorded assistance/extra load for assisted/bodyweight comparisons. Raw history is never removed or reclassified. Confirmed graph series preserve the presentation and remain separate by context. Browser regression `comparability-ui.cjs` verifies approved overview, compact coverage disclosure, per-set comparison, raw history preservation, and changing the current exercise type without altering historical snapshots at SV/EN × 320/360/390/430.
+
+### Execution change markers (schema 9)
+
+`worker-schema9.mjs` covers optional per-exercise marker history, bounded canonical validation, explicit empty-array deletion, omission preservation by stable exercise ID, older schema write/restore compatibility, v8 weight-step authority, authenticated exact v9 restore, encrypted revisions and conflict handling. D1 schema unchanged: the field is inside the existing encrypted sync payload. Deploy the Worker first.
