@@ -26,13 +26,11 @@
 #bodyWeightView .weight-legend span{display:inline-flex;align-items:center;gap:5px}
 #bodyWeightView .weight-legend i{display:block;width:14px;height:3px;border-radius:4px}
 #bodyWeightView .weight-raw-swatch{background:#90a4bf}
-#bodyWeightView .weight-trend-swatch{background:#b7ef45}
 #bodyWeightView #bodyWeightChart{display:block;min-width:0;width:100%;overflow:hidden;margin:2px 0}
 #bodyWeightView .weight-trend-svg{display:block;max-width:100%;width:100%;height:auto;touch-action:pan-y;overflow:hidden}
 #bodyWeightView .weight-trend-svg text{font-size:11px;fill:#a3a99b;font-variant-numeric:tabular-nums}
 #bodyWeightView .weight-chart-grid{stroke:#30362a;stroke-width:1;stroke-dasharray:3 4}
 #bodyWeightView #bodyWeightChart .weight-actual-line{fill:none!important;stroke:#90a4bf!important;stroke-width:1.75;opacity:.95;stroke-linejoin:round;stroke-linecap:round}
-#bodyWeightView #bodyWeightChart .weight-average-line{fill:none!important;stroke:#b7ef45!important;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
 #bodyWeightView #bodyWeightChart .weight-log-point{fill:#90a4bf!important;stroke:none!important}
 #bodyWeightView #bodyWeightChart .weight-selected-point{fill:#90b7ff!important;stroke:#141613!important;stroke-width:1.6}
 #bodyWeightView .weight-chart-cursor{stroke:#90a4bf;stroke-width:1;stroke-dasharray:3 4;opacity:.7}

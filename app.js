@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='148';
+  const APP_VERSION='149';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -6821,7 +6821,7 @@
   function bodyWeightChart(model){
     if(!model.rows.length)return '';
     const api=globalThis.GymloggBodyWeight,W=328,H=170,L=40,R=10,T=10,B=25;
-    const values=[...model.raw,...model.trend].map(p=>p.value);
+    const values=model.raw.map(p=>p.value);
     const min=Math.min(...values),max=Math.max(...values);
     const step=niceStep(Math.max(.25,(max-min)/3));
     let low=Math.floor((min-.12)/step)*step,high=Math.ceil((max+.12)/step)*step;
@@ -6842,7 +6842,7 @@
     const selected=model.rows.find(p=>p.date===bodyWeightSelectedDate)||model.rows.at(-1);
     bodyWeightSelectedDate=selected.date;
     const selection='<line x1="'+x(selected.day)+'" x2="'+x(selected.day)+'" y1="'+T+'" y2="'+(H-B)+'" class="weight-chart-cursor"/><circle class="weight-selected-point" cx="'+x(selected.day)+'" cy="'+y(selected.weight)+'" r="4.3"/>';
-    return '<svg class="weight-trend-svg" tabindex="0" role="group" aria-label="'+escapeHtml(t('Vikt i kg. Använd piltangenter för mätningar.','Weight in kg. Use arrow keys for measurements.'))+'" viewBox="0 0 '+W+' '+H+'">'+grid+path(model.raw,'weight-actual-line')+dots+path(model.trend,'weight-average-line')+selection+labels+'</svg>';
+    return '<svg class="weight-trend-svg" tabindex="0" role="group" aria-label="'+escapeHtml(t('Vikt i kg. Använd piltangenter för mätningar.','Weight in kg. Use arrow keys for measurements.'))+'" viewBox="0 0 '+W+' '+H+'">'+grid+path(model.raw,'weight-actual-line')+dots+selection+labels+'</svg>';
   }
   function renderBodyWeightChart(model){
     const chart=$('bodyWeightChart'),controls=$('bodyWeightPointControls'),empty=$('bodyWeightEmpty');

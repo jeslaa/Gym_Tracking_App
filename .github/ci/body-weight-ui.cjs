@@ -41,7 +41,7 @@ const server=createServer((req,res)=>{
    assert.match(await $('bodyWeightChange').innerText(),/\+1[,.]33 kg/);
    assert.match(await $('bodyWeightAverageDetail').innerText(),/3\/7/);
    assert.match(await $('bodyWeightChangeDetail').innerText(),/3\/7.*3\/7/);
-   const colors=await page.locator('#bodyWeightChart .weight-actual-line,#bodyWeightChart .weight-average-line').evaluateAll(els=>els.map(x=>getComputedStyle(x).stroke));assert.deepEqual(colors,['rgb(144, 164, 191)','rgb(183, 239, 69)']);
+   const colors=await page.locator('#bodyWeightChart .weight-actual-line,#bodyWeightChart .weight-average-line').evaluateAll(els=>els.map(x=>getComputedStyle(x).stroke));assert.deepEqual(colors,['rgb(144, 164, 191)']);assert.equal(await page.locator('#bodyWeightChart .weight-average-line').count(),0);assert.doesNotMatch(await $('bodyWeightLegend').innerText(),/7-dagarssnitt|7-day average/);
    assert.match(await $('bodyWeightPointLabel').innerText(),/62[,.]5 kg/);await $('bodyWeightPointPrev').click();assert.match(await $('bodyWeightPointLabel').innerText(),/62 kg/);await $('bodyWeightPointNext').click();
    await page.locator('[data-weight-range="1"]').click();assert.equal(await page.locator('[data-weight-range="1"]').getAttribute('aria-pressed'),'true');assert.match(await $('bodyWeightPeriodSummary').innerText(),/62[,.]5/);
    await page.locator('[data-weight-range="0"]').click();assert.ok(await page.locator('#bodyWeightChart .weight-log-point').count()<=120);assert.ok((await page.locator('#bodyWeightChart text').allTextContents()).some(t=>t.includes('22')));await bounds();
