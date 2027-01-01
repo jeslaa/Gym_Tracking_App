@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='152';
+  const APP_VERSION='153';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -287,6 +287,7 @@
   let suppressExerciseClickUntil = 0;
   let editingTemplateId = null;
   let templateDraftExerciseIds = [];
+  let templateEditorEpoch = 0;
   let templateDraftSetCounts = Object.create(null);
   let templateEditorReturnFocus = null;
   let templatesScrollY = 0;
@@ -1513,7 +1514,9 @@
     els.storageInfo.textContent = text;
   }
 
+  let localWriteEpoch = 0, pendingLocalWrites = 0;
   async function saveData({ sync = true } = {}) {
+    localWriteEpoch++; pendingLocalWrites++;
     try {
       if (metadataUnavailable) throw new Error('Metadata unavailable');
       const current = metadataState || metadataRecord(data);
@@ -1550,9 +1553,9 @@
       try { if (sync) scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
       return true;
     } catch {
-      showToast(t('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.', 'Could not save locally. Check available storage.'));
+      showLocalSaveError();
       return false;
-    }
+    } finally { pendingLocalWrites--; }
   }
 
   async function initData() {
@@ -1655,19 +1658,52 @@
     return JSON.parse(JSON.stringify(data));
   }
 
-  async function restoreSnapshot(snapshot, message) {
-    data = JSON.parse(JSON.stringify(snapshot));
-    data.templates = Array.isArray(data.templates) ? data.templates : [];
-    data.bodyWeights = Array.isArray(data.bodyWeights) ? data.bodyWeights : [];
-    data.trainingPhases = sanitizeTrainingPhases(data.trainingPhases);
-    data.cardioEntries = sanitizeCardioEntries(data.cardioEntries);
-    data.cardioPlans = sanitizeCardioPlans(data.cardioPlans);
-    data.activeTemplateSession = data.activeTemplateSession || null;
-    historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
-    if (!await saveData()) return;
-    render();
-    prefillSetsForSelected();
-    showToast(message);
+  // Multi-record deletions may affect workout history, templates and active
+  // drafts together. Only restore their changed fields, and only if no newer
+  // write attempt or profile/model replacement occurred since the deletion.
+  // Never apply an old whole-data snapshot over subsequent changes.
+  function deletionUndo(snapshot, message) {
+    const model = data;
+    const epoch = localWriteEpoch + 1;
+    const keys = ['exercises','workouts','templates','activeTemplateSession','selectedExerciseId']
+      .filter(key => JSON.stringify(snapshot[key]) !== JSON.stringify(model[key]));
+    const after = keys.map(key => JSON.stringify(model[key]));
+    const hadPendingWrite = pendingLocalWrites !== 0;
+    return async () => {
+      if (hadPendingWrite || pendingLocalWrites || data !== model || localWriteEpoch !== epoch
+          || document.body.classList.contains('account-required')
+          || keys.some((key,i) => JSON.stringify(model[key]) !== after[i])) {
+        showToast(t('Kan inte ångra: data har ändrats.', 'Cannot undo: data has changed.'));
+        return;
+      }
+      const before = keys.map(key => model[key]);
+      const restored = keys.map(key => snapshot[key]);
+      keys.forEach((key,i) => { model[key] = restored[i]; });
+      if (!await saveData()) {
+        // A failed undo must leave the deleted state intact in memory too.
+        if (data === model) keys.forEach((key,i) => {
+          if (model[key] === restored[i]) model[key] = before[i];
+        });
+        render(); prefillSetsForSelected(); return;
+      }
+      historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
+      render(); prefillSetsForSelected(); showToast(message);
+    };
+  }
+
+  function feedbackHaptic(duration = 12) {
+    // Best effort, never imply that saving occurred merely from a tap.
+    if (document.visibilityState !== 'visible' ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try { navigator.vibrate?.(duration); } catch { /* not supported */ }
+  }
+
+  function showLocalSaveError() {
+    const message = t('Kunde inte spara lokalt. Kontrollera lagringsutrymmet.', 'Could not save locally. Check available storage.');
+    const actions = document.querySelector('.modal-backdrop:not([hidden]) .modal-dialog:not([hidden]) form .modal-actions');
+    const form = actions?.closest('form');
+    if (form) showSetFormToast(form.querySelector('.sets-container') || form, message);
+    else showToast(message);
   }
 
   function localDateString(date = new Date()) {
@@ -3423,6 +3459,7 @@
     const removed = data.workouts.filter(workout => workout.date === date);
     if (!removed.length || !window.confirm(`${t("Ta bort passet ", "Delete workout on ")}${formatDate(date)}${t("? Alla ", "? All ")}${removed.length}${t(" loggade övningar det datumet tas bort från historik och progression. Passmallar påverkas inte.", " logged exercises on that date will be removed from history and progress. Workout templates are unaffected.")}`)) return;
     deletingTrainingDate = true;
+    const model = data;
     const previous = data.workouts;
     try {
       data.workouts = data.workouts.filter(workout => workout.date !== date);
@@ -3430,14 +3467,26 @@
       render(); prefillSetsForSelected();
       showToast(t("Passet togs bort.", "Workout deleted."), {
         label: t("Ångra", "Undo"), onClick: async () => {
+          if (data !== model || pendingLocalWrites || document.body.classList.contains('account-required')) {
+            showToast(t('Kan inte ångra: data har ändrats.', 'Cannot undo: data has changed.')); return;
+          }
           const beforeUndo = data.workouts;
           const existingIds = new Set(data.workouts.map(item => item.id));
           const validExercises = new Set(data.exercises.map(item => item.id));
           const restored = removed.filter(item => validExercises.has(item.exerciseId)
             && !existingIds.has(item.id) && !workoutForDate(item.exerciseId, item.date));
-          data.workouts = [...data.workouts, ...restored];
-          if (!await saveData()) { data.workouts = beforeUndo; render(); return; }
-          render(); prefillSetsForSelected(); showToast(t("Passet återställdes.", "Workout restored."));
+          if (!restored.length) {
+            showToast(t('Kan inte ångra: data har ändrats.', 'Cannot undo: data has changed.')); return;
+          }
+          const restoring = [...data.workouts, ...restored];
+          data.workouts = restoring;
+          if (!await saveData()) {
+            if (data === model && model.workouts === restoring) model.workouts = beforeUndo;
+            render(); return;
+          }
+          render(); prefillSetsForSelected();
+          showToast(restored.length === removed.length ? t("Passet återställdes.", "Workout restored.")
+            : t("Passet återställdes delvis. Nyare loggar bevarades.", "Workout partly restored. Newer logs kept."));
         },
       });
     } finally { deletingTrainingDate = false; }
@@ -3971,7 +4020,7 @@
     let weekly=null;
     const week=()=>weekly||(weekly=cardioWeekModel());
     return {getData:()=>data,t,locale:UI_LOCALE,localDate:localDateString,formatDate,uid,saveData,
-      refresh:render,profile:DATA_PROFILE,locked:()=>document.body.classList.contains('account-required'),
+      refresh:render,showToast,feedbackHaptic,profile:DATA_PROFILE,locked:()=>document.body.classList.contains('account-required'),
       getRecoveryHistory:()=>loadGarminHistory(),getGarminCache:()=>loadGarminCache(),
       getPlannedCardioWeek:()=>week().rows,getConditionalCardioPlans:()=>week().conditional};
   }
@@ -4668,6 +4717,7 @@
       data.selectedExerciseId = sortedExercises()[0]?.id ?? null;
       historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
     }
+    const undo = deletionUndo(snapshot, `${exercise.name}${t(" återställdes.", " restored.")}`);
     if (!await saveData()) { data = snapshot; render(); return; }
     render();
     if (wasSelected) {
@@ -4676,7 +4726,7 @@
     }
     showToast(`${exercise.name}${t(" togs bort.", " deleted.")}`, {
       label: t("Ångra", "Undo"),
-      onClick: () => restoreSnapshot(snapshot, `${exercise.name}${t(" återställdes.", " restored.")}`),
+      onClick: undo,
     });
   }
 
@@ -4714,8 +4764,9 @@
     const gap = state.rects.length > 1 ? Math.max(0,state.rects[1].top-state.rects[0].top-state.rects[0].height) : 0;
     state.stride = state.rects[state.originalIndex].height + gap;
     state.list.classList.add('is-reordering');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     state.cards.forEach((card) => {
-      if (card !== state.card) card.style.transition = 'transform 160ms ease';
+      if (card !== state.card) card.style.transition = reduceMotion ? 'none' : 'transform 160ms ease';
     });
     state.card.classList.add('is-dragging', 'drag-active');
     Object.assign(state.card.style, {
@@ -4729,7 +4780,7 @@
       transform: 'translateY(0) scale(1.02)',
     });
     try { state.card.setPointerCapture(state.pointerId); } catch { /* pointer may already be released */ }
-    navigator.vibrate?.(15);
+    feedbackHaptic(15);
   }
 
   function updateExerciseDrag(state, clientY) {
@@ -5101,6 +5152,7 @@
       return false;
     }
     render();
+    feedbackHaptic();
     // Rekord kommer från samma historiska motor som PR-vyn (ingen
     // automatisk coachning, ingen upprepad PR när en logg redigeras).
     if (!existing && !isBackdated) {
@@ -5152,6 +5204,7 @@
   }
 
   function closeModal(backdrop, dialog) {
+    if (setToastContainer && dialog?.contains(setToastContainer)) hideToast();
     if (backdrop) backdrop.hidden = true;
     if (dialog) dialog.hidden = true;
     if (![els.quickLogBackdrop, els.editExerciseBackdrop, els.editWorkoutBackdrop, els.templateEditorBackdrop || $('templateEditorBackdrop'), $('templateSessionExerciseBackdrop')]
@@ -5432,6 +5485,7 @@
     if (!await saveData({ sync: false })) { data = previous; render(); return false; }
     render();
     hideToast(); // klarmarkeringen räcker; täck inte knappen Spara pass
+    feedbackHaptic();
     return true;
   }
 
@@ -5833,6 +5887,8 @@
   }
 
   function openTemplateEditor(templateId = null, trigger = null, presetName = '') {
+    templateEditorEpoch++;
+    invalidateSetUndo(els.templateSelectedList);
     const template = templateId ? templateById(templateId) : null;
     editingTemplateId = template?.id || null;
     $('templateEditorDelete').hidden = !template;
@@ -5855,6 +5911,8 @@
   }
 
   function closeTemplateEditor() {
+    templateEditorEpoch++;
+    invalidateSetUndo(els.templateSelectedList);
     const trigger = templateEditorReturnFocus;
     editingTemplateId = null;
     templateDraftExerciseIds = [];
@@ -5942,6 +6000,7 @@
       render(); prefillSetsForSelected();
       if (window.location.hash === '#/templates') handleRoute();
       else window.location.hash = '#/templates';
+      if (commit && drafts.length) feedbackHaptic();
       showToast(commit && drafts.length ? `${t("Passet sparades · ", "Workout saved · ")}${drafts.length}${t(" övningar.", drafts.length===1?" exercise.":" exercises.")}` : commit ? t("Passet avslutades utan nya loggar.", "Workout finished without new logs.") : t("Passet avbröts. Utkastet togs bort.", "Workout cancelled. Draft discarded."));
     } finally {
       templateSessionSaving = false;
@@ -5969,12 +6028,13 @@
     const snapshot = snapshotData();
     data.templates = data.templates.filter(item => item.id !== template.id);
     if (active) data.activeTemplateSession = null;
+    const undo = deletionUndo(snapshot, `${template.name}${t(" återställdes.", " restored.")}`);
     if (!await saveData()) { data = snapshot; render(); return; }
     if (active) resetRestCountdown();
     render();
     closeTemplateEditor();
     showToast(`${template.name}${t(" togs bort.", " deleted.")}`, {
-      label: t("Ångra", "Undo"), onClick: () => restoreSnapshot(snapshot, `${template.name}${t(" återställdes.", " restored.")}`),
+      label: t("Ångra", "Undo"), onClick: undo,
     });
   });
 
@@ -6010,15 +6070,40 @@
     }
   });
 
+  function removeTemplateDraftExercise(id) {
+    const index = templateDraftExerciseIds.indexOf(id);
+    if (index < 0) return;
+    const scope = templateEditorEpoch;
+    const count = templateDraftSetCounts[id];
+    const next = templateDraftExerciseIds[index+1];
+    const container = els.templateSelectedList || $('templateSelectedList');
+    const setPicked = checked => {
+      const checkbox = document.querySelector(`[data-template-pick-id="${CSS.escape(id)}"]`);
+      if (checkbox) checkbox.checked = checked;
+    };
+    templateDraftExerciseIds = templateDraftExerciseIds.filter(item => item !== id);
+    delete templateDraftSetCounts[id];
+    setPicked(false); renderTemplateSelected();
+    showSetFormToast(container, t('Övningen togs bort från mallen.', 'Exercise removed from template.'), {
+      label: t('Ångra','Undo'), onClick: () => {
+        if (scope !== templateEditorEpoch || els.templateEditorBackdrop.hidden ||
+            document.body.classList.contains('account-required') ||
+            templateDraftExerciseIds.includes(id) || !data.exercises.some(item => item.id === id)) return;
+        const nextIndex = templateDraftExerciseIds.indexOf(next);
+        templateDraftExerciseIds.splice(nextIndex >= 0 ? nextIndex : Math.min(index,templateDraftExerciseIds.length),0,id);
+        if (count) templateDraftSetCounts[id] = count;
+        setPicked(true); renderTemplateSelected();
+        showSetFormToast(container, t('Övningen återställdes.', 'Exercise restored.'));
+      },
+    });
+  }
+
   (els.templateExercisePicker || $('templateExercisePicker'))?.addEventListener('change', (event) => {
     const checkbox = event.target.closest('[data-template-pick-id]');
     if (!checkbox) return;
     const id = checkbox.dataset.templatePickId;
-    if (checkbox.checked && !templateDraftExerciseIds.includes(id)) templateDraftExerciseIds.push(id);
-    if (!checkbox.checked) {
-      templateDraftExerciseIds = templateDraftExerciseIds.filter((item) => item !== id);
-      delete templateDraftSetCounts[id];
-    }
+    if (!checkbox.checked) { removeTemplateDraftExercise(id); return; }
+    if (!templateDraftExerciseIds.includes(id)) templateDraftExerciseIds.push(id);
     renderTemplateSelected();
   });
   (els.templateSelectedList || $('templateSelectedList'))?.addEventListener('click', (event) => {
@@ -6050,11 +6135,7 @@
     }
     const remove = event.target.closest('[data-template-remove-id]');
     if (remove) {
-      templateDraftExerciseIds = templateDraftExerciseIds.filter((id) => id !== remove.dataset.templateRemoveId);
-      delete templateDraftSetCounts[remove.dataset.templateRemoveId];
-      const checkbox = document.querySelector(`[data-template-pick-id="${CSS.escape(remove.dataset.templateRemoveId)}"]`);
-      if (checkbox) checkbox.checked = false;
-      renderTemplateSelected();
+      removeTemplateDraftExercise(remove.dataset.templateRemoveId);
     }
   });
   $('templateDays').addEventListener('click', event => {
@@ -6083,6 +6164,8 @@
     const preparedCardioPlans = window.GymloggTemplateCardio?.prepare(templateId, data.cardioPlans);
     if (preparedCardioPlans === null) return;
     const days = Array.from($('templateDays').querySelectorAll('[aria-pressed="true"]'), el => Number(el.dataset.day));
+    templateEditorEpoch++;
+    invalidateSetUndo(els.templateSelectedList);
     const snapshot = snapshotData();
     const now = new Date().toISOString();
     if (editingTemplateId) {
@@ -6306,14 +6389,32 @@
     if (editButton) { openEditWorkout(editButton.dataset.editWorkoutId, editButton); return; }
     const button = event.target.closest('[data-delete-workout-id]');
     if (!button || !window.confirm(t("Ta bort det här passet?", "Delete this workout?"))) return;
-    const snapshot = snapshotData();
-    data.workouts = data.workouts.filter((workout) => workout.id !== button.dataset.deleteWorkoutId);
-    if (!await saveData()) { data = snapshot; render(); return; }
+    const model = data;
+    const removed = data.workouts.find(workout => workout.id === button.dataset.deleteWorkoutId);
+    if (!removed) return;
+    const previous = data.workouts;
+    data.workouts = previous.filter(workout => workout.id !== removed.id);
+    if (!await saveData()) { data.workouts = previous; render(); return; }
     render();
     prefillSetsForSelected();
     showToast(t("Passet togs bort.", "Workout deleted."), {
       label: t("Ångra", "Undo"),
-      onClick: () => restoreSnapshot(snapshot, t("Passet återställdes.", "Workout restored.")),
+      onClick: async () => {
+        if (data !== model || pendingLocalWrites || document.body.classList.contains('account-required')
+            || !data.exercises.some(item => item.id === removed.exerciseId)
+            || data.workouts.some(item => item.id === removed.id)
+            || workoutForDate(removed.exerciseId, removed.date)) {
+          showToast(t('Kan inte ångra: data har ändrats.', 'Cannot undo: data has changed.')); return;
+        }
+        const before = data.workouts;
+        data.workouts = [...before, removed];
+        const restoring = data.workouts;
+        if (!await saveData()) {
+          if (data === model && model.workouts === restoring) model.workouts = before;
+          render(); prefillSetsForSelected(); return;
+        }
+        render(); prefillSetsForSelected(); showToast(t("Passet återställdes.", "Workout restored."));
+      },
     });
   });
 
@@ -6950,14 +7051,14 @@
     if(bodyWeightBusy||!bodyWeightEditingId)return;
     const entry=(data.bodyWeights||[]).find(r=>r.id===bodyWeightEditingId);if(!entry)return;
     if(!confirm(t('Ta bort denna viktmätning?','Delete this weight measurement?')+' '+formatDate(entry.date)))return;
-    const removed={...entry};setBodyWeightBusy(true);
+    const model=data,removed={...entry};setBodyWeightBusy(true);
     try{
       if(!await commitBodyWeights(data.bodyWeights.filter(r=>r.id!==removed.id))){$('bodyWeightError').textContent=t('Kunde inte ta bort vikten. Mätningen är kvar.','Could not delete weight. The measurement remains.');return;}
       $('bodyWeightDialog').close();renderBodyWeight();
       showToast(t('Kroppsvikten togs bort.','Body weight deleted.'),{label:t('Ångra','Undo'),onClick:async()=>{
         // Undo only the removed measurement. Do not overwrite any newer
         // workout, profile data or replacement weight.
-        if(bodyWeightBusy||(data.bodyWeights||[]).some(r=>r.id===removed.id||r.date===removed.date)){
+        if(data!==model||pendingLocalWrites||bodyWeightBusy||(data.bodyWeights||[]).some(r=>r.id===removed.id||r.date===removed.date)){
           showToast(t('Kunde inte ångra: datumet har ändrats.','Could not undo: the date has changed.'));return;
         }
         setBodyWeightBusy(true);

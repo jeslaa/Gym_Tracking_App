@@ -19,6 +19,8 @@ The metadata test aborts the actual IndexedDB sidecar write, after the main stor
 
 The focused backup restore browser test executes the real encrypted Worker and simulates a lost response **after** its authenticated restore transaction commits. It verifies the local pending marker survives reload, neither auto-upload nor restore replay takes place, Cancel leaves cloud and local data unchanged, and explicit cloud download persists the restored (including empty) history and clears the marker.
 
+The interactions browser test exercises template draft undo, multi-record deletion safety after a newer write, real IndexedDB abort on undo and workout/cardio saving, single historical log restoration, feedback and reduced-motion haptic invocation across SV/EN widths 320/360/390/430. All data is synthetic.
+
 ## Deployment gate (one-time repository configuration)
 
 GitHub Actions runs on PRs into `main`, and on `main` pushes. Running a check on a `main` push does **not** prevent the independent GitHub Pages and Cloudflare Workers Builds auto-deployments triggered by that push.
