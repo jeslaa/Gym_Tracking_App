@@ -108,7 +108,7 @@
       (matches.length>shown.length?'<button type="button" class="ghost pc-more" data-pc-action="more">'+title(c,'Visa fler','Show more')+'</button>':'')+'</div>':'';
     const nameFor=id=>id==='none'?t(c,'Utan mall','No template'):id?c.data.templates?.find(x=>x.id===id)?.name||(options.templates?.find(x=>x.id===id)?.name!==id?options.templates?.find(x=>x.id===id)?.name:null)||t(c,'Tidigare passmall','Historical template'):t(c,'Alla mallar','All templates');
     const availableTemplates=new Set((options.templates||[]).map(x=>x.id));if(!['auto','all'].includes(s.template))availableTemplates.add(s.template);
-    const templateOptions=[['auto',t(c,'Auto – samma mall','Auto – same template')],['all',t(c,'Alla mallar','All templates')],...[...availableTemplates].map(id=>[id,nameFor(id)])];
+    const templateOptions=[['auto',t(c,'Auto – samma mall','Auto – same template')],['all',t(c,'Sök i alla mallar','Search all templates')],...[...availableTemplates].map(id=>[id,nameFor(id)])];
     const numericOptions=(arr,selectedValue)=>[...new Set([...(arr||[]),...(selectedValue!==''&&finite(Number(selectedValue))?[Number(selectedValue)]:[])])].sort((a,b)=>a-b);
     const loadOptions=[['',t(c,'Automatiskt','Automatic')],...['external','bodyweight','assisted','unknown'].filter(x=>options.loadTypes?.includes(x)||s.loadType===x).map(x=>[x,loadLabel(c,x)])];
     const isRepType=['bodyweight','assisted'].includes(p.loadType),mode=isRepType?'reps':s.metric;
@@ -128,9 +128,10 @@
     const actual='<div class="pc-perf-grid">'+performanceCard(c,r,p.a,'a')+performanceCard(c,r,p.b,'b')+'</div>'+
       '<div class="pc-comparison"><strong>'+title(c,'Senaste matchade','Latest matched')+': '+esc(lastDelta)+'</strong><small>'+esc(phaseName(c,r,'b')+' '+t(c,'mot','vs')+' '+phaseName(c,r,'a'))+'</small></div>';
     const notes=(p.loadType==='unknown'?empty(c,'Belastningstyp saknas. Ingen direkt jämförelse.','Load type is unspecified. No direct comparison.'):comp.reasonCode==='missing'?empty(c,'Det saknas matchande set i en av faserna. Ändra filtret om du vill.','Matching sets are missing in one phase. Change the filter if needed.'):'')+
-      (s.template==='all'?empty(c,'Alla mallar ingår; olika träningsupplägg kan påverka resultatet.','All templates are included; training protocols may differ.'):'');
+      (s.template==='all'&&p.templateId?empty(c,'Jämför endast samma mall: '+nameFor(p.templateId)+'.','Comparing within one template: '+nameFor(p.templateId)+'.'):'')+
+      (((p.a?.unknownCount||0)+(p.b?.unknownCount||0))?empty(c,'Äldre loggar utan belastningstyp ingår inte i prestationsjämförelsen.','Older logs without a recorded load type are excluded from performance comparison.'):'');
     return head+actual+notes+detail(c,s,'graph',t(c,'Visa graf','Show chart'),'',()=>seriesGraph(c,r))+
-      detail(c,s,'method',t(c,'Så jämförs prestation','How performance is compared'),'',()=>empty(c,'Samma övning, belastningstyp och valt seturval: jämför vid exakt samma reps eller registrerade vikt. Första och sista matchningen ligger i respektive fas. RIR är faktisk kontext när loggat; skillnader är inte en styrkepoäng. Täckningen avser loggningar med vald mall, belastningstyp och seturval.','Same exercise, load type and selected set: compare at the exact same reps or recorded load. First and last matches are within each phase. RIR is recorded context, not a strength score. Coverage is logs matching the selected template, load type and set selection.'));
+      detail(c,s,'method',t(c,'Så jämförs prestation','How performance is compared'),'',()=>empty(c,'Samma övning, passmall, sparad belastningstyp och valt seturval: jämför vid exakt samma reps eller registrerade vikt. Första och sista matchningen ligger i respektive fas. RIR är faktisk kontext när loggat; skillnader är inte en styrkepoäng. Täckningen avser loggningar med vald mall, belastningstyp och seturval.','Same exercise, workout template, recorded load type and selected set: compare at the exact same reps or recorded load. First and last matches are within each phase. RIR is recorded context, not a strength score. Coverage is logs matching the selected template, load type and set selection.'));
   }
   const noData=(c,n,test)=>test?num(c,n):'–';
   function volume(c,r){

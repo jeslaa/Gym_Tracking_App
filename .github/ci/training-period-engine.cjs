@@ -5,7 +5,7 @@ const P=require(require('node:path').join(require('./root.cjs'), 'training-perio
 const A=require(require('node:path').join(require('./root.cjs'), 'analysis-engine.js'));
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 const S=(weight,reps,rir)=>({weight,reps,...(rir===undefined?{}:{rir})});
-const W=(id,exerciseId,date,sets,extra={})=>({id,exerciseId,date,sets,...extra});
+const W=(id,exerciseId,date,sets,extra={})=>({id,exerciseId,date,sets,loadType:exerciseId==='lat'?'assisted':exerciseId==='bw'?'bodyweight':'external',...extra});
 const data={exercises:[{id:'bench',name:'Bänkpress',muscle:'Bröst',loadType:'external'},{id:'lat',name:'Assisterade chins',muscle:'Rygg',loadType:'assisted'},{id:'bw',name:'Armhävning',muscle:'Bröst',loadType:'bodyweight'}],
  trainingPhases:[{id:'a',name:'A',startDate:'2026-01-01',endDate:'2026-01-14'},{id:'b',name:'B',startDate:'2026-01-15',endDate:'2026-01-31'},{id:'ongoing',name:'Ongoing',startDate:'2026-01-15'},{id:'future',name:'Future',startDate:'2026-02-01'}],
  workouts:[
@@ -64,7 +64,7 @@ let matched=P.compare({...opts,templateId:'auto'});
 assert.equal(matched.performance.templateId,'upper');assert.equal(matched.performance.a.first.weight,80);assert.equal(matched.performance.b.last.weight,90);
 assert.equal(matched.performance.a.count,1);assert.equal(matched.performance.a.eligibleCount,2);assert.equal(matched.performance.b.eligibleCount,2);
 assert.equal(matched.performance.b.last.rir,0);assert.equal(matched.b.sets,9); // template filter is performance only
-assert.equal(P.compare({...opts,templateId:'all'}).performance.b.last.weight,120);
+assert.equal(P.compare({...opts,templateId:'all'}).performance.b.last.weight,90); // all selects one safe common context
 assert.equal(P.compare({...opts,templateId:'other'}).performance.a.count,0);
 matched=P.compare({...opts,exerciseId:'lat',metric:'reps',weight:25,reps:null,templateId:'auto',set:'best'});
 assert.equal(matched.performance.templateId,'none');assert.equal(matched.performance.a.last.reps,9);assert.equal(matched.performance.b.last.reps,11);
@@ -74,3 +74,11 @@ const manyRec=[];for(let i=0;i<3650;i++){const date=new Date(Date.UTC(2016,0,i+1
 const start=timer.now();r=P.compare({data:many,phaseAId:'x',phaseBId:'y',exerciseId:'ex',recoveryHistory:manyRec,now:'2026-01-01',trend:5});const ms=timer.now()-start;
 assert.equal(r.performance.a.count+r.performance.b.count,3650);assert.equal(r.a.sets+r.b.sets,10950);assert.ok(r.performance.a.plotPoints.length<=160&&r.performance.b.plotPoints.length<=160);assert.ok(r.performance.a.plotTrend.length<=160&&r.performance.b.plotTrend.length<=160);assert.equal(r.performance.a.plotPoints[0].date,r.performance.a.first.date);assert.equal(r.performance.b.plotPoints.at(-1).date,r.performance.b.last.date);assert.equal(r.performance.a.trend.length,r.performance.a.count-4);assert.ok(ms<10000,`Took ${ms}ms`);
 console.log(`PASS training periods: inclusive days, ongoing/future/custom intervals, normalized rates, actual comparable first/latest, same weight and reps, historical muscle snapshot, cardio actual metrics, local recovery coverage, authored comments, 10y 3650 exercise entries + cardio/bodyweight/recovery ${ms.toFixed(1)}ms, no mutation`);
+
+const legacy=W('legacy','bench','2026-01-24',[S(200,8,0)],{templateId:'upper'});delete legacy.loadType;
+const mixedUnknown=structuredClone(data);mixedUnknown.workouts.push(legacy,W('explicit-u','bench','2026-01-23',[S(190,8,0)],{templateId:'upper',loadType:'unknown'}));
+const strict=P.compare({data:mixedUnknown,phaseAId:'a',phaseBId:'b',exerciseId:'bench',now:'2026-01-24',set:1,metric:'weight',reps:8,templateId:'all'});
+assert.equal(strict.performance.b.last.weight,90);assert.equal(strict.performance.b.unknownCount,2);assert.equal(strict.performance.templateId,'upper');
+const unknown=P.compare({data:{...mixedUnknown,workouts:[legacy]},a:{from:'2026-01-24',to:'2026-01-24'},b:{from:'2026-01-24',to:'2026-01-24'},exerciseId:'bench',now:'2026-01-24'});
+assert.equal(unknown.performance.comparison.comparable,false);assert.equal(unknown.performance.comparison.reasonCode,'unknown-load-type');assert.equal(unknown.performance.a.count,0);assert.equal(unknown.performance.a.unknownCount,1);
+console.log('PASS strict period comparison: only confirmed same template/type, unknown excluded and counted');

@@ -43,7 +43,7 @@
     return {from,to,requestedTo,displayTo:currentWeek?week.to:requestedTo,days,weeks:days/7,currentWeek};
   }
   function rawPoint(workout,set,index,exercise){
-    return {date:workout.date,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,
+    return {exerciseId:workout.exerciseId,date:workout.date,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,
       setIndex:index+1,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:validRest(set.restSeconds),loadType:A.effectiveLoadType(workout,exercise)};
   }
   function selectedWorkoutIndex(data,today,scope){
@@ -61,7 +61,7 @@
   }
   function nearestComparison(latest,history,exercise,scope){
     for(const row of history){
-      const w=row.workout;if(w.date>=latest.date||A.effectiveLoadType(w,exercise)!==latest.loadType)continue;
+      const w=row.workout;if(w.date>=latest.date||latest.loadType==='unknown'||A.effectiveLoadType(w,exercise)!==latest.loadType||(w.templateId||null)!==latest.templateId)continue;
       const sets=array(w.sets).map((set,index)=>({set,index})).filter(item=>validSet(item.set));
       // Compare same repetitions with the heaviest prior *actual* external set; otherwise same logged load with the highest prior repetitions.
       let choice=null,unit=null;
@@ -71,7 +71,9 @@
       }
       if(!choice){choice=sets.filter(x=>x.set.weight===latest.weight).reduce((a,b)=>!a||b.set.reps>a.set.reps?b:a,null);if(choice)unit='reps';}
       if(!choice)continue;
-      const previous=rawPoint(w,choice.set,choice.index,exercise),changeWeight=unit==='kg'?latest.weight-previous.weight:null,changeReps=unit==='reps'?latest.reps-previous.reps:null;
+      const previous=rawPoint(w,choice.set,choice.index,exercise);
+      if(!A.areComparable(latest,previous,{sameTemplate:true}))continue;
+      const changeWeight=unit==='kg'?latest.weight-previous.weight:null,changeReps=unit==='reps'?latest.reps-previous.reps:null;
       const baseline=unit==='kg'?previous.weight:previous.reps,change=unit==='kg'?changeWeight:changeReps;
       return {previous,previousInRange:inRange(previous.date,scope),changeWeight,changeReps,change,unit,changePct:baseline>0?change/baseline*100:null,
         metricLabel:unit==='kg'?t('Vikt vid samma repsantal','Weight at the same rep count'):t('Reps vid samma loggade belastning','Reps at the same recorded load')};
@@ -83,8 +85,9 @@
     for(const {workout} of index.selected){
       if(seen.has(workout.exerciseId))continue;seen.add(workout.exerciseId);
       const exercise=index.exercises.get(workout.exerciseId),best=A.bestSetForWorkout(workout,exercise);
-      if(!best)continue;
-      const latest=rawPoint(workout,workout.sets[best.setIndex-1],best.setIndex-1,exercise);
+      const actualIndex=best?best.setIndex-1:workout.sets.findIndex(validSet);
+      if(actualIndex<0)continue;
+      const latest=rawPoint(workout,workout.sets[actualIndex],actualIndex,exercise);
       items.push({exerciseId:exercise.id,exerciseName:exercise.name,muscle:exercise.muscle,latest,...nearestComparison(latest,index.history.get(exercise.id)||[],exercise,scope)});
       if(items.length>=2)break;
     }
@@ -95,6 +98,7 @@
       const one=workout.sets[0],two=workout.sets[1];
       if(!validSet(one)||!validSet(two)||one.weight!==two.weight)continue;
       const exercise=index.exercises.get(workout.exerciseId),first=rawPoint(workout,one,0,exercise),second=rawPoint(workout,two,1,exercise);
+      if(first.loadType==='unknown')continue;
       const changeReps=second.reps-first.reps;
       return {latest:{exerciseId:exercise.id,exerciseName:exercise.name,date:workout.date,loadType:first.loadType,first,second,changeReps,changePct:changeReps/first.reps*100}};
     }

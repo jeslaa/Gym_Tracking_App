@@ -100,3 +100,6 @@ Use the existing editor header for the secondary (ghost) Duplicate action, and a
 
 ### Active workout recovery (2.6)
 Keep the existing compact log, stopwatch/timer and set controls. A local draft status is inline and readable; Resume returns to the exact pending exercise, no keyboard opens automatically. Discarding dirty editor changes requires explicit confirmation, closing/navigating preserves them; final Save workout remains the only commit to training history and cloud. Preserve checked-only validation and original data on failed writes.
+
+### Comparable performance (3.1)
+Preserve the approved exercise progression group/row layout, graph styling and statistics disclosure. A confirmed match shows the actual raw change; no reliable prior match uses neutral text and explains why when expanded. Chart footer has one compact, 44 px disclosure row with measured comparison coverage; excluded raw observations and reasons are visible on expansion and remain in history. Per-set progression explains the comparison context and any skipped logs in plain language. No new required input fields or automatic coaching.

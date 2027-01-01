@@ -18,7 +18,7 @@ const data={exercises:[{id:'bench',name:'Bänkpress',muscle:'Bröst',loadType:'e
  W('w1','bench','2026-12-30',[S(90,8,1),S(90,7,0,180)],{templateId:'upper',primaryMuscle:'Bröst'}),
  W('future','bench','2026-12-31',[S(120,12,0)],{}),
  W('next-week','lat','2027-01-04',[S(10,20,0)],{}),
- ],bodyWeights:[{date:'2026-12-20',weight:61},{date:'2026-12-28',weight:62},{date:'2026-12-30',weight:62.1},{date:'2026-12-30',weight:62.2},{date:'2026-12-31',weight:65}],
+ ].map(w=>({...w,loadType:({bench:'external',lat:'assisted',curl:'external',bw:'bodyweight'})[w.exerciseId]})),bodyWeights:[{date:'2026-12-20',weight:61},{date:'2026-12-28',weight:62},{date:'2026-12-30',weight:62.1},{date:'2026-12-30',weight:62.2},{date:'2026-12-31',weight:65}],
  cardioEntries:[{id:'c0',date:'2026-12-01',activity:'bike',durationMinutes:20},{id:'c1',date:'2026-12-28',activity:'treadmill_walk',durationMinutes:30},{id:'c2',date:'2026-12-30',activity:'bike',durationMinutes:10},{id:'future',date:'2026-12-31',activity:'bike',durationMinutes:110}]
 };
 const recoveryHistory=[{date:'2026-12-27',sleepMinutes:430,sleepScore:77,hrv:66},{date:'2026-12-28',steps:0,sleepMinutes:440},{date:'2026-12-29',hrv:72,bodyBattery:0},{date:'2026-12-30',sleepScore:83},{date:'2026-12-30',sleepMinutes:450,stress:0},{date:'2026-12-31',sleepScore:99,hrv:100}];
@@ -45,13 +45,21 @@ r=calc({range:{from:'2027-01-05',to:'2027-01-12',period:'custom'}});assert.equal
 const unknown={exercises:[{id:'x',name:'Unspecified',muscle:'Rygg'}],workouts:[W('1','x','2026-12-01',[S(30,8,0)]),W('2','x','2026-12-29',[S(35,8,0)])]};
 r=calc({data:unknown});assert.equal(r.progression.items[0].previous,null);assert.equal(r.progression.items[0].changePct,null);assert.equal(r.volume.currentWeek.plannedDirect,null);
 const mixed={exercises:[{id:'x',name:'Mixed',muscle:'Rygg',loadType:'external'}],workouts:[W('1','x','2026-12-01',[S(30,8,0)],{loadType:'external'}),W('2','x','2026-12-29',[S(30,10,0)],{loadType:'assisted'})]};r=calc({data:mixed});assert.equal(r.progression.items[0].previous,null);
+const strict={exercises:[{id:'x',name:'Strict',muscle:'Rygg',loadType:'external'}],workouts:[
+ W('confirmed','x','2026-12-01',[S(40,8,0)],{loadType:'external',templateId:'a'}),
+ W('other','x','2026-12-22',[S(99,8,0)],{loadType:'external',templateId:'b'}),
+ W('legacy','x','2026-12-24',[S(100,8,0)],{templateId:'a'}),
+ W('latest','x','2026-12-29',[S(42.5,8,0)],{loadType:'external',templateId:'a'})
+]};r=calc({data:strict});assert.equal(r.progression.items[0].previous.workoutId,'confirmed');assert.equal(r.progression.items[0].changeWeight,2.5);
+const noConfirmed={...strict,workouts:strict.workouts.slice(1)};r=calc({data:noConfirmed});assert.equal(r.progression.items[0].previous,null);assert.equal(r.progression.items[0].latest.weight,42.5);
+const latestUnknown={...strict,workouts:[...strict.workouts,W('unknown-last','x','2026-12-30',[S(110,8)],{templateId:'a'})]};r=calc({data:latestUnknown});assert.equal(r.progression.items[0].latest.loadType,'unknown');assert.equal(r.progression.items[0].latest.weight,110);assert.equal(r.progression.items[0].previous,null);
 assert.equal(JSON.stringify({data,recoveryHistory}),before);
 assert.deepEqual(Q.weekOf('2027-01-01'),{from:'2026-12-28',to:'2027-01-03',actualThrough:'2027-01-01',days:5});
 assert.deepEqual(Q.weekOf('2026-03-29'),{from:'2026-03-23',to:'2026-03-29',actualThrough:'2026-03-29',days:7});
 const big={exercises:Array.from({length:80},(_,i)=>({id:'ex'+i,name:'Exercise '+i,muscle:'Bröst',loadType:'external'})),workouts:[],templates:[],bodyWeights:[],cardioEntries:[]};
 for(let i=0;i<3650;i++){
  const date=new Date(Date.UTC(2016,0,i+1)).toISOString().slice(0,10);
- for(let j=0;j<5;j++)big.workouts.push(W('w'+i+'-'+j,'ex'+((i*5+j)%80),date,[S(30+i%60,6+i%10,1),S(30+i%60,5+i%10,0,120),S(30+i%60,4+i%10,null,120)]));
+ for(let j=0;j<5;j++)big.workouts.push(W('w'+i+'-'+j,'ex'+((i*5+j)%80),date,[S(30+i%60,6+i%10,1),S(30+i%60,5+i%10,0,120),S(30+i%60,4+i%10,null,120)],{loadType:'external'}));
  big.bodyWeights.push({date,weight:60+i/1000});big.cardioEntries.push({id:'c'+i,date,activity:'bike',durationMinutes:20});
 }
 const start=performance.now();r=Q.calculate({data:big,range:{from:'2016-01-01',to:'2026-01-01',period:'all'},now:'2026-01-01'});const elapsed=performance.now()-start;

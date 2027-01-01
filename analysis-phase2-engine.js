@@ -86,11 +86,11 @@
     return wanted.split(/\s+/).every(token=>searchable.includes(token));
   }
   function comparable(a,b){
-    return !!a&&!!b&&a.loadType===b.loadType&&(!isRepType(a.loadType)||a.weight===b.weight);
+    return A.areComparable(a,b);
   }
   function metricLabel(type){
     if(isRepType(type))return t('Reps vid samma belastning','Reps at the same recorded load');
-    return type==='unknown'?t('Prestationsindex · ej angiven belastningstyp','Performance index · unspecified load type'):t('Prestationsindex (vikt + reps)','Performance index (weight + reps)');
+    return type==='unknown'?t('Belastningstyp saknas','Load type not specified'):t('Prestationsindex (vikt + reps)','Performance index (weight + reps)');
   }
   function pctChange(first,last){
     return comparable(first,last)&&finite(first.value)&&first.value>0&&finite(last.value)?(last.value-first.value)/first.value*100:null;
@@ -118,7 +118,7 @@
     const index=Number(set),raw=array(workout.sets)[index-1];
     if(!validSet(raw)||(weight!==null&&raw.weight!==weight))return null;
     const loadType=A.effectiveLoadType(workout,exercise),value=A.rawPerformance(raw,loadType);
-    return {date:workout.date,weight:raw.weight,reps:raw.reps,rir:validRir(raw.rir),restSeconds:validRest(raw.restSeconds),setIndex:index,workoutId:workout.id,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value,score:value};
+    return {date:workout.date,exerciseId:workout.exerciseId,weight:raw.weight,reps:raw.reps,rir:validRir(raw.rir),restSeconds:validRest(raw.restSeconds),setIndex:index,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value,score:value};
   }
   function progressionRows({data={},from,to,templateId='all',group='all',query='',sort='progress',set='best',sameTemplate=false}={}){
     const d=dataArrays(data),{byExercise}=indexed(d), rows=[];
@@ -129,28 +129,33 @@
       // A template filter includes historical snapshots even if current membership changed, plus current planned exercises.
       if(templateId!=='all'&&!inTemplate.has(exercise.id)&&!history.some(w=>matchesTemplate(w,templateId)))continue;
       const scoped=history.filter(w=>matchesTemplate(w,templateId)&&dateIn(w.date,from,to));
-      // Detailed progression may select an ordinal and anchor both the short-
-      // and long-term comparison to the latest *eligible* logged template.
-      // The default path remains identical for existing consumers.
+      // Always compare within a historical exercise + template + known
+      // load context, even when the visible template filter is All.
       let latest=null;
       for(let i=scoped.length-1;i>=0&&!latest;i--)latest=selectedPoint(scoped[i],exercise,set);
-      const loadType=latest?.loadType||(TYPES.has(exercise.loadType)?exercise.loadType:'unknown');
+      const loadType=latest?.loadType||'unknown';
+      const ordinalSelected=set!=='best'&&Number.isInteger(Number(set))&&Number(set)>0;
+      const comparisonOptions={sameTemplate:true,sameOrdinal:ordinalSelected};
       const points=[];
-      let previous=null;
+      let previous=null,previousRaw=null,previousRawReason=null;
       const eligible=(workout)=>{
-        if(A.effectiveLoadType(workout,exercise)!==loadType)return null;
-        if(sameTemplate&&(workout.templateId||null)!==latest.templateId)return null;
+        if(!latest||loadType==='unknown')return null;
         const point=selectedPoint(workout,exercise,set,isRepType(loadType)?latest.weight:null);
-        return point&&comparable(point,latest)?point:null;
+        return point&&A.areComparable(point,latest,comparisonOptions)?point:null;
       };
       if(latest){
-        if(sameTemplate&&loadType==='unknown')points.push(latest);
-        else {
+        // A raw prior may explain a skipped comparison, without constructing
+        // a result from it. Include the closest earlier log in the requested
+        // template filter, even if its context was missing or differed.
+        for(let i=history.length-1;i>=0&&!previousRaw;i--){
+          const w=history[i];if(w.date>=latest.date||!matchesTemplate(w,templateId))continue;
+          previousRaw=selectedPoint(w,exercise,set)||selectedPoint(w,exercise,'best');
+          if(previousRaw)previousRawReason=A.comparisonReason(latest,previousRaw,comparisonOptions);
+        }
+        if(loadType!=='unknown'){
           for(const workout of scoped){const point=eligible(workout);if(point)points.push(point);}
           previous=points.length>1?points[points.length-2]:null;
-          // Previous matching log may be before the displayed range; the
-          // long-term series and counts never include this outside datapoint.
-          if(sameTemplate&&!previous&&from){
+          if(!previous&&from){
             for(let i=history.length-1;i>=0&&!previous;i--){
               const w=history[i];if(w.date>=from)continue;
               if(!matchesTemplate(w,templateId))continue;
@@ -159,8 +164,9 @@
           }
         }
       }
+      const previousReason=previous?null:latest?.loadType==='unknown'?'unknown-load-type':previousRawReason||'missing';
       const first=points[0]||null;
-      rows.push({exerciseId:exercise.id,name:exercise.name,muscle:exercise.muscle,muscleRegion:exercise.muscleRegion||null,loadType,latest,first,previous,
+      rows.push({exerciseId:exercise.id,name:exercise.name,muscle:exercise.muscle,muscleRegion:exercise.muscleRegion||null,loadType,latest,first,previous,previousRaw,previousRawReason,previousReason,
         previousInRange:!!previous&&dateIn(previous.date,from,to),loggedCount:scoped.length,
         changePct:points.length>1?pctChange(first,latest):null,trend:downsample(points),observationCount:points.length,metricLabel:metricLabel(loadType)});
     }
@@ -187,21 +193,21 @@
     const options={weights:[...weights].sort((a,b)=>a-b),setIndexes:[...setIndexes].sort((a,b)=>a-b)};
     const sets=latest?latest.sets.map((set,i)=>validSet(set)?{
       setIndex:i+1,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:validRest(set.restSeconds),
-      changePct:i>0&&set.weight===latest.sets[0].weight?(set.reps-latest.sets[0].reps)/latest.sets[0].reps*100:null,
+      changePct:i>0&&loadType!=='unknown'&&set.weight===latest.sets[0].weight?(set.reps-latest.sets[0].reps)/latest.sets[0].reps*100:null,
     }:null).filter(Boolean):[];
     // All historical comparisons use the same recorded first-set load and ordinal, never imputed rest or RIR.
-    const candidates=filtered.filter(w=>A.effectiveLoadType(w,exercise)===loadType&&w.sets[0].weight===resolvedWeight);
+    const candidates=loadType==='unknown'||!latest?[]:filtered.filter(w=>A.effectiveLoadType(w,exercise)===loadType&&(w.templateId||null)===(latest.templateId||null)&&w.sets[0].weight===resolvedWeight);
     const points=[];let restCount=0,rirCount=0;
     for(const workout of candidates){
       const first=workout.sets[0],set=workout.sets[index-1];
       if(!validSet(set)||set.weight!==first.weight)continue;
       const percentage=(set.reps-first.reps)/first.reps*100, restSeconds=validRest(set.restSeconds),rir=validRir(set.rir);
       if(restSeconds!==null)restCount++;if(rir!==null)rirCount++;
-      points.push({date:workout.date,value:percentage,changePct:percentage,weight:set.weight,reps:set.reps,firstReps:first.reps,rir,restSeconds,setIndex:index,loadType,workoutId:workout.id||null});
+      points.push({date:workout.date,value:percentage,changePct:percentage,weight:set.weight,reps:set.reps,firstReps:first.reps,rir,restSeconds,setIndex:index,loadType,exerciseId:workout.exerciseId,templateId:workout.templateId||null,templateName:workout.templateName||null,workoutId:workout.id||null});
     }
     return {exerciseId:exercise?.id||null,exerciseName:exercise?.name||null,
       workout:latest?{id:latest.id,date:latest.date,templateId:latest.templateId||null,templateName:latest.templateName||null,loadType}:null,sets,options,
-      history:{setIndex:index,weight:resolvedWeight,loadType,avgChangePct:average(points.map(point=>point.value)),comparisonCount:points.length,totalWorkouts:candidates.length,filteredWorkouts:filtered.length,
+      history:{setIndex:index,weight:resolvedWeight,loadType,templateId:latest?.templateId||null,reason:loadType==='unknown'?'unknown-load-type':null,avgChangePct:average(points.map(point=>point.value)),comparisonCount:points.length,totalWorkouts:candidates.length,filteredWorkouts:filtered.length,
         coverage:candidates.length?points.length/candidates.length:null,points,rirCount,restCount}};
   }
   function periodCompare({data={},a={},b={},exerciseId,templateId='all',set='best',now}={}){
@@ -212,13 +218,16 @@
       const representative=points.at(-1)||null;
       return {...counts,representative,first:points[0]||null,representativeCount:points.length};
     }
-    const left=summarize(a),right=summarize(b),l=left.representative,r=right.representative,comp=comparable(l,r);
+    const left=summarize(a),right=summarize(b),l=left.representative,r=right.representative,reasonCode=A.comparisonReason(l,r,{sameOrdinal:set!=='best'}),comp=reasonCode===null;
     let reason=null;
     if(!l||!r)reason=t('Saknar jämförbar träningsdata i en period.','Comparable training data is missing from one period.');
+    else if(reasonCode==='unknown-load-type')reason=t('Belastningstyp saknas.','Load type not specified.');
+    else if(reasonCode==='different-template')reason=t('Passmallarna skiljer sig.','The workout templates differ.');
+    else if(reasonCode==='different-set')reason=t('Setnumren skiljer sig.','Set ordinals differ.');
     else if(l.loadType!==r.loadType)reason=t('Belastningstyperna skiljer sig.','The load types differ.');
     else if(isRepType(l.loadType)&&l.weight!==r.weight)reason=t('Den loggade belastningen skiljer sig.','The recorded load differs.');
     else if(!finite(l.value)||l.value<=0)reason=t('En procentuell jämförelse saknar utgångsvärde.','A percentage comparison has no valid baseline.');
-    return {exerciseId:exercise?.id||null,exerciseName:exercise?.name||null,a:left,b:right,comparison:{comparable:comp,changePct:comp?pctChange(l,r):null,metricLabel:r?metricLabel(r.loadType):null,reason}};
+    return {exerciseId:exercise?.id||null,exerciseName:exercise?.name||null,a:left,b:right,comparison:{comparable:comp,changePct:comp?pctChange(l,r):null,metricLabel:r?metricLabel(r.loadType):null,reason,reasonCode}};
   }
   const categoryGroup=key=>key==='weight'?'weight':key==='volume'?'volume':key==='e1rm'?'e1rm':key?.startsWith('rep:')?'repCount':key==='repsAtWeight'||key?.startsWith('repsWeight:')?'repsAtWeight':null;
   function records({data={},from,to,now}={}){
