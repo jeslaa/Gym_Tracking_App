@@ -130,18 +130,84 @@
     if(s.weight!==''&&!vals.has(Number(s.weight)))s.weight='';
     return [['',c.t('Auto – senaste vikten','Auto – latest weight')],...[...vals].sort((a,b)=>a-b).map(w=>[w,kg(c,w)])];
   }
+  // Set comparison uses actual repetition differences, not estimates of strength.
+  const setDelta=(c,n)=>signed(c,n)+' '+c.t(Math.abs(n)===1?'rep':'reps',Math.abs(n)===1?'rep':'reps');
+  const setArrow=(back=false)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="'+(back?'M15 6 9 12 15 18':'M9 6 15 12 9 18')+'"/></svg>';
+  function setContext(c,p){
+    const bits=[];
+    if(finite(p?.rir))bits.push('RIR '+num(c,p.rir));
+    if(finite(p?.restSeconds))bits.push(c.t('Vila','Rest')+' '+Math.floor(p.restSeconds/60)+':'+String(p.restSeconds%60).padStart(2,'0'));
+    return bits.join(' · ');
+  }
+  function setChart(c,points,index){
+    const W=300,H=126,L=31,R=12,T=9,B=18;
+    let min=0,max=0;for(const p of points){const n=p.reps-p.firstReps;min=Math.min(min,n);max=Math.max(max,n);}
+    const lo=min===max?-1:min,hi=min===max?1:max;
+    const first=Date.parse(points[0].date),last=Date.parse(points.at(-1).date);
+    const x=(p,i)=>L+(W-L-R)*(last>first?(Date.parse(p.date)-first)/(last-first):points.length===1?.5:i/(points.length-1));
+    const y=n=>T+(H-T-B)*(hi-n)/(hi-lo);
+    // Keep extremes, endpoints and the selected real log when drawing long histories.
+    const sampled=new Set([0,points.length-1,index]);
+    if(points.length<=48){for(let i=0;i<points.length;i++)sampled.add(i);}
+    else for(let bucket=0;bucket<22;bucket++){
+      const start=1+Math.floor(bucket*(points.length-2)/22),end=1+Math.floor((bucket+1)*(points.length-2)/22);
+      let low=start,high=start;
+      for(let i=start+1;i<end;i++){const n=points[i].reps-points[i].firstReps;if(n<points[low].reps-points[low].firstReps)low=i;if(n>points[high].reps-points[high].firstReps)high=i;}
+      sampled.add(low);sampled.add(high);
+    }
+    const inds=[...sampled].sort((a,b)=>a-b);
+    const coords=i=>[x(points[i],i),y(points[i].reps-points[i].firstReps)];
+    const ticks=[...new Set([lo,0,hi])].sort((a,b)=>b-a);
+    const selected=coords(index);
+    return '<svg class="p2d-set-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+label(c,'Repskillnad över tid, noll är samma antal reps som set 1.','Rep difference over time; zero means the same reps as set 1.')+'">'+
+      ticks.map(n=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(n)+'" y2="'+y(n)+'" class="'+(n===0?'p2d-set-zero':'p2d-set-grid')+'"/><text x="'+(L-6)+'" y="'+(y(n)+3.5)+'" text-anchor="end">'+esc(signed(c,n))+'</text>').join('')+
+      '<polyline class="p2d-set-trace" points="'+inds.map(i=>coords(i).join(',')).join(' ')+'"/>'+
+      '<line class="p2d-set-marker" x1="'+selected[0]+'" x2="'+selected[0]+'" y1="'+T+'" y2="'+(H-B)+'"/>'+
+      inds.map(i=>'<circle data-p2-set-point="'+i+'" cx="'+coords(i)[0]+'" cy="'+coords(i)[1]+'" r="'+(i===index?5:3)+'" class="'+(i===index?'is-selected':'')+'"/>').join('')+
+      '</svg>';
+  }
+  function setPoint(c,s){
+    const p=s.chartPoints[s.point], w=s.setWorkouts.get(p.workoutId),context=setContext(c,p);
+    const firstContext=w&&setContext(c,w.sets?.[0]);
+    const safeTemplate=w?progressTemplate(c,w):c.t('Mall ej tillgänglig','Template unavailable');
+    return '<div class="p2d-set-date"><small>'+esc(date(c,p.date))+' · '+esc(safeTemplate)+'</small><small>'+num(c,s.point+1,0)+' / '+num(c,s.chartPoints.length,0)+'</small></div>'+
+      '<div class="p2d-set-point-values"><strong>'+esc(num(c,p.firstReps,0)+' → '+num(c,p.reps,0)+' reps')+'</strong><strong>'+esc(setDelta(c,p.reps-p.firstReps))+' <small>('+esc(pct(c,p.value))+')</small></strong></div>'+
+      '<small>'+esc(kg(c,p.weight)+(p.loadType==='assisted'?' '+c.t('assistans','assistance'):p.loadType==='bodyweight'?' '+c.t('extra','added'):''))+'</small>'+
+      ((firstContext||context)?'<small>'+esc([firstContext?'Set 1: '+firstContext:'',context?'Set '+p.setIndex+': '+context:''].filter(Boolean).join(' · '))+'</small>':'');
+  }
+  function updateSetPoint(host,s,index){
+    s.point=Math.max(0,Math.min(s.chartPoints.length-1,index));
+    host.querySelector('.p2d-set-plot').innerHTML=setChart(s.ctx,s.chartPoints,s.point);
+    host.querySelector('.p2d-set-point').innerHTML=setPoint(s.ctx,s);
+    host.querySelector('[data-p2-set-nav="prev"]').disabled=s.point===0;
+    host.querySelector('[data-p2-set-nav="next"]').disabled=s.point===s.chartPoints.length-1;
+  }
   function setDetail(c,s){
     const e=ensureExercise(c,s),weights=weightOptions(c,s);if(!e.length)return empty(c,'Lägg till en övning för att analysera set.','Add an exercise to analyse sets.');
     const result=engine().setAnalysis({...rangeArgs(c),exerciseId:s.exerciseId,templateId:s.template,weight:s.weight===''?null:Number(s.weight),setIndex:Number(s.setIndex)});
-    const sets=result.sets||[], hist=result.history||{},w=result.workout;
+    const sets=result.sets||[], hist=result.history||{},w=result.workout, base=sets.find(r=>r.setIndex===1);
     s.chartPoints=hist.points||[];s.point=Math.max(0,Math.min(s.chartPoints.length-1,s.point??s.chartPoints.length-1));
+    s.setWorkouts=new Map((c.data.workouts||[]).filter(w=>w.exerciseId===s.exerciseId&&w.id).map(w=>[w.id,w]));
     const maxSet=(c.data.workouts||[]).reduce((n,w)=>w.exerciseId===s.exerciseId?Math.min(100,Math.max(n,(w.sets||[]).length)):n,2);
-    return controls(c,s,[select(c,'exerciseId',c.t('Övning','Exercise'),e,s.exerciseId),select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template),select(c,'weight',c.t('Exakt vikt','Exact weight'),weights,s.weight)])+
-      '<p class="p2d-help">'+label(c,'Repsförändringen jämför med set 1 vid exakt samma registrerade vikt. RIR och vilotid visas bara om de registrerats.','Rep change is compared with set 1 at the exact same recorded weight. RIR and rest are shown only when recorded.')+'</p>'+
-      '<h4>'+label(c,'Senaste loggning','Latest log')+'</h4>'+(w?'<p class="p2d-help">'+esc(date(c,w.date)+' · '+(w.templateName||c.t('Utan mall','No template'))+' · '+typeLabel(c,w.loadType))+'</p><div class="p2d-set-list">'+sets.map(r=>'<div class="p2d-set-row"><div class="p2d-line"><strong>'+label(c,'Set','Set')+' '+num(c,r.setIndex,0)+'</strong><strong>'+esc(kg(c,r.weight))+' × '+num(c,r.reps,0)+'</strong><span class="p2d-change">'+pct(c,r.changePct)+'</span></div><small>RIR '+num(c,r.rir)+' · '+label(c,'Vila före set','Rest before set')+' '+(finite(r.restSeconds)?num(c,r.restSeconds,0)+' s':'–')+'</small></div>').join('')+'</div>':empty(c))+
-      '<h4>'+label(c,'Historisk jämförelse','Historical comparison')+'</h4>'+select(c,'setIndex',c.t('Jämför med set 1','Compare with set 1'),Array.from({length:maxSet-1},(_,i)=>[i+2,'Set '+(i+2)]),s.setIndex)+
-      '<div class="p2d-metrics">'+metric(c,c.t('Genomsnittlig repsförändring','Average rep change'),pct(c,hist.avgChangePct))+metric(c,c.t('Jämförbara loggningar','Comparable logs'),num(c,hist.comparisonCount,0)+' / '+num(c,hist.totalWorkouts,0))+'</div>'+(finite(hist.weight)?'<p class="p2d-help">'+label(c,'Historiken jämför vid','History compares at')+' '+esc(kg(c,hist.weight))+'</p>':'')+
-      (s.chartPoints.length?'<div class="p2d-chart-wrap">'+chart(c,s.chartPoints)+'<div class="p2d-chart-labels"><span>'+esc(short(c,s.chartPoints[0]?.date))+'</span><span>'+esc(short(c,s.chartPoints.at(-1)?.date))+'</span></div><label class="p2d-field"><span>'+label(c,'Välj datapunkt','Select data point')+'</span><input type="range" min="0" max="'+(s.chartPoints.length-1)+'" step="1" value="'+s.point+'" data-p2-field="point"></label><p class="p2d-point" aria-live="polite">'+pointText(c,s.chartPoints[s.point])+'</p></div>':empty(c,'Inga jämförbara set än.','No comparable sets yet.'));
+    const templateOptions=templates(c),filterSummary=(templateOptions.find(([v])=>v===s.template)?.[1]||c.t('Alla mallar','All templates'))+' · '+(weights.find(([v])=>String(v)===String(s.weight))?.[1]||'');
+    const historyWeight=finite(hist.weight)?kg(c,hist.weight)+' · '+typeLabel(c,hist.loadType):'';
+    const avg=s.chartPoints.length?s.chartPoints.reduce((sum,p)=>sum+p.reps-p.firstReps,0)/s.chartPoints.length:null;
+    const avgText=avg===null?'–':(avg<0?'−':avg>0?'+':'')+num(c,Math.abs(avg),1)+' reps';
+    const info='<button type="button" class="ghost p2d-set-info" data-p2-set-info aria-label="'+label(c,'Så jämförs set','How sets are compared')+'" aria-expanded="'+!!s.setInfo+'">i</button>';
+    return '<div class="p2d-set-filters">'+select(c,'exerciseId',c.t('Övning','Exercise'),e,s.exerciseId)+
+      '<button type="button" class="ghost p2d-set-filter-toggle" data-p2-set-filters aria-expanded="'+!!s.setFilters+'"><span><strong>'+label(c,'Filter','Filters')+'</strong><small>'+esc(filterSummary)+'</small></span>'+progressArrow+'</button>'+
+      '<div class="p2d-set-filter-body"'+(s.setFilters?'':' hidden')+'>'+select(c,'template',c.t('Passmall','Workout template'),templateOptions,s.template)+select(c,'weight',c.t('Exakt vikt i set 1','Exact weight in set 1'),weights,s.weight)+'</div></div>'+
+      '<section class="p2d-set-panel"><div class="p2d-set-heading"><h4>'+label(c,'Senaste loggning','Latest log')+'</h4>'+info+'</div>'+
+      '<p class="p2d-help p2d-set-method"'+(s.setInfo?'':' hidden')+'>'+label(c,'Repskillnad mot set 1 vid exakt samma registrerade vikt. Historiken matchar även belastningstyp och valt setnummer. RIR och vilotid är kontext, inte justeringar. Olika passmallar kan innebära olika träningsupplägg.','Rep difference from set 1 at the exact same recorded weight. History also matches load type and selected set number. RIR and rest are context, not adjustments. Different templates may have different training protocols.')+'</p>'+
+      (w?'<p class="p2d-set-meta">'+esc(date(c,w.date)+' · '+progressTemplate(c,w)+' · '+typeLabel(c,w.loadType))+'</p>'+
+      '<table class="p2d-set-table"><thead><tr><th>Set</th><th>'+label(c,'Vikt × reps','Weight × reps')+'</th><th>'+label(c,'Mot set 1','Vs set 1')+'</th></tr></thead><tbody>'+
+      sets.map(r=>{const context=setContext(c,r),delta=r.setIndex===1?c.t('Utgångspunkt','Baseline'):finite(r.changePct)&&base?setDelta(c,r.reps-base.reps):c.t('Annan vikt','Different weight');return '<tr><th scope="row">Set '+num(c,r.setIndex,0)+'</th><td><strong>'+esc(shortRaw(c,{...r,loadType:w.loadType}))+'</strong>'+(context?'<small>'+esc(context)+'</small>':'')+'</td><td>'+esc(delta)+'</td></tr>';}).join('')+'</tbody></table>':empty(c))+'</section>'+
+      '<section class="p2d-set-panel"><h4>'+label(c,'Historisk jämförelse','Historical comparison')+'</h4>'+
+      select(c,'setIndex',c.t('Jämför set','Compare sets'),Array.from({length:maxSet-1},(_,i)=>[i+2,'Set '+(i+2)+c.t(' mot set 1',' vs set 1')]),s.setIndex)+
+      (historyWeight?'<p class="p2d-set-meta">'+esc(historyWeight+' · '+(templateOptions.find(([v])=>v===s.template)?.[1]||''))+'</p>':'')+
+      '<div class="p2d-set-summary"><div><small>'+label(c,'Snitt mot set 1','Average vs set 1')+'</small><strong>'+esc(avgText)+'</strong><small>'+esc(pct(c,hist.avgChangePct))+'</small></div><div><small>'+label(c,'Jämförbara loggningar','Comparable logs')+'</small><strong>'+num(c,hist.comparisonCount,0)+' / '+num(c,hist.totalWorkouts,0)+'</strong><small>'+label(c,'Vid vald vikt och typ','At selected load and type')+'</small></div></div>'+
+      (s.chartPoints.length?'<div class="p2d-set-plot">'+setChart(c,s.chartPoints,s.point)+'</div><div class="p2d-set-chart-labels"><span>'+esc(date(c,s.chartPoints[0].date))+'</span><span>'+esc(date(c,s.chartPoints.at(-1).date))+'</span></div>'+
+      '<div class="p2d-set-inspector"><div class="p2d-set-point" aria-live="polite">'+setPoint(c,s)+'</div><div class="p2d-set-nav"><button type="button" class="ghost" data-p2-set-nav="prev" aria-label="'+label(c,'Föregående loggning','Previous log')+'"'+(s.point===0?' disabled':'')+'>'+setArrow(true)+'</button><button type="button" class="ghost" data-p2-set-nav="next" aria-label="'+label(c,'Nästa loggning','Next log')+'"'+(s.point===s.chartPoints.length-1?' disabled':'')+'>'+setArrow()+'</button></div></div>':empty(c,'Inga jämförbara set än.','No comparable sets yet.'))+'</section>';
   }
   function pointText(c,p){return p?esc(date(c,p.date)+' · '+kg(c,p.weight)+' · '+num(c,p.firstReps,0)+' → '+num(c,p.reps,0)+' reps · '+pct(c,p.value)):'–';}
   function prDetail(c,s){
@@ -179,6 +245,7 @@
     if(key==='compare'&&host&&root.GymloggPeriodCompare){root.GymloggPeriodCompare.render(host,ctx);return;}
     if(!host||!builders[key])return;
     let s=states.get(host);if(!s||s.key!==key){s={key,page:0,template:'all',group:'all',query:'',sort:'progress',exerciseId:'',weight:'',setIndex:'2',prType:'all',compareSet:'best',point:null};states.set(host,s);}
+    if(key==='sets'&&s.ctx&&(s.ctx.range?.from!==ctx.range?.from||s.ctx.range?.to!==ctx.range?.to))s.point=null;
     s.ctx=ctx;
     if(key==='progress')s.progressCache=null;
     const rerender=()=>{
@@ -191,6 +258,24 @@
       host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;if(f==='progressPeriod'){state.expandedProgress=null;state.groupPages?.clear();state.ctx.changeProgressPeriod?.(el.value);return;}state[f]=el.value;state.page=0;if(state.key==='progress'){state.groupPages?.clear();state.expandedProgress=null;}if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
       host.addEventListener('input',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(f==='query'){state.query=el.value;state.page=0;clearTimeout(state.timer);state.timer=setTimeout(()=>{if(host.isConnected&&host.getClientRects().length)state.rerender();},150);}if(f==='point'){state.point=Number(el.value);const p=host.querySelector('.p2d-point');if(p)p.innerHTML=pointText(state.ctx,state.chartPoints[state.point]);}});
       host.addEventListener('click',ev=>{const state=states.get(host),group=ev.target.closest?.('[data-p2-group]'),groupPage=ev.target.closest?.('[data-p2-group-page]');
+        if(state.key==='sets'){
+          const filter=ev.target.closest?.('[data-p2-set-filters]'),info=ev.target.closest?.('[data-p2-set-info]'),nav=ev.target.closest?.('[data-p2-set-nav]'),point=ev.target.closest?.('[data-p2-set-point]');
+          if(filter){state.setFilters=!state.setFilters;filter.setAttribute('aria-expanded',String(state.setFilters));host.querySelector('.p2d-set-filter-body').hidden=!state.setFilters;return;}
+          if(info){state.setInfo=!state.setInfo;info.setAttribute('aria-expanded',String(state.setInfo));host.querySelector('.p2d-set-method').hidden=!state.setInfo;return;}
+          if(nav){updateSetPoint(host,state,state.point+(nav.dataset.p2SetNav==='prev'?-1:1));return;}
+          if(point){updateSetPoint(host,state,Number(point.dataset.p2SetPoint));return;}
+          const plot=ev.target.closest?.('.p2d-set-chart');
+          if(plot){
+            // The whole chart is tappable, not just its small visual markers.
+            let closest=null,distance=Infinity;
+            for(const dot of plot.querySelectorAll('[data-p2-set-point]')){
+              const r=dot.getBoundingClientRect(),d=Math.hypot(ev.clientX-r.left-r.width/2,ev.clientY-r.top-r.height/2);
+              if(d<distance){distance=d;closest=dot;}
+            }
+            if(closest)updateSetPoint(host,state,Number(closest.dataset.p2SetPoint));
+            return;
+          }
+        }
         if(state.key==='progress'){
           const info=ev.target.closest?.('[data-p2-progress-info]');
           if(info){state.progressInfo=!state.progressInfo;info.setAttribute('aria-expanded',String(state.progressInfo));host.querySelector('.p2d-progress-help').hidden=!state.progressInfo;return;}
