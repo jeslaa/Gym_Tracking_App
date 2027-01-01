@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='146';
+  const APP_VERSION='147';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -1001,7 +1001,7 @@
         const parsed = new Date(`${date}T00:00:00`);
         if (Number.isNaN(parsed.getTime()) || localDateString(parsed) !== date) continue;
         bodyWeightIds.add(id); bodyWeightDates.add(date);
-        bodyWeights.push({ id, date, weight: Math.round(weight * 10) / 10 });
+        bodyWeights.push({ id, date, weight });
       }
       bodyWeights.sort((a, b) => a.date.localeCompare(b.date));
     }
@@ -3258,7 +3258,7 @@
   function renderPhase2BodyWeight(host,ctx){
     const entries=(ctx.data.bodyWeights||[]).filter(row=>row.date>=ctx.range.from&&row.date<=ctx.range.to).sort((a,b)=>a.date.localeCompare(b.date));
     const latest=entries.at(-1),first=entries[0],mean=entries.length?entries.reduce((sum,row)=>sum+row.weight,0)/entries.length:null;
-    host.innerHTML=entries.length? `<div class="phase2-overview-grid">${phase2Tile(t('Senaste','Latest'),formatKg(latest.weight),formatDate(latest.date))}${phase2Tile(t('Snitt i perioden','Period average'),phase2Value(mean,' kg'),`${entries.length} ${t('noteringar','entries')}`)}</div><div id="phase2WeightChart"></div>${entries.length>1?`<p class="phase2-note">${escapeHtml(t('Förändring från första till sista registrerade vikt:','Change from first to last logged weight:'))} ${escapeHtml(formatSigned(latest.weight-first.weight,'kg'))}.</p>`:''}`:`<p class="phase2-note">${t('Inga registrerade kroppsvikter i perioden.','No body weights recorded in this period.')}</p>`;
+    host.innerHTML=entries.length? `<div class="phase2-overview-grid">${phase2Tile(t('Senaste','Latest'),loggedBodyWeight(latest.weight),formatDate(latest.date))}${phase2Tile(t('Snitt i perioden','Period average'),weightNumber(mean,2)+' kg',`${entries.length} ${t('noteringar','entries')}`)}</div><div id="phase2WeightChart"></div>${entries.length>1?`<p class="phase2-note">${escapeHtml(t('Förändring från första till sista registrerade vikt:','Change from first to last logged weight:'))} ${escapeHtml(weightDelta(latest.weight-first.weight))}.</p>`:''}`:`<p class="phase2-note">${t('Inga registrerade kroppsvikter i perioden.','No body weights recorded in this period.')}</p>`;
     host.insertAdjacentHTML('beforeend',`<a class="ghost phase2-link-button" href="#/garmin/vikt">${t('Öppna kroppsvikt','Open body weight')}</a>`);
     if(!entries.length)return;
     const chart=host.querySelector('#phase2WeightChart'),w=300,h=104,left=24,right=8,top=10,bottom=20;
@@ -3267,7 +3267,7 @@
     const sample=entries.length<=60?entries:Array.from({length:60},(_,i)=>entries[Math.round(i*(entries.length-1)/59)]);
     chart.innerHTML=`<div class="phase2-weight-plot"><svg viewBox="0 0 ${w} ${h}" tabindex="0" role="group" aria-label="${t('Kroppsvikt över tid. Använd piltangenter för mätpunkter.','Body weight over time. Use arrow keys for data points.')}"><path d="M${left} ${top}H${w-right}M${left} ${(top+h-bottom)/2}H${w-right}M${left} ${h-bottom}H${w-right}" stroke="#33392e" stroke-dasharray="3 4" fill="none"/><polyline points="${sample.map(row=>`${x(row).toFixed(2)},${y(row).toFixed(2)}`).join(' ')}" stroke="#b7ef45" stroke-width="2" fill="none" stroke-linejoin="round"/>${sample.length<=20?sample.map(row=>`<circle cx="${x(row)}" cy="${y(row)}" r="2.5" fill="#b7ef45"/>`).join(''):''}<circle data-phase2-weight-point r="4" fill="#b7ef45" stroke="#141613" stroke-width="1.5"/><text x="${left}" y="${h-5}" fill="#a2a79c" font-size="10">${escapeHtml(formatShortDate(first.date))}</text><text x="${w-right}" y="${h-5}" text-anchor="end" fill="#a2a79c" font-size="10">${escapeHtml(formatShortDate(latest.date))}</text></svg><div class="phase2-point-controls"><button type="button" class="ghost" data-p2-weight-prev aria-label="${t('Föregående vikt','Previous weight')}"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6 9 12 15 18"/></svg></button><span data-p2-weight-label aria-live="polite"></span><button type="button" class="ghost" data-p2-weight-next aria-label="${t('Nästa vikt','Next weight')}"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6 15 12 9 18"/></svg></button></div></div>`;
     let index=entries.length-1;const svg=chart.querySelector('svg'),dot=chart.querySelector('[data-phase2-weight-point]'),prev=chart.querySelector('[data-p2-weight-prev]'),next=chart.querySelector('[data-p2-weight-next]'),label=chart.querySelector('[data-p2-weight-label]');
-    const select=i=>{index=Math.max(0,Math.min(entries.length-1,i));const row=entries[index];dot.setAttribute('cx',x(row));dot.setAttribute('cy',y(row));label.textContent=`${formatDate(row.date)} · ${formatKg(row.weight)}`;prev.disabled=index===0;next.disabled=index===entries.length-1;};
+    const select=i=>{index=Math.max(0,Math.min(entries.length-1,i));const row=entries[index];dot.setAttribute('cx',x(row));dot.setAttribute('cy',y(row));label.textContent=`${formatDate(row.date)} · ${loggedBodyWeight(row.weight)}`;prev.disabled=index===0;next.disabled=index===entries.length-1;};
     prev.addEventListener('click',()=>select(index-1));next.addEventListener('click',()=>select(index+1));svg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();select(index+(e.key==='ArrowLeft'?-1:1));}});svg.addEventListener('pointerdown',e=>{const rect=svg.getBoundingClientRect();const xx=(e.clientX-rect.left)/rect.width*w;let low=0,high=entries.length-1;while(low<high){const mid=(low+high)>>1;if(x(entries[mid])<xx)low=mid+1;else high=mid;}select(low>0&&Math.abs(x(entries[low-1])-xx)<=Math.abs(x(entries[low])-xx)?low-1:low);});select(index);
   }
   function renderPhase2Recovery(host,ctx){
@@ -3364,7 +3364,7 @@
     const phases=data.trainingPhases||[];
     cards.compare.push(phases.length?number(phases.length)+' '+t(phases.length===1?'sparad träningsperiod':'sparade träningsperioder',phases.length===1?'saved training phase':'saved training phases'):t('Jämför två perioder','Compare two periods'));
     const weight=result?.weight;
-    if(weight?.latest){cards.weight.push(formatKg(weight.latest.weight)+' · '+formatShortDate(weight.latest.date));if(Number.isFinite(weight.change))cards.weight.push(signed(weight.change,' kg')+' · '+t('första till sista','first to last')+' ('+weight.count+' '+t('mätningar','entries')+')');}
+    if(weight?.latest){cards.weight.push(loggedBodyWeight(weight.latest.weight)+' · '+formatShortDate(weight.latest.date));if(Number.isFinite(weight.change))cards.weight.push(weightDelta(weight.change)+' · '+t('första till sista','first to last')+' ('+weight.count+' '+t('mätningar','entries')+')');}
     const cardio=result?.cardio;
     if(cardio&&Number.isFinite(cardio.minutes)){cards.cardio.push((result.range?.currentWeek?weekLabel(cardio.currentWeek):t('Vald period','Selected period'))+': '+number(cardio.minutes,' min')+' · '+number(cardio.count)+' '+t('pass',cardio.count===1?'session':'sessions'));if(!result.range?.currentWeek&&cardio.currentWeek)cards.cardio.push(weekLabel(cardio.currentWeek)+': '+number(cardio.currentWeek.minutes,' min'));}
     const recovery=result?.recovery;
@@ -6756,6 +6756,7 @@
   function sortedBodyWeights(){
     return [...(data.bodyWeights||[])].sort((a,b)=>a.date.localeCompare(b.date));
   }
+  function loggedBodyWeight(value){return formatWeightInput(value)+' kg';}
   function weightNumber(value,digits=1){
     return new Intl.NumberFormat(UI_LOCALE,{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(value);
   }
@@ -6771,8 +6772,8 @@
     const host=$('homeBodyWeight'),api=globalThis.GymloggBodyWeight;
     if(!host||!api||currentView!=='overview')return;
     const model=api.summarize(data.bodyWeights||[],localDateString(),'week'),latest=model.latest;
-    const trend=latest&&Number.isFinite(model.current.value)?'<span class="home-weight-trend"><small>'+t('7-dagarssnitt','7-day average')+'</small><strong>'+escapeHtml(weightNumber(model.current.value,2))+' kg</strong>'+(Number.isFinite(model.change)?'<small>'+t('Veckoförändring','Weekly change')+' '+escapeHtml(weightDelta(model.change))+'</small>':'')+'</span>':'';
-    host.innerHTML='<a class="home-weight-card" href="#/hem/vikt" aria-label="'+escapeHtml(t('Öppna kroppsvikt','Open body weight'))+'"><span class="home-weight-main"><small>'+t('Kroppsvikt','Body weight')+'</small><strong>'+escapeHtml(latest?formatKg(latest.weight):t('Ingen vikt loggad','No weight logged'))+'</strong><span>'+escapeHtml(latest?formatDate(latest.date):t('Logga din första vikt','Log your first weight'))+'</span></span>'+trend+'<span class="home-weight-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6 15 12 9 18"/></svg></span></a>';
+    const trend=latest&&Number.isFinite(model.current.value)?'<span class="home-weight-trend"><small>'+t('7-dagarssnitt','7-day average')+' · '+model.current.count+'/7</small><strong>'+escapeHtml(weightNumber(model.current.value,2))+' kg</strong>'+(Number.isFinite(model.change)?'<small>'+t('Veckoförändring','Weekly change')+' '+escapeHtml(weightDelta(model.change))+'</small>':'')+'</span>':'';
+    host.innerHTML='<a class="home-weight-card" href="#/hem/vikt" aria-label="'+escapeHtml(t('Öppna kroppsvikt','Open body weight'))+'"><span class="home-weight-main"><small>'+t('Kroppsvikt','Body weight')+'</small><strong>'+escapeHtml(latest?loggedBodyWeight(latest.weight):t('Ingen vikt loggad','No weight logged'))+'</strong><span>'+escapeHtml(latest?formatDate(latest.date):t('Logga din första vikt','Log your first weight'))+'</span></span>'+trend+'<span class="home-weight-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6 15 12 9 18"/></svg></span></a>';
   }
   function bindBodyWeightNavigation(){
     const bind=(id,fn)=>{const el=$(id);if(!el||el.dataset.weightBound)return;el.dataset.weightBound='1';el.addEventListener('click',fn);};
@@ -6809,10 +6810,10 @@
     $('bodyWeightHistoryCount').textContent=count+' '+t(count===1?'mätning':'mätningar',count===1?'measurement':'measurements');
     const latest=entries.at(-1),summary=$('bodyWeightHistoryLatestSummary');
     summary.hidden=expanded||count>0;
-    summary.textContent=latest?formatDate(latest.date)+' · '+formatKg(latest.weight):t('Inga mätningar ännu.','No measurements yet.');
+    summary.textContent=latest?formatDate(latest.date)+' · '+loggedBodyWeight(latest.weight):t('Inga mätningar ännu.','No measurements yet.');
     $('bodyWeightHistoryContent').hidden=!expanded;
     $('bodyWeightHistory').innerHTML=expanded?entries.slice().reverse().slice(start,start+BODY_WEIGHT_PAGE_SIZE).map(r=>
-      '<li class="weight-history-row"><span>'+escapeHtml(formatDate(r.date))+'</span><strong>'+escapeHtml(formatKg(r.weight))+'</strong><button type="button" class="btn-edit weight-edit-button" data-body-weight-edit="'+escapeHtml(r.id)+'" aria-label="'+escapeHtml(t('Ändra vikt','Edit weight')+' '+formatDate(r.date))+'">'+t('Ändra','Edit')+'</button></li>').join(''):'';
+      '<li class="weight-history-row"><span>'+escapeHtml(formatDate(r.date))+'</span><strong>'+escapeHtml(loggedBodyWeight(r.weight))+'</strong><button type="button" class="btn-edit weight-edit-button" data-body-weight-edit="'+escapeHtml(r.id)+'" aria-label="'+escapeHtml(t('Ändra vikt','Edit weight')+' '+formatDate(r.date))+'">'+t('Ändra','Edit')+'</button></li>').join(''):'';
     $('bodyWeightHistoryPrevBtn').disabled=bodyWeightHistoryPage===0;
     $('bodyWeightHistoryMoreBtn').disabled=bodyWeightHistoryPage>=pages-1;
     $('bodyWeightHistoryStatus').textContent=expanded?(start+1)+'–'+Math.min(start+BODY_WEIGHT_PAGE_SIZE,count)+' '+t('av','of')+' '+count:'';
@@ -6852,7 +6853,7 @@
     chart.innerHTML=bodyWeightChart(model);
     if(!model.rows.length)return;
     const index=model.rows.findIndex(p=>p.date===bodyWeightSelectedDate),row=model.rows[index];
-    $('bodyWeightPointLabel').textContent=formatDate(row.date)+' · '+formatKg(row.weight);
+    $('bodyWeightPointLabel').textContent=formatDate(row.date)+' · '+loggedBodyWeight(row.weight);
     $('bodyWeightPointPrev').disabled=index<=0;
     $('bodyWeightPointNext').disabled=index>=model.rows.length-1;
     const svg=chart.querySelector('svg');
@@ -6876,14 +6877,14 @@
   function renderBodyWeight(){
     bindBodyWeightNavigation();
     const entries=sortedBodyWeights(),now=localDateString(),latest=entries.filter(r=>r.date<=now).at(-1);
-    if($('bodyWeightEntryValue'))$('bodyWeightEntryValue').textContent=latest?formatKg(latest.weight):'–';
+    if($('bodyWeightEntryValue'))$('bodyWeightEntryValue').textContent=latest?loggedBodyWeight(latest.weight):'–';
     if(currentView!=='weight'||!$('bodyWeightSection'))return;
     const api=globalThis.GymloggBodyWeight;if(!api)return;
     const back=$('bodyWeightBackBtn'),fromHome=location.hash==='#/hem/vikt';
     back.setAttribute('aria-label',fromHome?t('Tillbaka till Hem','Back to Home'):t('Tillbaka till Garmin','Back to Garmin'));
     back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6 9 12 15 18"/></svg>'+ (fromHome?t('Hem','Home'):'Garmin');
     const model=api.summarize(entries,now,bodyWeightRangeMonths);bodyWeightModel=model;
-    $('bodyWeightLatest').innerHTML=model.latest?escapeHtml(weightNumber(model.latest.weight))+' <small>kg</small>':'–';
+    $('bodyWeightLatest').innerHTML=model.latest?escapeHtml(formatWeightInput(model.latest.weight))+' <small>kg</small>':'–';
     $('bodyWeightLatestDate').textContent=model.latest?formatDate(model.latest.date):t('Ingen loggad vikt','No logged weight');
     $('bodyWeightAverage').textContent=Number.isFinite(model.current.value)?weightNumber(model.current.value,2)+' kg':'–';
     $('bodyWeightAverageDetail').innerHTML=escapeHtml(formatShortDate(model.current.from)+' – '+formatShortDate(model.current.to))+'<br>'+escapeHtml(weightCoverage(model.current));
@@ -6894,9 +6895,9 @@
     renderBodyWeightChart(model);
     const summary=$('bodyWeightPeriodSummary'),metric=(label,value,detail)=>'<div><span class="weight-label">'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong><small class="weight-label">'+escapeHtml(detail)+'</small></div>';
     summary.hidden=!model.first;
-    summary.innerHTML=model.first?metric(t('Första','First'),formatKg(model.first.weight),formatShortDate(model.first.date))+
-      metric(t('Senaste','Latest'),formatKg(model.last.weight),formatShortDate(model.last.date))+
-      metric(t('Förändring','Change'),weightDelta(model.periodChange,1),t('Vald period','Selected period')):'';
+    summary.innerHTML=model.first?metric(t('Första','First'),loggedBodyWeight(model.first.weight),formatShortDate(model.first.date))+
+      metric(t('Senaste','Latest'),loggedBodyWeight(model.last.weight),formatShortDate(model.last.date))+
+      metric(t('Förändring','Change'),weightDelta(model.periodChange,2),t('Vald period','Selected period')):'';
     renderBodyWeightHistory(entries);
   }
   function openBodyWeightDialog(id=null){
@@ -6906,7 +6907,7 @@
     bodyWeightEditingId=entry?.id||null;
     $('bodyWeightDialogTitle').textContent=entry?t('Ändra vikt','Edit weight'):t('Logga vikt','Log weight');
     $('bodyWeightDate').max=localDateString();$('bodyWeightDate').value=entry?.date||localDateString();
-    $('bodyWeightInput').value=entry?weightNumber(entry.weight):'';
+    $('bodyWeightInput').value=entry?formatWeightInput(entry.weight):'';
     $('bodyWeightError').textContent='';
     $('bodyWeightDeleteBtn').hidden=!entry;
     dialog.showModal();$('bodyWeightDialogClose').focus({preventScroll:true});
@@ -6929,12 +6930,13 @@
     if(globalThis.GymloggBodyWeight.day(date)===null)return fail(t('Välj ett giltigt datum.','Choose a valid date.'));
     if(date>localDateString())return fail(t('Datumet kan inte vara i framtiden.','The date cannot be in the future.'));
     if(!Number.isFinite(weight)||weight<10||weight>500)return fail(t('Ange en vikt mellan 10 och 500 kg.','Enter a weight between 10 and 500 kg.'));
+    if(/[.,]\d{3,}$/.test($('bodyWeightInput').value.trim().replace(/\s+/g,'')))return fail(t('Ange högst två decimaler.','Enter no more than two decimal places.'));
     const rows=data.bodyWeights||[],editing=bodyWeightEditingId?rows.find(r=>r.id===bodyWeightEditingId):null;
     if(bodyWeightEditingId&&!editing)return fail(t('Mätningen finns inte längre.','Measurement no longer exists.'));
     const existing=rows.find(r=>r.date===date);
     if(editing&&existing&&editing.id!==existing.id)return fail(t('En annan vikt finns på detta datum. Ändra den mätningen istället.','Another weight exists on this date. Edit that measurement instead.'));
     if(!editing&&existing&&!confirm(t('En vikt finns redan för detta datum. Vill du uppdatera den?','A weight already exists for this date. Update it?')))return;
-    const target=editing||existing,entry={id:target?.id||uid(),date,weight:Math.round(weight*10)/10};
+    const target=editing||existing,entry={id:target?.id||uid(),date,weight};
     const next=target?rows.map(r=>r.id===target.id?entry:r):[...rows,entry];
     error.textContent='';setBodyWeightBusy(true);
     try{

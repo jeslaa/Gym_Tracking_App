@@ -33,14 +33,15 @@
     function average(end){
       let sum=0,count=0;
       for(let d=end-6;d<=end;d++){const row=distinct.get(d);if(row){sum+=row.weight;count++;}}
-      return {from:key(end-6),to:key(end),count,value:count>=3?sum/count:null};
+      return {from:key(end-6),to:key(end),count,value:count>0?sum/count:null};
     }
     const current=average(today),previous=average(today-7);
     const change=current.value!==null&&previous.value!==null?current.value-previous.value:null;
     const changePct=change!==null&&previous.value>0?change/previous.value*100:null;
-    // The rolling trend is evaluated on actual dates, using earlier real
-    // measurements when within seven days, even outside the chart period.
-    // Split segments when no adequate window exists or logs are >7 days apart.
+    // Averages use all available distinct dates in each seven-day window.
+    // The rolling trend is evaluated only on actual dates; earlier measurements
+    // within the trailing window count, even outside the chart period. Break the
+    // average line across gaps >7 days (no invented trend in empty windows).
     let segment=0,last=null;const trend=[];
     for(const row of rows){
       const metric=average(row.day);
@@ -49,11 +50,9 @@
       trend.push({day:row.day,date:row.date,value:metric.value,count:metric.count,segment});
       last=row.day;
     }
-    const raw=rows.map((r,i)=>({...r,value:r.weight,segment:i===0?0:null}));
-    let rawSegment=0;for(let i=0;i<raw.length;i++){
-      if(i&&raw[i].day-raw[i-1].day>1)rawSegment++;
-      raw[i].segment=rawSegment;
-    }
+    // Connect actual weigh-ins at their real dates across gaps; there are no
+    // intermediate samples, and no synthetic observations in the statistics.
+    const raw=rows.map(r=>({...r,value:r.weight,segment:0}));
     return {all,rows,raw,trend,current,previous,change,changePct,latest:all.at(-1)||null,from:firstDay,to:today,fromDate:key(firstDay),toDate:now,
       first:rows[0]||null,last:rows.at(-1)||null,periodChange:rows.length>=2?rows.at(-1).weight-rows[0].weight:null};
   }

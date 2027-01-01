@@ -67,10 +67,32 @@ const server=createServer((req,res)=>{
  assert.match(await $('bodyWeightHistoryCount').innerText(),new RegExp(String(count+1)));
  const edited=()=>history.locator('li').filter({hasText:'61.8 kg'}).first();
  await edited().locator('button').click();assert.equal(await $('bodyWeightDate').inputValue(),'2026-12-28');assert.equal(await $('bodyWeightDeleteBtn').isVisible(),true);await $('bodyWeightDate').fill('2026-12-30');await $('bodyWeightSave').click();assert.match(await $('bodyWeightError').innerText(),/Another weight exists/);assert.ok(await dialog.isVisible());
- await $('bodyWeightDate').fill('2026-12-29');await $('bodyWeightInput').fill('61.9');await $('bodyWeightSave').click();await dialog.waitFor({state:'hidden'});assert.match(await $('bodyWeightHistoryCount').innerText(),new RegExp(String(count+1)));
- const newRow=()=>history.locator('li').filter({hasText:'61.9 kg'}).first();
- await newRow().locator('button').click();await $('bodyWeightDeleteBtn').click();await dialog.waitFor({state:'hidden'});assert.equal(await newRow().count(),0);await $('toastActionBtn').click();await newRow().waitFor();assert.match(await $('bodyWeightHistoryCount').innerText(),new RegExp(String(count+1)));
+ await $('bodyWeightDate').fill('2026-12-29');await $('bodyWeightInput').fill('61.951');await $('bodyWeightSave').click();assert.match(await $('bodyWeightError').innerText(),/no more than two decimal places/);assert.ok(await dialog.isVisible());await $('bodyWeightInput').fill('61.95');await $('bodyWeightSave').click();await dialog.waitFor({state:'hidden'});assert.match(await $('bodyWeightHistoryCount').innerText(),new RegExp(String(count+1)));
+ const newRow=()=>history.locator('li').filter({hasText:'61.95 kg'}).first();
+ await newRow().locator('button').click();assert.equal(await $('bodyWeightInput').inputValue(),'61.95');await $('bodyWeightDeleteBtn').click();await dialog.waitFor({state:'hidden'});assert.equal(await newRow().count(),0);await $('toastActionBtn').click();await newRow().waitFor();assert.match(await $('bodyWeightHistoryCount').innerText(),new RegExp(String(count+1)));
  await page.reload();await view('.weight-trend-svg');await $('bodyWeightHistoryToggle').click();await newRow().waitFor();assert.match(await $('bodyWeightHistoryCount').innerText(),new RegExp(String(count+1)));
- assert.deepEqual(errors,[]);console.log('PASS bodyweight real app: current/previous week, chart colors and controls, all periods, no autofocus, 15-row pagination, create/edit/date collision/confirmed delete/targeted undo/reload, SV/EN at 360/390/430');
+ await newRow().locator('button').click();assert.equal(await $('bodyWeightInput').inputValue(),'61.95');await $('bodyWeightDialogClose').click();
+ // New sparse history: Sunday and Thursday with one real previous-week weight.
+ const sparse=await browser.newContext({viewport:{width:360,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',timezoneId:'Europe/Stockholm'});
+ await sparse.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+ await sparse.addInitScript(()=>{if(localStorage.getItem('seed'))return;localStorage.setItem('seed','1');localStorage.setItem('gymlogg-guest-mode-v1','1');localStorage.setItem('gymlogg-language-v1','sv');localStorage.setItem('gymlogg-v1',JSON.stringify({exercises:[],workouts:[],templates:[],bodyWeights:[{id:'prev',date:'2026-12-22',weight:61.5},{id:'sun',date:'2026-12-27',weight:61.75}]}));});
+ const sp=await sparse.newPage();await sp.clock.setFixedTime(new Date('2027-01-01T12:00:00+01:00'));
+ const sx=id=>sp.locator('#'+id);await sp.goto(base+'/#/hem/vikt');await sx('bodyWeightChart').locator('svg').waitFor();
+ assert.match(await sx('bodyWeightAverage').innerText(),/61,75 kg/);assert.match(await sx('bodyWeightChange').innerText(),/\+0,25 kg/);
+ await sx('bodyWeightLogBtn').click();await sx('bodyWeightDate').fill('2026-12-31');await sx('bodyWeightInput').fill('61,951');await sx('bodyWeightSave').click();assert.match(await sx('bodyWeightError').innerText(),/högst två decimaler/);
+ await sx('bodyWeightInput').fill('61,95');await sx('bodyWeightSave').click();await sx('bodyWeightDialog').waitFor({state:'hidden'});
+ for(const width of [360,390,430]){
+  await sp.setViewportSize({width,height:844});
+  assert.match(await sx('bodyWeightLatest').innerText(),/61,95 kg/);assert.match(await sx('bodyWeightAverage').innerText(),/61,85 kg/);assert.match(await sx('bodyWeightChange').innerText(),/\+0,35 kg/);
+  assert.match(await sx('bodyWeightChangeDetail').innerText(),/2\/7.*1\/7/);
+  const d=await sp.locator('.weight-actual-line').getAttribute('d');assert.equal((d.match(/M/g)||[]).length,1);assert.equal((d.match(/L/g)||[]).length,1);assert.equal(await sp.locator('.weight-log-point').count(),2);
+  assert.match(await sx('bodyWeightPointLabel').innerText(),/61,95 kg/);assert.match(await sx('bodyWeightPeriodSummary').innerText(),/61,75[\s\S]*61,95/);
+  assert.ok(await sp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ }
+ await sp.reload();await sx('bodyWeightChart').locator('svg').waitFor();assert.match(await sx('bodyWeightLatest').innerText(),/61,95 kg/);
+ await sx('bodyWeightHistoryToggle').click();await sp.locator('#bodyWeightHistory li').first().locator('button').click();assert.equal(await sx('bodyWeightInput').inputValue(),'61,95');await sx('bodyWeightDialogClose').click();
+ await sx('bodyWeightBackBtn').click();await sp.locator('#homeBodyWeight .home-weight-card').waitFor();assert.match(await sx('homeBodyWeight').innerText(),/61,95 kg/);
+ await sparse.close();
+ assert.deepEqual(errors,[]);console.log('PASS bodyweight real app: current/previous week, chart colors and controls, all periods, no autofocus, 15-row pagination, precision, input validation, sparse actual average, connected plot, create/edit/date collision/confirmed delete/targeted undo/reload, SV/EN at 360/390/430');
  }finally{await browser?.close();server.close();}
 })().catch(err=>{console.error(err);process.exit(1)});
