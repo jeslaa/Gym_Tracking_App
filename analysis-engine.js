@@ -30,11 +30,26 @@
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   }
   function normalizeRir(rir) { return finite(rir) && rir >= 0 && rir <= 10 ? rir : null; }
-  function effectiveLoadType(workout, exercise) {
-    // Explicit type snapshot wins, even explicitly unknown; only absent legacy fields use current type.
-    if (has(workout, 'loadType') && TYPES.includes(workout.loadType)) return workout.loadType;
-    return TYPES.includes(exercise?.loadType) ? exercise.loadType : 'unknown';
+  // Historical measurements are immutable context. A current exercise
+  // classification is not evidence of what was actually used in a past log.
+  const KNOWN_TYPES = ['external','bodyweight','assisted'];
+  const templateIdentity = point => typeof point?.templateId==='string' && point.templateId ? point.templateId : null;
+  const isRepType = type => type==='bodyweight'||type==='assisted';
+  function effectiveLoadType(workout, _exercise) {
+    return has(workout,'loadType') && KNOWN_TYPES.includes(workout.loadType) ? workout.loadType : 'unknown';
   }
+  function comparisonReason(a,b,{sameTemplate=true,sameOrdinal=false,sameLoad=false}={}) {
+    if (!a || !b) return 'missing';
+    const typeA=effectiveLoadType(a),typeB=effectiveLoadType(b);
+    if(typeA==='unknown'||typeB==='unknown')return 'unknown-load-type';
+    if(typeof a.exerciseId!=='string'||!a.exerciseId||a.exerciseId!==b.exerciseId)return 'different-exercise';
+    if(typeA!==typeB)return 'different-load-type';
+    if(sameTemplate&&templateIdentity(a)!==templateIdentity(b))return 'different-template';
+    if(sameOrdinal&&(!Number.isInteger(a.setIndex)||a.setIndex<1||a.setIndex!==b.setIndex))return 'different-set';
+    if((sameLoad||isRepType(typeA))&&(!finite(a.weight)||a.weight!==b.weight))return 'different-load';
+    return null;
+  }
+  function areComparable(a,b,options){return comparisonReason(a,b,options)===null;}
   function performanceIndex(weight, reps, rir = null) {
     if (!finite(weight) || weight < 0 || !finite(reps) || reps <= 0) return null;
     return (weight + 1) * (1 + (reps + (rir === null ? 0 : rir)) / 30) - 1;
@@ -61,21 +76,22 @@
     };
   }
   function normalizeWorkout(workout, exercise, index) {
-    if (!workout || !validDate(workout.date) || !Array.isArray(workout.sets) || (exercise?.id && workout.exerciseId !== exercise.id)) return null;
+    if (!workout || typeof workout.exerciseId!=='string' || !workout.exerciseId || !validDate(workout.date) || !Array.isArray(workout.sets) || (exercise?.id && workout.exerciseId !== exercise.id)) return null;
     const type = effectiveLoadType(workout,exercise);
     const sets = workout.sets.map((set,setIndex) => {
       if (!set || !finite(set.weight) || set.weight < 0 || !Number.isInteger(set.reps) || set.reps <= 0) return null;
       // Do not infer set RIR from legacy workout-level RIR. A declared zero is valid.
       return {
-        date:workout.date, weight:set.weight, reps:set.reps, rir:normalizeRir(set.rir),
-        setIndex:setIndex+1, workoutId:typeof workout.id === 'string' ? workout.id : `workout-${index}`,
+        date:workout.date, exerciseId:workout.exerciseId, weight:set.weight, reps:set.reps, rir:normalizeRir(set.rir),
+        restSeconds:Number.isInteger(set.restSeconds)&&set.restSeconds>=0&&set.restSeconds<=86400?set.restSeconds:null,
+        setIndex:setIndex+1, exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null, workoutId:typeof workout.id === 'string' ? workout.id : `workout-${index}`,
         templateId:typeof workout.templateId === 'string' && workout.templateId ? workout.templateId : null,
         templateName:typeof workout.templateName === 'string' ? workout.templateName : null,
         loadType:type,
       };
     }).filter(Boolean);
     return sets.length ? {
-      date:workout.date, workoutId:sets[0].workoutId, templateId:sets[0].templateId,
+      date:workout.date, exerciseId:workout.exerciseId, workoutId:sets[0].workoutId, templateId:sets[0].templateId,
       templateName:sets[0].templateName, loadType:type, sets, index,
     } : null;
   }
@@ -88,6 +104,7 @@
     return workout.sets.filter(set => (position === null || set.setIndex === position) && (filter.weight === null || set.weight === filter.weight));
   }
   function labelMetric(metric, type, adjusted, filters) {
+    if(type==='unknown')return {metricLabel:t('Belastningstyp saknas','Load type not specified'),axisLabel:'–'};
     const repsType = type === 'bodyweight' || type === 'assisted';
     switch (metric) {
       case 'weight': return {metricLabel:type === 'assisted'?t("Assistans","Assistance"):type === 'bodyweight'?t("Loggad tillsatsvikt","Logged added weight"):t("Vikt","Weight"),axisLabel:'kg'};
@@ -122,18 +139,17 @@
     return sets.reduce((best,set) => !best || rankSet(set,filter)>rankSet(best,filter) ? set : best,null);
   }
   function isWeightSpecificComparison(filter, type) {
-    return (type === 'assisted' || type === 'bodyweight') && (filter.metric === 'performance' || filter.metric === 'reps' || filter.metric === 'rir');
+    return isRepType(type);
   }
-  function seriesDescription(set, filter) {
-    if (filter.metric==='volume' && filter.set==='best') return {key:`${set.loadType}:passVolume`,label:t("Passvolym","Workout volume")};
+  function seriesDescription(set, filter, templateLabels, separateTemplates) {
+    const whole=filter.metric==='volume' && filter.set==='best';
     const specific = isWeightSpecificComparison(filter,set.loadType);
     const ordinal = filter.set === 'all' ? set.setIndex : filter.set;
-    let label = ordinal === 'best' ? t("Bästa set","Best set") : `Set ${ordinal}`;
-    let key = `${set.loadType}:${ordinal}`;
-    if (specific) {
-      key += `:${set.weight}`;
-      label += ` · ${NUMBER_FORMAT.format(set.weight)} kg${set.loadType==='assisted'?t(" assistans"," assistance"):''}`;
-    }
+    let label = whole?t("Passvolym","Workout volume"):ordinal === 'best' ? t("Bästa set","Best set") : `Set ${ordinal}`;
+    const context=templateIdentity(set);
+    const key=JSON.stringify([set.exerciseId,set.loadType,context,whole?'passVolume':ordinal,specific?set.weight:null]);
+    if (specific) label += ` · ${NUMBER_FORMAT.format(set.weight)} kg${set.loadType==='assisted'?t(" assistans"," assistance"):''}`;
+    if(separateTemplates)label+=' · '+(context===null?t('Utan mall','No template'):templateLabels.get(context)||context);
     return {key,label};
   }
   function rollingAverage(points, n) {
@@ -169,7 +185,7 @@
   function calculatePR(workouts, filters, now, options, {allRepWeights=false}={}) {
     const type=filters.loadType;
     const recordFilter={...filters,set:typeof filters.set==='number'?filters.set:'all'};
-    const matching=workouts.filter(w=>w.loadType===type && templateMatches(w,filters.templateId) && !(filters.to && w.date>filters.to));
+    const matching=workouts.filter(w=>KNOWN_TYPES.includes(type)&&w.loadType===type && templateMatches(w,filters.templateId) && !(filters.to && w.date>filters.to));
     const eligibleWorkouts=matching.map(w=>({w,sets:matchingSets(w,recordFilter)})).filter(item=>item.sets.length);
     const latest=eligibleWorkouts[eligibleWorkouts.length-1];
     const selectedWeight = filters.weight !== null ? filters.weight : latest?.sets[0]?.weight ?? null;
@@ -192,7 +208,7 @@
     for (const {w,sets} of eligibleWorkouts) {
       let volume=0;
       for (const set of sets) {
-        // Bodyweight/unknown only report raw logged load. Assisted lower means less assistance, not more weight.
+        // Historical known bodyweight reports raw logged added load. Assisted lower means less assistance, not more weight.
         candidate(definitions.get('weight'),set,set.weight);
         if (selectedWeight!==null && set.weight===selectedWeight) candidate(definitions.get('repsAtWeight'),set,set.reps);
         if (allRepWeights && set.weight!==selectedWeight) candidate(define('repsWeight:'+set.weight,`${t('Flest reps','Most reps')} · ${NUMBER_FORMAT.format(set.weight)} kg${type==='assisted'?t(" assistans"," assistance"):''}`),set,set.reps);
@@ -238,15 +254,18 @@
   function buildAnalysis({exercise=null,workouts=[],filters={},now=localToday()}={}) {
     now=validDate(now)?now:localToday();
     const f=normalizeFilters(filters);
-    const normalized=(Array.isArray(workouts)?workouts:[]).map((w,i)=>normalizeWorkout(w,exercise,i)).filter(Boolean)
+    const normalizedAll=(Array.isArray(workouts)?workouts:[]).map((w,i)=>normalizeWorkout(w,exercise,i)).filter(Boolean)
       .sort((a,b)=>a.date.localeCompare(b.date)||a.index-b.index);
+    // This graph is for one exercise. Even an ambiguous API call with no
+    // selected exercise ID cannot combine distinct movements.
+    const normalized=normalizedAll.filter(w=>w.exerciseId===(exercise?.id||normalizedAll.at(-1)?.exerciseId));
     const types=new Set(normalized.map(w=>w.loadType));
-    if (!types.size && TYPES.includes(exercise?.loadType)) types.add(exercise.loadType);
+    if (!types.size) types.add('unknown');
     const options={templates:[],weights:[],setCount:0,loadTypes:TYPES.filter(type=>types.has(type))};
     if (!options.loadTypes.length) options.loadTypes=['unknown'];
     if (f.loadType==='all') {
       // One load type per chart to avoid kilogram assistance vs lifted weight, or reps vs an index.
-      f.loadType=(TYPES.includes(exercise?.loadType)&&types.has(exercise.loadType))?exercise.loadType:(normalized[normalized.length-1]?.loadType||options.loadTypes[0]);
+      f.loadType=(KNOWN_TYPES.includes(exercise?.loadType)&&types.has(exercise.loadType))?exercise.loadType:(normalized.slice().reverse().find(w=>KNOWN_TYPES.includes(w.loadType))?.loadType||'unknown');
     }
     const templates=new Map(); const weights=new Set();
     for (const w of normalized) {
@@ -255,29 +274,47 @@
     }
     options.templates=[...templates].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,LOCALE));
     options.weights=[...weights].sort((a,b)=>a-b);
-    const period=normalized.filter(w=>w.loadType===f.loadType&&templateMatches(w,f.templateId)&&dateMatches(w.date,f));
-    const periodSets=period.reduce((n,w)=>n+w.sets.length,0);
-    const coverage={periodWorkouts:period.length,periodSets,selectedWorkouts:0,selectedSets:0,comparableSets:0,eligibleSets:0,excludedRir:0,excludedLoad:0,excludedMetric:0};
+    // Unknown historical load is unclassifiable, not a confirmed match to
+    // the selected load type. Keep it in coverage so the missing context is
+    // visible, but never include it in a comparable series.
+    const scope=normalized.filter(w=>templateMatches(w,f.templateId)&&dateMatches(w.date,f)&&(w.loadType===f.loadType||w.loadType==='unknown'));
+    const period=scope.filter(w=>w.loadType===f.loadType&&w.loadType!=='unknown');
+    const separateTemplates=f.templateId==='all'&&new Set(period.map(w=>w.templateId)).size>1;
+    const excludedWorkouts=[],reasons={};
+    const exclude=(workout,reason)=>{
+      reasons[reason]=(reasons[reason]||0)+1;
+      excludedWorkouts.push({workoutId:workout.workoutId,exerciseId:workout.exerciseId,date:workout.date,templateId:workout.templateId,templateName:workout.templateName,loadType:workout.loadType,reason,
+        sets:workout.sets.map(({weight,reps,rir,restSeconds,setIndex})=>({weight,reps,rir,restSeconds,setIndex}))});
+    };
+    for(const workout of scope)if(workout.loadType==='unknown')exclude(workout,'unknown-load-type');
+
+    const coverage={periodWorkouts:scope.length,periodSets:scope.reduce((n,w)=>n+w.sets.length,0),totalWorkouts:scope.length,
+      comparableWorkouts:0,excludedWorkouts,reasons,selectedWorkouts:0,selectedSets:0,comparableSets:0,eligibleSets:0,excludedRir:0,excludedLoad:0,excludedMetric:0,excludedUnknown:scope.filter(w=>w.loadType==='unknown').reduce((n,w)=>n+w.sets.length,0)};
     const seriesMap=new Map(); const includedSets=[]; let analysisWorkouts=0;
     for (const workout of period) {
       const candidates=matchingSets(workout,f);
       if (candidates.length) coverage.selectedWorkouts++;
       coverage.selectedSets+=candidates.length;
-      const comparable=[];
+      const comparable=[];let excludedRir=0,excludedLoad=0,excludedMetric=0;
       for (const set of candidates) {
-        if (f.rirAdjusted && set.rir===null) {coverage.excludedRir++;continue;}
-        if ((f.metric==='volume'||f.metric==='e1rm') && set.loadType!=='external') {coverage.excludedLoad++;continue;}
+        if (f.rirAdjusted && set.rir===null) {coverage.excludedRir++;excludedRir++;continue;}
+        if ((f.metric==='volume'||f.metric==='e1rm') && set.loadType!=='external') {coverage.excludedLoad++;excludedLoad++;continue;}
         const value=metricValue(set,f);
-        if (!finite(value)) {coverage.excludedMetric++;continue;}
+        if (!finite(value)) {coverage.excludedMetric++;excludedMetric++;continue;}
         comparable.push({...set,value});
       }
       coverage.comparableSets+=comparable.length;
+      if(!comparable.length){
+        const reason=!candidates.length?(typeof f.set==='number'&&!workout.sets.some(set=>set.setIndex===f.set)?'different-set':'different-load')
+          :excludedRir===candidates.length?'missing-rir':excludedLoad===candidates.length?'incompatible-metric':excludedMetric===candidates.length?'missing-metric':'missing-metric';
+        exclude(workout,reason);continue;
+      }
       let chosen=comparable;
       if (f.metric==='volume' && f.set==='best') {
         if (!comparable.length) continue;
         const aggregate={...comparable[0],value:comparable.reduce((n,set)=>n+set.value,0),weight:null,reps:null,rir:null,setIndex:null,setCount:comparable.length};
-        const {key,label}=seriesDescription(aggregate,f);
-        if (!seriesMap.has(key)) seriesMap.set(key,{key,label,loadType:aggregate.loadType,points:[],trend:[]});
+        const {key,label}=seriesDescription(aggregate,f,templates,separateTemplates);
+        if (!seriesMap.has(key)) seriesMap.set(key,{key,label,templateId:aggregate.templateId,loadType:aggregate.loadType,points:[],trend:[]});
         seriesMap.get(key).points.push(aggregate);
         includedSets.push(...comparable);
         analysisWorkouts++; coverage.eligibleSets+=comparable.length;
@@ -300,18 +337,20 @@
       analysisWorkouts++; coverage.eligibleSets+=chosen.length;
       for (const set of chosen) {
         includedSets.push(set);
-        const {key,label}=seriesDescription(set,f);
-        if (!seriesMap.has(key)) seriesMap.set(key,{key,label,loadType:set.loadType,points:[],trend:[]});
+        const {key,label}=seriesDescription(set,f,templates,separateTemplates);
+        if (!seriesMap.has(key)) seriesMap.set(key,{key,label,templateId:set.templateId,loadType:set.loadType,points:[],trend:[]});
         seriesMap.get(key).points.push(set);
       }
     }
+    coverage.comparableWorkouts=analysisWorkouts;
+    excludedWorkouts.sort((a,b)=>b.date.localeCompare(a.date));
     const series=[...seriesMap.values()].sort((a,b)=>a.label.localeCompare(b.label,LOCALE,{numeric:true}));
     for (const line of series) line.trend=rollingAverage(line.points,f.trend);
     const changesBySeries=series.map(line=>firstLastComparison(line,f));
     const single=changesBySeries.length===1?changesBySeries[0]:null;
     const rirValues=includedSets.filter(set=>set.rir!==null).map(set=>set.rir);
     const {records,pr}=calculatePR(normalized,f,now,options);
-    const stats={periodWorkouts:period.length,periodSets,analysisWorkouts,analysisSets:includedSets.length,
+    const stats={periodWorkouts:coverage.periodWorkouts,periodSets:coverage.periodSets,analysisWorkouts,analysisSets:includedSets.length,
       first:single?.first||null,last:single?.last||null,e1rmChangePct:single?.e1rmChangePct??null,
       weightChange:single?.weightChange??null,repsChange:single?.repsChange??null,valueChange:single?.valueChange??null,
       valueChangePct:single?.valueChangePct??null,changesBySeries,avgRir:average(rirValues),rirCount:rirValues.length,
@@ -322,7 +361,7 @@
   }
 
   function rawPerformance(set, loadType) {
-    if (!set || !finite(set.reps) || set.reps<=0 || !finite(set.weight) || set.weight<0) return null;
+    if (!KNOWN_TYPES.includes(loadType) || !set || !finite(set.reps) || set.reps<=0 || !finite(set.weight) || set.weight<0) return null;
     return loadType==='assisted'||loadType==='bodyweight' ? set.reps : performanceIndex(set.weight,set.reps);
   }
   function bestSetForWorkout(workout,exercise,{weight=null}={}) {
@@ -331,18 +370,26 @@
     const type=normalized.loadType;
     const fixedWeight=weight!==null?weight:(type==='bodyweight'||type==='assisted'?normalized.sets[0].weight:null);
     const sets=normalized.sets.filter(set=>fixedWeight===null||set.weight===fixedWeight);
-    const best=sets.reduce((a,b)=>a===null||rawPerformance(b,type)>rawPerformance(a,type)?b:a,null);
+    const best=type==='unknown'?sets[0]:sets.reduce((a,b)=>a===null||rawPerformance(b,type)>rawPerformance(a,type)?b:a,null);
     return best?{...best,value:rawPerformance(best,type),score:rawPerformance(best,type)}:null;
   }
   function summaryPoints({exercise=null,workouts=[],weight=null}={}) {
-    return (Array.isArray(workouts)?workouts:[]).map(w=>bestSetForWorkout(w,exercise,{weight})).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
+    const points=(Array.isArray(workouts)?workouts:[]).map(w=>bestSetForWorkout(w,exercise,{weight})).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
+    const latest=points.at(-1);
+    return latest?points.filter(point=>areComparable(point,latest)):[];
   }
   function recordEventsByWorkout({exercise=null,workouts=[],loadType='all',now=localToday()}={}) {
     const normalized=(Array.isArray(workouts)?workouts:[]).map((w,i)=>normalizeWorkout(w,exercise,i)).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date)||a.index-b.index);
-    const types=[...new Set(normalized.map(w=>w.loadType))]; const result=new Map();
-    for (const type of types) {
-      if (loadType!=='all' && type!==loadType) continue;
-      const {records}=calculatePR(normalized,normalizeFilters({loadType:type}),now,{loadTypes:types},{allRepWeights:true});
+    const groups=new Map(),result=new Map();
+    for(const workout of normalized){
+      if(workout.loadType==='unknown'||(loadType!=='all'&&workout.loadType!==loadType))continue;
+      const key=JSON.stringify([workout.exerciseId,workout.loadType]);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(workout);
+    }
+    for (const group of groups.values()) {
+      const type=group[0].loadType;
+      const {records}=calculatePR(group,normalizeFilters({loadType:type}),now,{loadTypes:[type]},{allRepWeights:true});
       for (const category of records.categories) for (const event of category.events) {
         if (!result.has(event.workoutId)) result.set(event.workoutId,[]);
         result.get(event.workoutId).push({...event,category:category.key,key:category.key,label:category.label});
@@ -350,5 +397,5 @@
     }
     return result;
   }
-  return Object.freeze({buildAnalysis,performanceIndex,estimatedOneRm,rollingAverage,effectiveLoadType,rawPerformance,bestSetForWorkout,summaryPoints,recordEventsByWorkout,TYPE_NAMES});
+  return Object.freeze({buildAnalysis,performanceIndex,estimatedOneRm,rollingAverage,effectiveLoadType,comparisonReason,areComparable,rawPerformance,bestSetForWorkout,summaryPoints,recordEventsByWorkout,TYPE_NAMES});
 });

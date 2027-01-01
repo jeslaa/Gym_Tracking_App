@@ -947,3 +947,21 @@ body #editExerciseDialog :is(#editExerciseDuplicate,#editExerciseCopyHint)[hidde
 body #quickLogDraftStatus{margin:0;color:var(--gl-muted,#a5ad9e);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
 body #quickLogDraftStatus[data-state="failed"],body #quickLogDraftStatus[data-state="stale"]{color:#ff9d8a}
 body #quickLogDraftStatus[hidden]{display:none!important}
+
+
+/* Analysis reliability disclosure, within the original chart panel. */
+#progressSection .phase-coverage-disclosure{min-width:0;margin-top:8px;border-top:1px solid #30362a}
+#progressSection .phase-coverage-disclosure>summary{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:6px;min-height:44px;align-items:center;padding:6px 0;list-style:none;cursor:pointer;color:var(--gl-muted);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+#progressSection .phase-coverage-disclosure>summary::-webkit-details-marker,#progressSection .phase-coverage-disclosure>summary::marker{display:none;content:''}
+#progressSection .phase-coverage-disclosure #phaseCoverage{margin:0!important;font-size:12px}
+#progressSection .phase-coverage-disclosure #phaseCoverageContext{text-align:right;max-width:122px}
+#progressSection .phase-coverage-disclosure>summary svg{width:16px;height:16px;display:block;margin:auto}
+#progressSection .phase-coverage-disclosure[open]>summary svg{transform:rotate(180deg);color:var(--gl-primary)}
+#progressSection .phase-coverage-heading,#progressSection .phase-coverage-note{font-size:12px;line-height:1.45;color:var(--gl-muted);margin:7px 0;overflow-wrap:anywhere}
+#progressSection .phase-coverage-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid #30362a;min-width:0}
+#progressSection .phase-coverage-entry span{min-width:0;overflow-wrap:anywhere}
+#progressSection .phase-coverage-entry strong,#progressSection .phase-coverage-entry small{display:block;font-size:12px;line-height:1.4}
+#progressSection .phase-coverage-entry small{color:var(--gl-muted)}
+#progressSection .phase-coverage-sets{text-align:right;display:grid;gap:6px}
+#progressSection .phase-coverage-more{min-height:44px;width:100%;margin-top:5px}
+#progressSection .set-comparison-explanation{font-size:12px;line-height:1.45}

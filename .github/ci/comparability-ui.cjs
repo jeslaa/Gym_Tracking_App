@@ -1,0 +1,54 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {createServer}=require('node:http'),{readFileSync}=require('node:fs'),{resolve,extname,sep}=require('node:path');
+const root=process.env.GYMLOGG_TEST_CHECKOUT?resolve(process.env.GYMLOGG_TEST_CHECKOUT):require('./root.cjs');
+const server=createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname,file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!file.startsWith(root+sep)){res.writeHead(403);return res.end();}try{res.writeHead(200,{'Content-Type':{'.html':'text/html','.css':'text/css','.js':'application/javascript','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json'}[extname(file)]||'text/plain'});res.end(readFileSync(file));}catch{res.writeHead(404);res.end();}});
+const stamp='2026-01-01T00:00:00.000Z';
+const exercises=[['bench','Bänkpress','Bröst','external'],['machine','Incline press','Bröst','external'],['fly','Pec deck','Bröst','external'],['bw','Chins','Rygg','bodyweight'],['assist','Assisted pullup','Rygg','assisted'],['variant','Separate bench variation','Bröst','external']].map(([id,name,muscle,loadType])=>({id,name,muscle,loadType,createdAt:stamp}));
+const w=(id,exerciseId,date,weight,reps,loadType='external',rir=1,templateId='upper')=>({id,exerciseId,date,templateId,templateName:templateId==='upper'?'Upper A':'Upper B',...(loadType===null?{}:{loadType}),sets:[{weight,reps,rir,restSeconds:180},{weight,reps:Math.max(1,reps-2),rir:0,restSeconds:150}]});
+const fixture={exercises,workouts:[w('b0','bench','2026-12-03',77.5,8),w('b1','bench','2026-12-10',80,6),w('b2','bench','2026-12-17',80,7),w('b3','bench','2026-12-23',85,7,null),w('b4','bench','2026-12-30',80,8),w('m1','machine','2026-12-23',50,8,'unknown'),w('m2','machine','2026-12-30',52.5,8),w('f1','fly','2026-12-23',45,8),w('f2','fly','2026-12-30',45,9),w('bw1','bw','2026-12-17',0,7,'bodyweight'),w('bw2','bw','2026-12-23',5,9,'bodyweight'),w('bw3','bw','2026-12-30',0,8,'bodyweight'),w('as1','assist','2026-12-17',20,8,'assisted'),w('as2','assist','2026-12-23',10,8,'assisted'),w('as3','assist','2026-12-30',20,9,'assisted'),w('v1','variant','2026-12-20',100,8,'external',1,'other'),w('v2','variant','2026-12-27',50,8,'external',1,'upper'),w('v3','variant','2026-12-30',52.5,8,'external',1,'upper')],templates:['upper','other'].map((id)=>({id,name:id==='upper'?'Upper A':'Upper B',exerciseIds:exercises.map(e=>e.id),createdAt:stamp,updatedAt:stamp})),bodyWeights:[]};
+(async()=>{let b;try{
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+const opt={headless:true};if(process.env.GYMLOGG_CHROMIUM_PATH){opt.executablePath=process.env.GYMLOGG_CHROMIUM_PATH;opt.args=['--no-sandbox','--disable-dev-shm-usage'];}
+b=await chromium.launch(opt);
+for(const lang of ['sv','en'])for(const width of [320,360,390,430]){
+const tag=lang+' '+width;
+const ctx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'Europe/Stockholm',acceptDownloads:true});
+await ctx.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+await ctx.addInitScript(({data,lang})=>{if(localStorage.getItem('comparability-seed'))return;localStorage.setItem('comparability-seed','1');localStorage.setItem('gymlogg-guest-mode-v1','1');localStorage.setItem('gymlogg-language-v1',lang);localStorage.setItem('gymlogg-v1',JSON.stringify(data));},{data:fixture,lang});
+const p=await ctx.newPage(),errors=[];p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());await p.clock.setFixedTime(new Date('2027-01-01T12:00:00+01:00'));
+const nav=async(hash,sel)=>{await p.evaluate(hash=>location.hash=hash,hash);await p.locator(sel).waitFor();};
+const check=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),tag+' horizontal overflow');
+const routeExercise=async id=>{await nav('#/exercise/'+id,'#progressContent');await p.waitForFunction(name=>document.querySelector('#detailTitle')?.textContent.includes(name),exercises.find(e=>e.id===id).name);};
+const exportData=async()=>{await nav('#/account','#accountView');const dl=p.waitForEvent('download');await p.locator('#exportBtn').click();return JSON.parse(readFileSync(await(await dl).path(),'utf8'));};
+await p.goto(base+'/#/account');await p.locator('#accountView').waitFor();
+const sortedWorkouts=x=>[...x].sort((a,b)=>a.id.localeCompare(b.id));
+const original=await exportData(),raw=original.workouts.find(x=>x.id==='b3');assert.equal(Object.hasOwn(raw,'loadType'),false);assert.equal(original.workouts.find(x=>x.id==='m1').loadType,'unknown');assert.equal(raw.sets[0].weight,85);
+await nav('#/analysis/progress','#analysisDetailView');
+await p.locator('[data-p2-group="Bröst"]').click();
+const row=id=>p.locator('[data-p2-progress-row="'+id+'"]'),entry=id=>p.locator('.p2d-progress-entry:has([data-p2-progress-row="'+id+'"])');
+assert.match(await row('bench').innerText(),/\+1\s*rep/);assert.doesNotMatch(await row('machine').locator('.p2d-progress-change').innerText(),/\+2[,.]5|\+\d/);
+await row('machine').click();
+const expanded=entry('machine').locator('.p2d-progress-detail');await expanded.waitFor();assert.match(await expanded.innerText(),/50 kg|50\s*×/);assert.match(await expanded.innerText(),/belastningstyp saknas|load type.*(missing|unspecified|unknown)|missing.*load type/i);await check();
+await row('variant').click();assert.match(await entry('variant').locator('.p2d-progress-detail').innerText(),/50\s*kg|50\s*×/);assert.doesNotMatch(await entry('variant').locator('.p2d-progress-detail').innerText(),/100\s*kg/);
+await routeExercise('bench');
+const footer=p.locator('#phaseCoverageDisclosure');
+assert.match(await footer.innerText(),/4\s*(av|of|\/)\s*5/);
+const coverageToggle=footer.locator(':scope > summary');await coverageToggle.click();
+assert.match(await footer.innerText(),/85\s*kg\s*×\s*7/);assert.match(await footer.innerText(),/belastningstyp saknas|load type.*(missing|unspecified|unknown)|missing.*load type/i);
+const tr=await coverageToggle.boundingBox();assert.ok(tr?.height>=43.5,tag+' coverage tap target');await check();
+await p.locator('#setProgressComparison > summary').click();await p.locator('#setProgressContent').waitFor();
+const set1=p.locator('[data-set-progress-index="1"]');assert.match(await set1.innerText(),/80\s*kg\s*×\s*7/);assert.match(await set1.innerText(),/80\s*kg\s*×\s*8/);assert.match(await set1.innerText(),/\+1\s*rep/);
+assert.match(await p.locator('#setProgressContent').innerText(),/17\/12|17\s*dec|Dec\s*17/i);assert.match(await p.locator('#setProgressContent').innerText(),/belastningstyp|load type/i);
+await p.locator('#historyToggle').click();await p.locator('#historyContent').waitFor();assert.match(await p.locator('#historyContent').innerText(),/85\s*kg/);await check();
+const unchanged=await exportData();assert.deepEqual(sortedWorkouts(unchanged.workouts),sortedWorkouts(original.workouts),tag+' analysis did not modify training history');
+await routeExercise('bench');await p.locator('#editExerciseBtn').click();await p.locator('#editExerciseLoadType').selectOption('assisted');
+await p.locator('#editExerciseSave').click();await p.locator('#editExerciseBackdrop').waitFor({state:'hidden'});
+await p.reload();await p.locator('#progressContent').waitFor();
+const after=await exportData(),legacy=after.workouts.find(x=>x.id==='b3');
+assert.deepEqual(sortedWorkouts(after.workouts),sortedWorkouts(original.workouts),tag+' changing current exercise load type cannot alter historical snapshots');assert.equal(Object.hasOwn(legacy,'loadType'),false);assert.equal(after.exercises.find(x=>x.id==='bench').loadType,'assisted');
+await routeExercise('bench');assert.match(await p.locator('#phaseCoverageDisclosure').innerText(),/4\s*(av|of|\/)\s*5/);
+await check();assert.deepEqual(errors,[]);await ctx.close();console.log('PASS',tag,'confirmed vs missing prior, exact contexts, coverage disclosure, per-set and raw history, metadata edit does not reclassify history');
+}
+}finally{await b?.close();server.close();}})().catch(e=>{console.error(e);process.exit(1)});

@@ -4,7 +4,7 @@ const {performance}=require('node:perf_hooks');
 const A=require(require('node:path').join(require('./root.cjs'), 'analysis-phase2-engine.js'));
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 const S=(weight,reps,rir,restSeconds)=>({weight,reps,...(rir===undefined?{}:{rir}),...(restSeconds===undefined?{}:{restSeconds})});
-const W=(id,exerciseId,date,sets,extra={})=>({id,exerciseId,date,sets,...extra});
+const W=(id,exerciseId,date,sets,extra={})=>({id,exerciseId,date,sets,loadType:exerciseId==='lat'?'assisted':exerciseId==='bw'?'bodyweight':exerciseId==='u'?'unknown':'external',...extra});
 const data={
  exercises:[{id:'bench',name:'Bänkpress',muscle:'Bröst',loadType:'external'},{id:'lat',name:'Latsdrag',muscle:'Rygg',muscleRegion:'Lats',loadType:'assisted'},{id:'curl',name:'Bicepscurl',muscle:'Biceps',loadType:'external'},{id:'unused',name:'Oanvänd',muscle:'Bröst'}],
  templates:[{id:'upper',name:'Upper idag',exerciseIds:['bench','unused']},{id:'lower',name:'Lower',exerciseIds:['curl']}],
@@ -30,7 +30,7 @@ o=A.overview({data,from:'2026-02-07',to:'2026-02-01'});assert.equal(o.days,null)
 assert.equal(A.inclusiveDays('2024-02-28','2024-03-01'),3);assert.equal(A.inclusiveDays('2026-03-01','2026-03-01'),1);assert.equal(A.inclusiveDays('2026-02-30','2026-03-01'),null);
 let rows=A.progressionRows({data,from:'2026-01-01',to:'2026-01-31',sort:'progress'});
 assert.equal(rows.length,4);const by=id=>rows.find(r=>r.exerciseId===id);
-assert.equal(by('bench').first.date,'2026-01-01');assert.equal(by('bench').latest.date,'2026-01-29');assert.equal(by('bench').latest.reps,11);assert.equal(by('bench').observationCount,5);assert.ok(by('bench').changePct>0);
+assert.equal(by('bench').first.date,'2026-01-29');assert.equal(by('bench').latest.date,'2026-01-29');assert.equal(by('bench').latest.reps,11);assert.equal(by('bench').observationCount,1);assert.equal(by('bench').changePct,null);assert.equal(by('bench').previousRaw.workoutId,'b4');assert.equal(by('bench').previousRawReason,'different-template');
 assert.equal(by('lat').first.weight,30);assert.equal(by('lat').latest.weight,30);assert.equal(by('lat').observationCount,2);close(by('lat').changePct,25);assert.equal(by('curl').changePct,null);assert.equal(by('unused').latest,null);
 rows=A.progressionRows({data,templateId:'upper',from:'2026-02-01',to:'2026-02-07',sort:'name'});assert.deepEqual(rows.map(r=>r.exerciseId).sort(),['bench','lat','unused']);assert.ok(rows.every(x=>x.latest===null));
 rows=A.progressionRows({data,templateId:'none'});assert.deepEqual(rows.map(r=>r.exerciseId),['bench']);
@@ -39,7 +39,9 @@ rows=A.progressionRows({data,query:'lats rygg'});assert.deepEqual(rows.map(r=>r.
 rows=A.progressionRows({data,sort:'latest'});assert.deepEqual(rows.map(r=>r.exerciseId),['bench','curl','lat','unused']);
 const mixed={...data,workouts:[...data.workouts,W('b6','bench','2026-02-05',[S(20,12,0)],{loadType:'assisted'})]};
 rows=A.progressionRows({data:mixed});assert.equal(rows.find(r=>r.exerciseId==='bench').changePct,null);
-let s=A.setAnalysis({data,exerciseId:'bench',setIndex:2});assert.equal(s.workout.id,'b5');assert.equal(s.sets[0].changePct,null);assert.equal(s.sets[1].changePct,null);assert.equal(s.sets[1].restSeconds,77);assert.equal(s.history.weight,80);assert.equal(s.history.totalWorkouts,4);assert.equal(s.history.comparisonCount,3);close(s.history.coverage,3/4);close(s.history.avgChangePct,(-25+(7-9)/9*100-20)/3);assert.equal(s.history.points.find(p=>p.date==='2026-01-22').restSeconds,0);assert.equal(s.history.restCount,3);
+let s=A.setAnalysis({data,exerciseId:'bench',setIndex:2});assert.equal(s.workout.id,'b5');assert.equal(s.sets[0].changePct,null);assert.equal(s.sets[1].changePct,null);assert.equal(s.sets[1].restSeconds,77);assert.equal(s.history.weight,80);assert.equal(s.history.totalWorkouts,1);assert.equal(s.history.comparisonCount,0);assert.equal(s.history.coverage,0);assert.equal(s.history.avgChangePct,null);assert.equal(s.history.restCount,0);
+s=A.setAnalysis({data,exerciseId:'bench',templateId:'upper',weight:80,setIndex:2});assert.equal(s.history.totalWorkouts,2);assert.equal(s.history.comparisonCount,2);close(s.history.avgChangePct,(-25+(7-9)/9*100)/2);assert.equal(s.history.restCount,2);
+s=A.setAnalysis({data,exerciseId:'bench',templateId:'lower',weight:80,setIndex:2});assert.equal(s.history.points[0].restSeconds,0);
 s=A.setAnalysis({data,exerciseId:'bench',weight:85,setIndex:2});assert.equal(s.workout.id,'b3');assert.equal(s.history.comparisonCount,0);assert.equal(s.history.avgChangePct,null);assert.equal(s.history.totalWorkouts,1);assert.equal(s.history.coverage,0);assert.equal(s.sets[0].rir,null);assert.equal(s.sets[1].changePct,null);
 s=A.setAnalysis({data,exerciseId:'bench',from:'2026-01-22',to:'2026-01-22',setIndex:3});assert.equal(s.sets[2].restSeconds,null);assert.equal(s.history.points[0].restSeconds,null);assert.equal(s.history.restCount,0);close(s.history.avgChangePct,-30);
 s=A.setAnalysis({data,exerciseId:'lat',setIndex:2});assert.equal(s.history.weight,30);assert.equal(s.history.totalWorkouts,2);assert.equal(s.history.comparisonCount,2);assert.equal(s.history.restCount,1);close(s.history.avgChangePct,-22.5);
@@ -78,8 +80,19 @@ const added={...data,exercises:[...data.exercises,{id:'bw',name:'Chins',loadType
  W('bw1','bw','2026-01-01',[S(0,6,0)],{templateId:'upper'}),W('bw2','bw','2026-01-08',[S(5,6,1)],{templateId:'upper'}),W('bw3','bw','2026-01-15',[S(0,9,0)],{templateId:'upper'}),
  W('u1','u','2026-01-01',[S(25,8)]),W('u2','u','2026-01-08',[S(30,8)])]};
 rows=A.progressionRows({data:added,sameTemplate:true});assert.equal(by('bw').previous.workoutId,'bw1');close(by('bw').changePct,50);
-assert.equal(by('u').latest.weight,30);assert.equal(by('u').previous,null);assert.equal(by('u').changePct,null);
+assert.equal(by('u').latest.weight,30);assert.equal(by('u').latest.value,null);assert.equal(by('u').previousReason,'unknown-load-type');assert.equal(by('u').previousRaw.weight,25);assert.equal(by('u').previous,null);assert.equal(by('u').changePct,null);
 assert.equal(JSON.stringify(data),before);
 rows=A.progressionRows({data:big,sameTemplate:true,set:2});
 assert.ok(rows.every(row=>row.trend.length<=30&&row.latest.setIndex===2&&row.observationCount>30));
 console.log('PASS scoped progression: exact set, same template/load, outside-range prior, RIR zero, bodyweight/assistance, unknown load, empty set, large history');
+
+const oldMissing=W('missing','bench','2026-01-27',[S(190,19,0)],{templateId:'upper'});delete oldMissing.loadType;
+const mixedLegacy={...data,workouts:[...data.workouts,oldMissing,W('newknown','bench','2026-01-30',[S(86,8,0),S(86,7,0,0)],{templateId:'upper'})]};
+let row=A.progressionRows({data:mixedLegacy,templateId:'upper',set:1}).find(r=>r.exerciseId==='bench');
+assert.equal(row.latest.workoutId,'newknown');assert.equal(row.previousRaw.workoutId,'missing');assert.equal(row.previousRawReason,'unknown-load-type');assert.equal(row.previous.workoutId,'b3');
+assert.equal(row.observationCount,4);assert.ok(row.trend.every(p=>p.date!=='2026-01-27'));
+assert.equal(A.records({data:mixedLegacy}).events.some(e=>e.workoutId==='missing'),false);
+const onlyUnknown={exercises:[{id:'bench',loadType:'external'}],workouts:[oldMissing,{...oldMissing,id:'missing2',date:'2026-01-28',sets:[S(200,8,0),S(200,6,0,0)]}]};
+const us=A.setAnalysis({data:onlyUnknown,exerciseId:'bench'});
+assert.equal(us.sets[1].weight,200);assert.equal(us.sets[1].restSeconds,0);assert.equal(us.sets[1].changePct,null);assert.equal(us.history.comparisonCount,0);assert.equal(us.history.reason,'unknown-load-type');
+console.log('PASS raw unknown prior retained with reason and older safe comparison, no unknown PR or set trend');

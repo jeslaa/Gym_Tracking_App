@@ -100,7 +100,7 @@
   }
   function pointOf(workout,set,index,exercise){
     const loadType=A.effectiveLoadType(workout,exercise);
-    return {date:workout.date,weight:set.weight,reps:set.reps,rir:validRir(set.rir),setIndex:index+1,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value:A.rawPerformance(set,loadType)};
+    return {date:workout.date,exerciseId:workout.exerciseId,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:Number.isInteger(set.restSeconds)&&set.restSeconds>=0&&set.restSeconds<=86400?set.restSeconds:null,setIndex:index+1,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value:A.rawPerformance(set,loadType)};
   }
   function validPoints(workouts,exercise,ordinal){
     const out=[];for(const workout of workouts){
@@ -135,8 +135,9 @@
     const ordinal=set==='best'?'best':numericChoice(set,1,true)||'best';
     const candidatesA=validPoints(rawA,exercise,ordinal),candidatesB=validPoints(rawB,exercise,ordinal);
     // Compare using the stable template ID, including genuinely unlinked logs.
-    // The automatic choice prefers a template and load type which exist in both
-    // phases. Explicit all-template selection remains available as context only.
+    // All/Auto never join different template IDs within one trend. Choose
+    // the most recently logged genuinely shared known context, or a single
+    // known context if no common observation is available.
     const templateKey=p=>p.templateId||'none';
     const allCandidatesA=allPoints(candidatesA),allCandidatesB=allPoints(candidatesB);
     const templatePoints=[...allCandidatesA,...allCandidatesB];
@@ -152,12 +153,14 @@
     const pairsA=new Set(aForTemplate.map(pair)),pairsB=new Set(bForTemplate.map(pair));
     const ordered=[...aForTemplate,...bForTemplate].sort((a,b)=>b.date.localeCompare(a.date)||a.setIndex-b.setIndex);
     const common=ordered.find(p=>p.loadType!=='unknown'&&pairsA.has(pair(p))&&pairsB.has(pair(p)));
-    const chosenTemplate=explicitTemplate?templateId:templateId==='auto'?(common?templateKey(common):ordered.length?templateKey(ordered[0]):null):null;
+    const knownLatest=ordered.find(p=>p.loadType!=='unknown');
+    const chosenTemplate=explicitTemplate?templateId:common?templateKey(common):knownLatest?templateKey(knownLatest):ordered.length?templateKey(ordered[0]):null;
     const match=entry=>!chosenTemplate||templateKey(entry.points[0])===chosenTemplate;
     const allA=candidatesA.filter(match),allB=candidatesB.filter(match);
     const flatA=allPoints(allA),flatB=allPoints(allB),flat=[...flatA,...flatB];
     const availableTypes=TYPES.filter(type=>flat.some(p=>p.loadType===type));
-    const type=TYPES.includes(loadType)?loadType:((templateId==='auto'&&common&&chosenTemplate===templateKey(common))?common.loadType:latestCommon(flatA,flatB,'loadType'))||(TYPES.includes(exercise?.loadType)?exercise.loadType:null);
+    const knownA=flatA.filter(p=>p.loadType!=='unknown'),knownB=flatB.filter(p=>p.loadType!=='unknown');
+    const type=TYPES.includes(loadType)?loadType:(common&&chosenTemplate===templateKey(common)?common.loadType:latestCommon(knownA,knownB,'loadType'))||'unknown';
     const typeA=flatA.filter(p=>p.loadType===type),typeB=flatB.filter(p=>p.loadType===type);
     const requestedWeight=numericChoice(weight,0),requestedReps=numericChoice(reps,1,true);
     let fixedWeight=requestedWeight,fixedReps=requestedReps;
@@ -165,12 +168,12 @@
     const leftCandidates=typeA.filter(p=>fixedReps===null||p.reps===fixedReps),rightCandidates=typeB.filter(p=>fixedReps===null||p.reps===fixedReps);
     if(mode==='reps'&&fixedWeight===null)fixedWeight=latestCommon(leftCandidates,rightCandidates,'weight');
     if(mode==='weight'&&fixedReps===null)fixedReps=latestCommon(typeA.filter(p=>fixedWeight===null||p.weight===fixedWeight),typeB.filter(p=>fixedWeight===null||p.weight===fixedWeight),'reps');
-    const label=mode==='weight'?t('Loggad vikt vid samma repsantal','Recorded weight at the same rep count'):mode==='reps'?t('Reps vid samma loggade belastning','Reps at the same recorded load'):type==='unknown'?t('Prestationsindex · okänd belastningstyp','Performance index · unspecified load type'):t('Prestationsindex (vikt + reps)','Performance index (weight + reps)');
+    const label=type==='unknown'?t('Belastningstyp saknas','Load type not specified'):mode==='weight'?t('Loggad vikt vid samma repsantal','Recorded weight at the same rep count'):mode==='reps'?t('Reps vid samma loggade belastning','Reps at the same recorded load'):t('Prestationsindex (vikt + reps)','Performance index (weight + reps)');
     const axisLabel=mode==='weight'?'kg':mode==='reps'?t('reps','reps'):t('index','index');
     const window=[3,5,10].includes(Number(trend))?Number(trend):0;
     const val=p=>mode==='weight'?p.weight:mode==='reps'?p.reps:p.value;
     function summarize(all,span){
-      const typeRows=all.filter(entry=>entry.points.some(p=>p.loadType===type));let candidateSetCount=0;
+      const typeRows=type==='unknown'?[]:all.filter(entry=>entry.points.some(p=>p.loadType===type));let candidateSetCount=0;
       const points=[];
       for(const entry of typeRows){
         const candidates=entry.points.filter(p=>p.loadType===type&&(fixedWeight===null||p.weight===fixedWeight)&&(fixedReps===null||p.reps===fixedReps));
@@ -181,13 +184,15 @@
       points.sort((a,b)=>a.date.localeCompare(b.date)||a.setIndex-b.setIndex);
       const first=points[0]||null,last=points.at(-1)||null;
       const trend=trendPoints(points,window);
-      return {first,last,representative:last,count:points.length,points,plotPoints:simplify(points),trend,plotTrend:simplify(trend),avgValue:average(points.map(p=>p.value)),eligibleCount:typeRows.length,filteredWorkouts:all.length,candidateSetCount,coverage:typeRows.length?points.length/typeRows.length:null};
+      return {first,last,representative:last,count:points.length,points,plotPoints:simplify(points),trend,plotTrend:simplify(trend),avgValue:average(points.map(p=>p.value)),eligibleCount:typeRows.length,filteredWorkouts:all.length,unknownCount:all.filter(entry=>entry.points.some(p=>p.loadType==='unknown')).length,candidateSetCount,coverage:typeRows.length?points.length/typeRows.length:null};
     }
     const a=summarize(allA,spanA),b=summarize(allB,spanB),l=a.representative,r=b.representative;
     let reasonCode=null,reason=null,changePct=null;
-    const comparable=!!l&&!!r&&l.loadType===r.loadType&&(mode!=='reps'||l.weight===r.weight)&&(mode!=='weight'||l.reps===r.reps)&&(!typeIsReps(type)||l.weight===r.weight);
-    if(!l||!r){reasonCode='missing';reason=t('Saknar jämförbara observationer i en period.','Comparable observations are missing from one period.');}
-    else if(!comparable){reasonCode='incomparable';reason=t('Olika belastning eller repsantal kan inte jämföras direkt.','Different loads or rep counts cannot be compared directly.');}
+    const contextReason=A.comparisonReason(l,r,{sameOrdinal:ordinal!=='best',sameLoad:mode==='reps'});
+    const comparable=contextReason===null&&(mode!=='weight'||l.reps===r.reps);
+    if(type==='unknown'&&(flat.length>0)){reasonCode='unknown-load-type';reason=t('Belastningstyp saknas. Ingen jämförbar prestation kan visas.','Load type not specified. No comparable performance can be shown.');}
+    else if(!l||!r){reasonCode='missing';reason=t('Saknar jämförbara observationer i en period.','Comparable observations are missing from one period.');}
+    else if(!comparable){reasonCode=contextReason||'incomparable';reason=t('Olika belastning eller repsantal kan inte jämföras direkt.','Different loads or rep counts cannot be compared directly.');}
     else if(!num(l.value)||l.value<=0){reasonCode='invalid-baseline';reason=t('Procentuell förändring saknar giltigt utgångsvärde.','Percentage change has no valid baseline.');}
     else changePct=(r.value-l.value)/l.value*100;
     const values=[...a.points,...b.points].map(p=>p.value),rawMin=values.length?values.reduce((min,x)=>Math.min(min,x),Infinity):null,rawMax=values.length?values.reduce((max,x)=>Math.max(max,x),-Infinity):null;
