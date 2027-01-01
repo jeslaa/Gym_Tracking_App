@@ -97,3 +97,6 @@ The optional weight step in the exercise editor uses the existing form control a
 
 ### Template authoring and duplication (2.5)
 Use the existing editor header for the secondary (ghost) Duplicate action, and a tinted supportive + New exercise action in the selected-exercise section. The inline exercise form is a draft within the template and its Add action is the only active primary control until closed; the template save/cancel buttons are temporarily disabled. New exercises enter the library only with a successful template save. Copies get distinct IDs, no workout history; template copies preserve ordered exercise references and local set targets, not schedules or cardio associations by default. Exercise copies preserve form metadata and the permanent note without changing the source. Keep all normal touch targets 44px and focus on headings, not inputs.
+
+### Active workout recovery (2.6)
+Keep the existing compact log, stopwatch/timer and set controls. A local draft status is inline and readable; Resume returns to the exact pending exercise, no keyboard opens automatically. Discarding dirty editor changes requires explicit confirmation, closing/navigating preserves them; final Save workout remains the only commit to training history and cloud. Preserve checked-only validation and original data on failed writes.

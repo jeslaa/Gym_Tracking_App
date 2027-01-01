@@ -39,7 +39,7 @@ Documentation:
 - https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 
 ### Completed-set logging (2.1)
-`completed-sets-ui.cjs` uses real local IndexedDB in a synthetic guest profile at 320/360/390/430 px in Swedish and English. It checks untouched prefills, zero completed sets, invalid checked versus unchecked rows, actual optional RIR/rest, notes, removal/undo, reopening a durable staged exercise after reload, cancellation and final history. Unchecked sets are excluded only in the active template quick-log flow. The current exercise's unsaved DOM edits are not yet crash-recovered (roadmap 2.6).
+`completed-sets-ui.cjs` uses real local IndexedDB in a synthetic guest profile at 320/360/390/430 px in Swedish and English. It checks untouched prefills, zero completed sets, invalid checked versus unchecked rows, actual optional RIR/rest, notes, removal/undo, reopening a durable staged exercise after reload, cancellation and final history. Unchecked sets are excluded only in the active template quick-log flow. The current exercise's raw edits are separately recovered by the local-only 2.6 draft mechanism.
 
 ### Exercise weight steps (schema 8)
 `worker-schema8.mjs` validates the optional `exercise.weightStepKg` field (0.01–2000 kg, at most two decimal places). An explicit `null` resets to the default; omission preserves the prior preference for the same stable exercise ID. Schemas 1–7 and unknown declarations cannot overwrite or erase it. Deleted IDs are not recreated. v8 also retains existing v7 authority over older fields. The test verifies actual encrypted revision frames, revision conflict and authenticated restoration. The D1 schema is unchanged because this is an optional field inside the existing encrypted JSON sync payload; deploy the Worker before a schema-8-writing client.
@@ -49,3 +49,7 @@ Documentation:
 
 ### Template authoring and independent copies (2.5)
 `template-authoring-ui.cjs` and `exercise-duplicate-ui.cjs` cover actual browser guest CRUD, cancellation, local persistence failures, duplicate naming/metadata/identity and history boundaries. `template-authoring-sync-ui.cjs` uses two independent Playwright profiles and the real Worker with synthetic identities, proving no sync of cancelled draft exercises, new exercise+template atomic save, copied template references, local set targets/schedule behavior, copied exercise metadata/no history, no unintended cardio links, downloaded data and encrypted version frames. No new backend schema or fields.
+
+### Active workout recovery (2.6)
+
+`draft-recovery-ui.cjs` exercises real browser recovery on two languages and four mobile widths, actual IndexedDB failure and retry, local raw-storage failure, recovery of checked and unchecked input, explicit discard, session cancel, duplicate-submit and stale-tab rejection. `quicklog-recovery-sync-ui.cjs` uses the real Worker and two isolated synthetic browser profiles: current raw edits and staged exercises must not alter synced workout history until final Save workout. Local exports retain the existing explicitly staged session as a draft, never as completed history; raw editor storage is not exported.
