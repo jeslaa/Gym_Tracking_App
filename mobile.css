@@ -1,9 +1,9 @@
 /* Gymlogg 104 — mobilvyer. Egen fil för att isolera äldre komponentregler. */
-html body {font-family:Inter,Roboto,Arial,sans-serif!important;color:#f3f5ef!important;background:radial-gradient(ellipse at 75% -5%,#24321a 0%,#090a09 32%) fixed!important}
+html body {font-family:Inter,Roboto,Arial,sans-serif!important;color:var(--gl-text)!important;background:radial-gradient(ellipse at 75% -5%,#24321a 0%,var(--gl-bg) 32%) fixed!important}
 body .app-header .brand .brand-logo{display:grid!important;place-items:center!important;width:34px!important;height:34px!important;flex:0 0 34px!important;border-radius:11px!important;overflow:visible!important}
 body .app-header .brand .brand-logo svg{width:21px!important;height:21px!important}
 body .app-header .brand{gap:8px!important}
-body #bottomNav.bottom-nav{box-shadow:none!important;background:#11130f!important;border-top:1px solid #282b24!important}
+body #bottomNav.bottom-nav{box-shadow:none!important;background:#11130f!important;border-top:1px solid var(--gl-line)!important}
 body #bottomNav .bottom-nav-item.active::before{top:0!important;bottom:auto!important;width:27px!important;height:3px!important;box-shadow:none!important;border-radius:0 0 3px 3px!important}
 body #bottomNav .bottom-nav-item.active::after{display:none!important}
 body #bottomNav .bottom-nav-item{font-size:11px!important}
@@ -17,25 +17,25 @@ body main.app-shell .view .categories-subtitle{margin:-6px 0 0!important;font-si
 body main.app-shell .view .subhead{margin:6px 0 9px;font-size:17px;font-weight:650;letter-spacing:-.25px}
 body main.app-shell .view :is(.primary,.ghost){box-shadow:none!important}
 body #overviewView #homeNextPass .home-next-pass-eyebrow{max-width:none;padding:0!important;border:0!important;background:none!important}
-body #overviewView #homeNextPass .home-next-pass-meta{position:static!important;padding:0!important;margin:0!important;white-space:normal!important;max-width:100%!important;font-size:12px!important;color:#a2a79c!important;border:0!important}
+body #overviewView #homeNextPass .home-next-pass-meta{position:static!important;padding:0!important;margin:0!important;white-space:normal!important;max-width:100%!important;font-size:12px!important;color:var(--gl-muted)!important;border:0!important}
 body #overviewView #homeWeekStats .home-week-dots{order:3!important;width:100%!important;gap:3px!important}
 body #overviewView #homeWeekStats .home-week-dot{width:100%!important;height:100%!important}
 body #overviewView #homeWeekStats .home-week-day-label{font-size:11px!important}
 body #overviewView #homeLatestProgress .home-progress-change{max-width:38%;white-space:normal!important;text-align:right;line-height:1.35}
-body main #categoriesView #addExerciseToggle,body main #templatesView #newTemplateBtn{background:transparent!important;border:0!important;color:#b7ef45!important;font-size:13px!important;min-height:44px!important;padding:0 4px!important}
-body main #categoriesView #categoryList .category-section,body main #categoriesView #categoryList .category-row{background:#141613!important;background-image:none!important;box-shadow:none!important;border-radius:14px!important}
-body main #categoriesView #categoryList .category-section{border:1px solid #282b24!important}
+body main #categoriesView #addExerciseToggle,body main #templatesView #newTemplateBtn{background:transparent!important;border:0!important;color:var(--gl-primary)!important;font-size:13px!important;min-height:44px!important;padding:0 4px!important}
+body main #categoriesView #categoryList .category-section,body main #categoriesView #categoryList .category-row{background:var(--gl-panel)!important;background-image:none!important;box-shadow:none!important;border-radius:14px!important}
+body main #categoriesView #categoryList .category-section{border:1px solid var(--gl-line)!important}
 body main #categoriesView #categoryList .category-row{border:0!important;min-height:52px!important;padding:10px 12px!important}
-body #categoryList .category-section .category-row .category-dot{background:#b7ef45!important;border-radius:7px!important;box-shadow:0 0 0 5px #b7ef4518!important;margin-inline:4px!important}
-body #categoriesView #categorySearch{background:#141613!important;border:1px solid #282b24!important;border-radius:12px!important}
+body #categoryList .category-section .category-row .category-dot{background:var(--gl-primary)!important;border-radius:7px!important;box-shadow:0 0 0 5px #b7ef4518!important;margin-inline:4px!important}
+body #categoriesView #categorySearch{background:var(--gl-panel)!important;border:1px solid var(--gl-line)!important;border-radius:12px!important}
 body #categoriesView :is(#categorySearchStatus,#favoriteList):empty{display:none!important}
-body #categoriesView .favorite-link,body #templatesView .clock-link{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;min-height:48px;color:#f3f5ef;background:#141613;border:1px solid #282b24;border-radius:14px;text-decoration:none;font-size:14px;overflow-wrap:anywhere}
-body .favorite-link span:first-child{color:#b7ef45}
+body #categoriesView .favorite-link,body #templatesView .clock-link{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;min-height:48px;color:var(--gl-text);background:var(--gl-panel);border:1px solid var(--gl-line);border-radius:14px;text-decoration:none;font-size:14px;overflow-wrap:anywhere}
+body .favorite-link span:first-child{color:var(--gl-primary)}
 body .favorite-link span:last-child,body .clock-link span{margin-left:auto}
 body #templatesView #templateList .template-card{
  display:grid!important;grid-template-columns:34px minmax(0,1fr) auto!important;align-items:center!important;
  gap:10px!important;padding:9px 10px 9px 12px!important;border-radius:15px!important}
-body #templatesView .plan-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#b7ef4518;color:#b7ef45}
+body #templatesView .plan-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#b7ef4518;color:var(--gl-primary)}
 body #templatesView .plan-icon svg{width:20px;height:20px}
 body #templatesView #templateList .template-card-main{min-width:0!important;gap:3px!important;align-content:center}
 body #templatesView #templateList .template-name{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.2!important}
@@ -46,11 +46,11 @@ body #templatesView #templateList .template-actions button{
  display:grid!important;place-items:center!important;flex:none!important;width:44px!important;height:44px!important;
  min-width:44px!important;min-height:44px!important;padding:0!important;margin:0!important;border-radius:50%!important;border:none!important}
 body #templatesView #templateList .template-actions .ghost{color:#c1c6b9!important;background:#242821!important}
-body #templatesView #templateList .template-actions .primary{background:#b7ef45!important;color:#18210b!important}
+body #templatesView #templateList .template-actions .primary{background:var(--gl-primary)!important;color:var(--gl-primary-text)!important}
 body #templatesView #templateList .template-actions svg{display:block;width:19px;height:19px;pointer-events:none}
 body #templatesView #templateList .template-actions .primary svg{width:22px;height:22px}
-body #recentTraining .analysis-pass-item{display:flex;gap:10px;align-items:center;padding:11px;background:#141613;border:1px solid #282b24;border-radius:14px;margin-bottom:8px}
-body #recentTraining .analysis-pass-icon svg{width:20px;height:20px;color:#b7ef45}
+body #recentTraining .analysis-pass-item{display:flex;gap:10px;align-items:center;padding:11px;background:var(--gl-panel);border:1px solid var(--gl-line);border-radius:14px;margin-bottom:8px}
+body #recentTraining .analysis-pass-icon svg{width:20px;height:20px;color:var(--gl-primary)}
 body #recentTraining .analysis-pass-main{display:grid;gap:3px;font-size:13px;overflow-wrap:anywhere}
 body #recentTraining .analysis-pass-main span{font-size:12px}
 body #analysisView #weeklySection{padding:14px!important;border-radius:18px!important;box-shadow:none!important}
@@ -58,12 +58,12 @@ body #analysisView #weeklyToggle{padding:0!important;margin:0!important;border:n
 body #analysisView #weeklyToggle::after{display:none!important}
 body #analysisView #weeklyContent{padding:0!important;margin:0!important;border:none!important}
 body #analysisView #weeklyContent .weekly-note{margin:6px 0!important;padding:0!important}
-body #analysisView #weeklyContent #weeklySummary{font-size:28px!important;font-weight:700!important;color:#f3f5ef!important;margin:4px 0 12px!important}
+body #analysisView #weeklyContent #weeklySummary{font-size:28px!important;font-weight:700!important;color:var(--gl-text)!important;margin:4px 0 12px!important}
 body #analysisView #weeklyList{display:grid!important;gap:9px!important}
 body #analysisView #weeklyList .weekly-item{display:grid!important;grid-template-columns:54px minmax(18px,1fr) auto!important;grid-template-rows:auto!important;align-items:center!important;gap:7px!important;min-height:17px!important;padding:0!important;margin:0!important;border:0!important;background:none!important}
 body #analysisView #weeklyList .weekly-item>span{grid-row:1!important;grid-column:auto!important;min-width:0!important;margin:0!important;padding:0!important;font-size:11px!important}
 body #analysisView #weeklyList .weekly-bar{height:8px!important;background:#282d23!important;border-radius:6px!important}
-body #analysisView #weeklyList .weekly-bar-fill{background:#b7ef45!important}
+body #analysisView #weeklyList .weekly-bar-fill{background:var(--gl-primary)!important}
 body #analysisView #weeklyHistorySection{margin-top:18px!important;padding:12px 0 0!important}
 body #analysisView #weeklyHistorySection .weekly-history-heading{font-size:17px!important}
 body #analysisView #weeklyHistoryRangeTabs{margin:10px 0!important;width:100%!important}
@@ -72,7 +72,7 @@ body #analysisView #weeklyHistoryList .weekly-history-item{padding:6px 0!importa
 body #analysisView #weeklyHistoryList .weekly-history-bars{gap:2px!important}
 body #analysisView #weeklyHistoryList .weekly-value{font-size:11px!important}
 body #analysisView #weeklyHistoryList .weekly-history-bar{min-width:1px!important}
-body #viewGarmin #garminSection .garmin-card{background:#141613!important;border:1px solid #282b24!important;border-radius:14px!important;padding:12px!important;min-height:0!important;gap:6px!important}
+body #viewGarmin #garminSection .garmin-card{background:var(--gl-panel)!important;border:1px solid var(--gl-line)!important;border-radius:14px!important;padding:12px!important;min-height:0!important;gap:6px!important}
 body #viewGarmin #garminGrid{gap:8px!important;margin-top:12px!important}
 body #viewGarmin #garminGrid .garmin-metric-value{font-size:25px!important}
 body #viewGarmin #garminGrid .garmin-metric-icon{color:#9bbf74!important}
@@ -92,19 +92,19 @@ body #exerciseView #progressSection #progressionChart{background:transparent!imp
 body #exerciseView #progressSection .kpi-row{grid-template-columns:minmax(0,1fr) auto!important;gap:6px!important}
 body #exerciseView #progressSection .kpi-row .kpi-item{background:none!important;border:none!important;padding:0!important;text-align:left!important;align-items:start!important;min-height:0!important}
 body #exerciseView #progressSection .kpi-row .kpi-item:last-child{display:none!important}
-body #exerciseView #progressSection #kpiLatest .card-value{font-size:clamp(17px,5.1vw,24px)!important;line-height:1.2!important;color:#f3f5ef!important}
+body #exerciseView #progressSection #kpiLatest .card-value{font-size:clamp(17px,5.1vw,24px)!important;line-height:1.2!important;color:var(--gl-text)!important}
 body #exerciseView #progressSection #kpiChange .card-value{font-size:12px!important;color:#d4dbca!important}
 body #exerciseView #progressSection #prSummary{order:4;gap:6px!important}
 body #exerciseView #progressSection .pr-item{padding:9px 5px!important;border-radius:12px!important;min-width:0!important}
 body #exerciseView #progressSection .pr-item strong{font-size:12px!important;text-transform:none!important}
 body #exerciseView #progressSection .progression-read-body{order:5}
-body #exerciseView #progressSection #nextGoal{order:3;color:#b7ef45;background:#b7ef4510;border:1px solid #b7ef452b;padding:12px;border-radius:14px;font-size:13px;font-weight:650}
-body #exerciseView #logSection #logToggle{background:#b7ef45!important;color:#18210b!important;border-radius:13px!important;padding:12px!important}
+body #exerciseView #progressSection #nextGoal{order:3;color:var(--gl-primary);background:#b7ef4510;border:1px solid #b7ef452b;padding:12px;border-radius:14px;font-size:13px;font-weight:650}
+body #exerciseView #logSection #logToggle{background:var(--gl-primary)!important;color:var(--gl-primary-text)!important;border-radius:13px!important;padding:12px!important}
 body #exerciseView #logSection #logToggle :is(span,svg){color:inherit!important}
 
 /* Vikt och reps ligger på en rad; borttagning ligger separat i setrubriken. */
 body #quickLogBackdrop #quickLogDialog{background:#10120f!important;padding:14px!important;border-radius:20px!important}
-body #quickLogDialog #sessionContext:not(:empty){font-size:11px;font-weight:700;color:#b7ef45;margin-bottom:5px}
+body #quickLogDialog #sessionContext:not(:empty){font-size:11px;font-weight:700;color:var(--gl-primary);margin-bottom:5px}
 body #quickLogDialog #quickLogTitle{font-size:24px!important;letter-spacing:-.7px}
 body #quickLogDialog #quickLogMeta{font-size:12px!important;margin-bottom:12px!important}
 body #quickLogDialog #quickLogForm{gap:12px!important}
@@ -119,7 +119,7 @@ body #quickLogDialog #quickLogSets .field-control{display:grid!important;grid-te
 body #quickLogDialog #quickLogSets .field-control label{grid-column:1/-1!important;margin:0!important}
 body #quickLogDialog #quickLogSets .set-row :is(.stepper-btn,input,.set-check){width:100%!important;min-width:0!important;padding:0!important;height:42px!important;min-height:0!important;font-size:16px!important;border-radius:10px!important}
 body #quickLogDialog #quickLogSets .set-row .set-check{align-self:end;background:#292d24;color:#bdc4b4;border:1px solid #44493d}
-body #quickLogDialog #quickLogSets .set-check[aria-pressed=true]{background:#b7ef45;color:#18210b}
+body #quickLogDialog #quickLogSets .set-check[aria-pressed=true]{background:var(--gl-primary);color:var(--gl-primary-text)}
 body #quickLogDialog #quickLogSets .set-row:has([aria-pressed=true]){border-color:#b7ef4566!important}
 body #quickLogDialog #quickLogForm .modal-actions{background:#10120f!important}
 @media(max-width:360px){
@@ -128,7 +128,7 @@ body #quickLogDialog #quickLogForm .modal-actions{background:#10120f!important}
  body #quickLogDialog #quickLogSets .set-row input{font-size:14px!important}
 }
 body main #categoriesView #categoryList,body main #categoriesView #categoryList .muscle-group-list{padding:0!important;background:transparent!important;box-shadow:none!important}
-body main #viewGarmin #garminSection .garmin-card .garmin-metric-icon{color:#b7ef45!important}
+body main #viewGarmin #garminSection .garmin-card .garmin-metric-icon{color:var(--gl-primary)!important}
 
 /* Välj pass direkt på Hem. */
 body #overviewView #homeNextPass .home-next-pass-top:has(.pass-picker){
@@ -136,7 +136,7 @@ body #overviewView #homeNextPass .home-next-pass-top:has(.pass-picker){
 body #homeNextPass .pass-picker{display:flex;align-items:center;margin-right:-7px;color:#c0c6b6;font-size:12px;font-variant-numeric:tabular-nums;gap:3px}
 body #homeNextPass .pass-picker button{display:grid!important;place-items:center;background:transparent!important;box-shadow:none!important;border:none!important;padding:0!important;width:44px!important;height:44px!important;color:#eff4e8!important}
 body #homeNextPass .pass-picker svg{width:32px;height:32px;border-radius:50%;background:#ffffff0b;border:1px solid #ffffff17;padding:7px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-body #homeNextPass .pass-picker button:active svg{background:#b7ef45;color:#18210b}
+body #homeNextPass .pass-picker button:active svg{background:var(--gl-primary);color:var(--gl-primary-text)}
 body #templateEditorForm #templateEditorDelete:not([hidden]){
  justify-self:start;min-height:44px!important;padding:8px 4px!important;color:#f49e99!important;
  font-size:13px!important;border:none!important;background:transparent!important;box-shadow:none!important}
@@ -146,7 +146,7 @@ body #templateEditorForm #templateEditorDelete:not([hidden]){
 #templateWeek small,.scheduled-days{display:block;margin-top:5px;line-height:1.4;white-space:normal}
 #templateDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
 body #templateEditorDialog #templateDays button{padding:0!important;min-width:0!important;width:100%!important;font-size:12px!important;min-height:44px!important;border-radius:11px!important;background:#22251e!important;color:#d8dcd4!important;border:1px solid #33372d!important}
-body #templateEditorDialog #templateDays button[aria-pressed=true]{background:#b7ef45!important;color:#18210b!important;border-color:#b7ef45!important}
+body #templateEditorDialog #templateDays button[aria-pressed=true]{background:var(--gl-primary)!important;color:var(--gl-primary-text)!important;border-color:var(--gl-primary)!important}
 
 /* Rubrik och status får varsin rad, även med långa synkmeddelanden. */
 body #viewGarmin #garminSection .garmin-overview-head,
@@ -205,7 +205,7 @@ body #viewGarmin #bodyWeightOpenBtn #bodyWeightEntryValue{margin:0!important;pos
 /* Kroppsvikt – ge varje del eget utrymme. */
 body #bodyWeightView #bodyWeightSection{
  display:grid!important;grid-template-columns:minmax(0,1fr);gap:16px!important;
- padding:14px!important;background:#141613!important;border-color:#292d24!important}
+ padding:14px!important;background:var(--gl-panel)!important;border-color:#292d24!important}
 body #bodyWeightView #bodyWeightSection > *{margin:0!important;min-width:0}
 body #bodyWeightView #bodyWeightSection .body-weight-topbar{
  display:grid!important;grid-template-columns:44px minmax(0,1fr);gap:12px!important;align-items:center}
@@ -232,11 +232,11 @@ body #bodyWeightView #bodyWeightHistory>li button{padding:4px 6px!important;min-
 
 /* Passutkast och borttagning av historiska pass. */
 body :is(#analysisView,#recentTraining) .analysis-pass-item .analysis-pass-main{flex:1;min-width:0}
-body #recentTraining .training-delete-open{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:12px;min-height:44px!important;padding:10px 12px!important;border:1px solid #34382e!important;border-radius:12px!important;background:transparent!important;color:#a2a79c!important;font-size:13px;font-weight:650;box-shadow:none!important;text-align:left}
-body #recentTraining .training-delete-open:hover{border-color:#64695b!important;color:#f3f5ef!important}
+body #recentTraining .training-delete-open{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:12px;min-height:44px!important;padding:10px 12px!important;border:1px solid var(--gl-line-strong)!important;border-radius:12px!important;background:transparent!important;color:var(--gl-muted)!important;font-size:13px;font-weight:650;box-shadow:none!important;text-align:left}
+body #recentTraining .training-delete-open:hover{border-color:#64695b!important;color:var(--gl-text)!important}
 body :is(#analysisView,#recentTraining) .training-history-actions{display:flex;gap:8px;flex-wrap:wrap}
 body :is(#analysisView,#recentTraining) .training-history-actions .training-history-toggle{flex:1;min-width:125px;font-size:12px;padding-inline:8px!important}
-body :is(#analysisView,#recentTraining) .training-history-toggle{width:100%;margin-top:8px;min-height:42px!important;color:#b7ef45!important}
+body :is(#analysisView,#recentTraining) .training-history-toggle{width:100%;margin-top:8px;min-height:42px!important;color:var(--gl-primary)!important}
 body #templateRunView .template-draft-hint{margin:0;font-size:12px;line-height:1.45;text-align:center}
 
 /* Keep the existing rest timer in view as the workout sheet scrolls. */
@@ -264,7 +264,7 @@ body #quickLogDialog .quick-log-clock-sticky .log-clock{margin:0!important}
 body #quickLogDialog #quickLogSets .set-extra{grid-column:1/-1;margin-top:0}
 .set-row .set-reference{min-width:0;color:#aab1a2;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
 .set-row .set-rir-label{display:flex;align-items:center;gap:6px;color:#aab1a2;font-size:11px;font-weight:650;flex:0 0 auto}
-.set-row .set-rir-label .set-rir{width:63px!important;min-width:63px!important;height:33px!important;min-height:33px!important;padding:4px 6px!important;font-size:13px!important;border-radius:8px!important;background:#22261e!important;color:#f3f5ef!important}
+.set-row .set-rir-label .set-rir{width:63px!important;min-width:63px!important;height:33px!important;min-height:33px!important;padding:4px 6px!important;font-size:13px!important;border-radius:8px!important;background:#22261e!important;color:var(--gl-text)!important}
 .training-detail-set-rir{display:block;color:#aab1a2;font-weight:500;font-size:11px}
 .set-progress-comparison{margin:12px 0;padding:10px;border:1px solid #30362a;border-radius:12px;background:#151811;min-width:0}
 .set-progress-comparison[hidden]{display:none!important}
@@ -274,70 +274,70 @@ body #quickLogDialog #quickLogSets .set-extra{grid-column:1/-1;margin-top:0}
 .set-progress-row>span,.set-progress-row>strong{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .set-progress-head{font-size:11px;color:#aab1a2}
 .set-progress-before{color:#aab1a2}
-.set-progress-after{color:#f3f5ef}
+.set-progress-after{color:var(--gl-text)}
 .set-progress-direction{font-size:16px;text-align:center;color:#aab1a2}
-.set-progress-direction.up{color:#b7ef45}.set-progress-direction.down{color:#ff9d8a}
+.set-progress-direction.up{color:var(--gl-primary)}.set-progress-direction.down{color:var(--gl-danger)}
 .set-history-details{margin-top:8px;border-top:1px solid #30362a;padding-top:5px}
 .set-history-details summary{font-size:12px}
 .set-history-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#aab1a2}
 .set-history-label select{width:auto;min-width:100px;height:36px;min-height:36px;padding:4px 8px}
 .set-history-list{display:grid;gap:2px}
 .set-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #30362a;font-size:11px;color:#aab1a2}
-.set-history-row strong{color:#f3f5ef;text-align:right;font-size:12px}
+.set-history-row strong{color:var(--gl-text);text-align:right;font-size:12px}
 
 /* Veckovyn från Hem – sparade träningsdagar + återkommande passplan. */
 body #overviewView .home-week-open{position:relative;text-decoration:none!important;text-align:left;cursor:pointer;touch-action:manipulation}
 body #overviewView .home-week-open .home-week-stat-label{display:flex;align-items:center;justify-content:space-between;gap:3px;white-space:normal}
-body #overviewView .home-week-open-chevron{flex:0 0 14px;width:14px;height:14px;color:#b7ef45;background:none!important;border:0!important}
+body #overviewView .home-week-open-chevron{flex:0 0 14px;width:14px;height:14px;color:var(--gl-primary);background:none!important;border:0!important}
 body #overviewView .home-week-open-chevron svg{width:14px!important;height:14px!important}
 body #overviewView .home-week-open:hover{border-color:#61733b!important}
-body #overviewView .home-week-open:focus-visible,body #weekView :is(button,a):focus-visible{outline:2px solid #b7ef45!important;outline-offset:3px}
-body #weekView{color:#f3f5ef;--week-muted:#a2a79c;--week-line:#292d24}
+body #overviewView .home-week-open:focus-visible,body #weekView :is(button,a):focus-visible{outline:2px solid var(--gl-primary)!important;outline-offset:3px}
+body #weekView{color:var(--gl-text);--week-muted:var(--gl-muted);--week-line:#292d24}
 body #weekView .week-view-top{display:grid;gap:6px;min-width:0}
 body #weekView .week-back{display:inline-flex;align-items:center;gap:5px;width:max-content;min-height:44px;color:var(--week-muted)!important;text-decoration:none;font-size:14px;font-weight:650}
 body #weekView .week-back svg,body #weekView .week-arrow svg,body #weekView .week-pass-tick svg,body #weekView .week-day-marker svg{height:20px;width:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 body #weekView #weekHeading{font-size:26px!important;letter-spacing:-.7px!important;margin:0!important;line-height:1.16;font-weight:750!important}
 body #weekView .week-pager{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;margin:2px 0}
-body #weekView .week-arrow{display:grid;place-items:center;min-height:44px;min-width:44px;padding:0!important;color:#f3f5ef!important;background:#151713!important;border:1px solid var(--week-line)!important;border-radius:10px!important;box-shadow:none!important}
+body #weekView .week-arrow{display:grid;place-items:center;min-height:44px;min-width:44px;padding:0!important;color:var(--gl-text)!important;background:#151713!important;border:1px solid var(--week-line)!important;border-radius:10px!important;box-shadow:none!important}
 body #weekView .week-period{display:grid;gap:3px;text-align:center;min-width:0;line-height:1.3}
 body #weekView .week-period strong{font-size:16px;font-weight:700}
 body #weekView .week-period span{font-size:12px;color:var(--week-muted)}
 body #weekView .week-summary{background:#151713!important;border:1px solid var(--week-line)!important;border-radius:14px;padding:15px;display:grid;gap:9px;min-width:0}
 body #weekView .week-summary-row{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--week-muted);font-size:13px;font-weight:500;line-height:1.35}
-body #weekView .week-summary-row strong{color:#f3f5ef;font-size:14px;font-weight:700}
-body #weekView .week-summary-row .week-accent{color:#b7ef45;font-size:12px;text-align:right}
+body #weekView .week-summary-row strong{color:var(--gl-text);font-size:14px;font-weight:700}
+body #weekView .week-summary-row .week-accent{color:var(--gl-primary);font-size:12px;text-align:right}
 body #weekView .week-total{display:flex;align-items:baseline;gap:7px;line-height:1.1;color:var(--week-muted)}
-body #weekView .week-total strong{font-size:32px;font-weight:800;letter-spacing:-1px;color:#f3f5ef;font-variant-numeric:tabular-nums}
+body #weekView .week-total strong{font-size:32px;font-weight:800;letter-spacing:-1px;color:var(--gl-text);font-variant-numeric:tabular-nums}
 body #weekView .week-total span{font-size:14px}
 body #weekView .week-progress{height:7px;background:#303528;border-radius:9px;overflow:hidden}
-body #weekView .week-progress i{height:100%;display:block;background:#b7ef45;border-radius:9px;transition:width .2s ease}
+body #weekView .week-progress i{height:100%;display:block;background:var(--gl-primary);border-radius:9px;transition:width .2s ease}
 body #weekView .week-plan-stat{margin:0!important;font-size:12px;color:var(--week-muted);line-height:1.3}
 body #weekView .week-set-total{padding-top:2px}
 body #weekView .week-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding-top:7px}
 body #weekView .week-day{display:grid;justify-items:center;gap:5px;line-height:1.1;font-size:11px;color:var(--week-muted)}
 body #weekView .week-day small{font-size:11px}
-body #weekView .week-day-marker{width:min(100%,36px);aspect-ratio:1;border:1px solid #30362a;border-radius:10px;background:#1a1d17;display:grid;place-items:center;color:#777e70;font-size:16px;font-weight:750}
-body #weekView .week-day.logged .week-day-marker{background:#b7ef45;color:#18200b;border-color:#b7ef45}
-body #weekView .week-day.planned .week-day-marker{color:#b7ef45;border:1px dashed #7b8d4a}
-body #weekView .week-day.today small{color:#b7ef45;font-weight:800}
-body #weekView .week-day.today .week-day-marker{outline:1px solid #b7ef45;outline-offset:2px}
+body #weekView .week-day-marker{width:min(100%,36px);aspect-ratio:1;border:1px solid #30362a;border-radius:10px;background:var(--gl-inset);display:grid;place-items:center;color:#777e70;font-size:16px;font-weight:750}
+body #weekView .week-day.logged .week-day-marker{background:var(--gl-primary);color:#18200b;border-color:var(--gl-primary)}
+body #weekView .week-day.planned .week-day-marker{color:var(--gl-primary);border:1px dashed #7b8d4a}
+body #weekView .week-day.today small{color:var(--gl-primary);font-weight:800}
+body #weekView .week-day.today .week-day-marker{outline:1px solid var(--gl-primary);outline-offset:2px}
 body #weekView .week-section{display:grid;gap:8px;min-width:0;margin-top:8px}
 body #weekView .week-section h3{font-size:16px!important;font-weight:700!important;letter-spacing:-.2px;margin:0 0 2px!important}
 body #weekView .week-section h3 span{color:var(--week-muted);font-size:13px;margin-left:4px;font-weight:500}
 body #weekView .week-list{display:grid;gap:7px;min-width:0}
-body #weekView .week-pass-row,body #weekView .week-planned-row{display:flex;align-items:center;text-align:left;gap:11px;width:100%;min-width:0;min-height:67px;padding:11px 12px!important;background:#151713!important;border:1px solid var(--week-line)!important;border-radius:12px!important;color:#f3f5ef!important;box-shadow:none!important}
+body #weekView .week-pass-row,body #weekView .week-planned-row{display:flex;align-items:center;text-align:left;gap:11px;width:100%;min-width:0;min-height:67px;padding:11px 12px!important;background:#151713!important;border:1px solid var(--week-line)!important;border-radius:12px!important;color:var(--gl-text)!important;box-shadow:none!important}
 body #weekView .week-pass-row:hover{border-color:#657344!important}
 body #weekView .week-pass-date{min-width:43px;flex-shrink:0;border-right:1px solid #303529;padding-right:10px;text-align:center;display:grid;gap:2px;color:var(--week-muted);font-size:11px;line-height:1.05}
-body #weekView .week-pass-date strong{font-size:20px;font-weight:750;color:#f3f5ef}
+body #weekView .week-pass-date strong{font-size:20px;font-weight:750;color:var(--gl-text)}
 body #weekView .week-pass-main{display:grid;flex:1;min-width:0;gap:5px;overflow-wrap:anywhere;line-height:1.3}
 body #weekView .week-pass-main strong{font-size:15px;font-weight:700}
 body #weekView .week-pass-main small{font-size:12px;color:var(--week-muted);font-weight:500}
-body #weekView .week-pass-tick{color:#b7ef45;display:grid;place-items:center;flex-shrink:0}
+body #weekView .week-pass-tick{color:var(--gl-primary);display:grid;place-items:center;flex-shrink:0}
 body #weekView .week-pass-chevron{color:var(--week-muted);background:none!important;border:0!important;flex:0 0 16px;width:16px;height:16px}
 body #weekView .week-pass-chevron svg{width:16px!important;height:16px!important}
 body #weekView .week-planned-row{min-height:58px;background:#11130f!important}
-body #weekView .week-plan-badge{max-width:45%;text-align:right;color:#b7ef45;background:#202719;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:650;line-height:1.3}
-body #weekView .week-plan-badge.overdue{color:#a2a79c;background:#20231c}
+body #weekView .week-plan-badge{max-width:45%;text-align:right;color:var(--gl-primary);background:#202719;border-radius:6px;padding:5px 7px;font-size:11px;font-weight:650;line-height:1.3}
+body #weekView .week-plan-badge.overdue{color:var(--gl-muted);background:#20231c}
 body #weekView .week-empty{background:#151713;border:1px solid var(--week-line);border-radius:11px;color:var(--week-muted);padding:13px;margin:0!important;font-size:13px;line-height:1.45}
 body #weekView .week-plan-note{color:var(--week-muted);font-size:12px;margin:1px 0 0!important;line-height:1.45}
 @media (max-width:340px){body #weekView .week-pass-row{gap:7px}body #weekView .week-pass-tick{display:none}body #weekView .week-summary{padding:12px}}
@@ -348,46 +348,46 @@ body #weekView button.week-planned-row{cursor:pointer;touch-action:manipulation}
 body #weekView button.week-planned-row:hover{border-color:#657344!important}
 #trainingDetailDialog .training-detail-header>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
 #trainingDetailDialog .training-detail-header-actions{display:flex;align-items:flex-start;gap:6px;flex-shrink:0}
-#trainingDetailDialog #trainingDetailEdit{min-height:42px;padding:8px 11px!important;color:#b7ef45!important;border:1px solid #495a31!important;background:#222b18!important;font-size:13px;font-weight:700;box-shadow:none!important;border-radius:10px!important}
+#trainingDetailDialog #trainingDetailEdit{min-height:42px;padding:8px 11px!important;color:var(--gl-primary)!important;border:1px solid #495a31!important;background:#222b18!important;font-size:13px;font-weight:700;box-shadow:none!important;border-radius:10px!important}
 #trainingDetailDialog #trainingDetailTemplateActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#trainingDetailDialog #trainingDetailTemplateActions button{min-height:36px;padding:6px 9px!important;border-radius:8px!important;color:#b7ef45!important;font-size:12px!important;background:#22291b!important;border:1px solid #38472a!important;white-space:normal;text-align:left;overflow-wrap:anywhere;box-shadow:none!important}
+#trainingDetailDialog #trainingDetailTemplateActions button{min-height:36px;padding:6px 9px!important;border-radius:8px!important;color:var(--gl-primary)!important;font-size:12px!important;background:#22291b!important;border:1px solid #38472a!important;white-space:normal;text-align:left;overflow-wrap:anywhere;box-shadow:none!important}
 #trainingDetailDialog #trainingDetailTemplateActions[hidden],#trainingDetailDialog #trainingDetailEdit[hidden]{display:none!important}
-#trainingDetailDialog .week-template-days{margin:0 2px;color:#a2a79c;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
-#trainingDetailDialog .week-template-exercise{display:flex;align-items:center;gap:10px;min-width:0;padding:13px 10px;background:#1a1d17;border:1px solid #30362a;border-radius:12px}
-#trainingDetailDialog .week-template-index{font-size:13px;color:#a2a79c;flex-shrink:0;font-variant-numeric:tabular-nums}
+#trainingDetailDialog .week-template-days{margin:0 2px;color:var(--gl-muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#trainingDetailDialog .week-template-exercise{display:flex;align-items:center;gap:10px;min-width:0;padding:13px 10px;background:var(--gl-inset);border:1px solid #30362a;border-radius:12px}
+#trainingDetailDialog .week-template-index{font-size:13px;color:var(--gl-muted);flex-shrink:0;font-variant-numeric:tabular-nums}
 #trainingDetailDialog .week-template-name{flex:1;min-width:0;overflow-wrap:anywhere}
 #trainingDetailDialog .week-template-name h3{margin:0!important;font-size:15px!important;font-weight:700;line-height:1.3}
-#trainingDetailDialog .week-template-name span{display:block;color:#a2a79c;font-size:12px;margin-top:4px;line-height:1.35}
-#trainingDetailDialog .week-template-sets{display:grid;gap:4px;text-align:right;flex-shrink:0;color:#b7ef45;font-size:14px;font-variant-numeric:tabular-nums}
-#trainingDetailDialog .week-template-sets small{font-size:11px;color:#a2a79c;font-weight:500}
-#trainingDetailDialog .week-template-note{font-size:12px;line-height:1.45;color:#a2a79c;margin:4px 2px 0!important}
+#trainingDetailDialog .week-template-name span{display:block;color:var(--gl-muted);font-size:12px;margin-top:4px;line-height:1.35}
+#trainingDetailDialog .week-template-sets{display:grid;gap:4px;text-align:right;flex-shrink:0;color:var(--gl-primary);font-size:14px;font-variant-numeric:tabular-nums}
+#trainingDetailDialog .week-template-sets small{font-size:11px;color:var(--gl-muted);font-weight:500}
+#trainingDetailDialog .week-template-note{font-size:12px;line-height:1.45;color:var(--gl-muted);margin:4px 2px 0!important}
 @media(max-width:350px){#trainingDetailDialog .training-detail-header{gap:7px;padding:13px 10px}#trainingDetailDialog .training-detail-header-actions{gap:4px}#trainingDetailDialog #trainingDetailEdit{padding-inline:8px!important}#trainingDetailDialog #trainingDetailTitle{font-size:20px!important}}
 
 /* Övningshistorik: kompakt, paginerad och expanderbar per datum. */
 body #historyList{display:grid;gap:6px;min-width:0}
 body #historyList .exercise-history-entry{min-width:0;background:#151713;border:1px solid #282d24;border-radius:10px;overflow:hidden}
-body #historyList .exercise-history-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr) auto 12px;align-items:center;gap:7px;min-height:44px;padding:10px 11px;cursor:pointer;list-style:none;color:#f3f5ef;font-size:12px;line-height:1.3}
+body #historyList .exercise-history-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr) auto 12px;align-items:center;gap:7px;min-height:44px;padding:10px 11px;cursor:pointer;list-style:none;color:var(--gl-text);font-size:12px;line-height:1.3}
 body #historyList .exercise-history-row::-webkit-details-marker{display:none}
 body #historyList .exercise-history-row::marker{content:''}
-body #historyList .exercise-history-row:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px;border-radius:9px}
+body #historyList .exercise-history-row:focus-visible{outline:2px solid var(--gl-primary);outline-offset:-2px;border-radius:9px}
 body #historyList .exercise-history-row strong{font-size:12px;font-weight:650;overflow-wrap:anywhere;min-width:0}
 body #historyList .exercise-history-date{display:grid;gap:3px;min-width:0;color:#dfe3d8;overflow-wrap:anywhere}
-body #historyList .exercise-history-date small{font-size:11px;color:#a2a79c;overflow-wrap:anywhere}
+body #historyList .exercise-history-date small{font-size:11px;color:var(--gl-muted);overflow-wrap:anywhere}
 body #historyList .exercise-history-date small:empty{display:none}
-body #historyList .exercise-history-count{color:#a2a79c;white-space:nowrap;font-size:11px}
-body #historyList .exercise-history-chevron{color:#a2a79c;display:grid;place-items:center;transition:transform .15s}
+body #historyList .exercise-history-count{color:var(--gl-muted);white-space:nowrap;font-size:11px}
+body #historyList .exercise-history-chevron{color:var(--gl-muted);display:grid;place-items:center;transition:transform .15s}
 body #historyList .exercise-history-entry[open] .exercise-history-chevron{transform:rotate(180deg)}
-body #historyList .exercise-history-detail{display:grid;gap:8px;border-top:1px solid #2a3025;padding:11px;color:#a2a79c;font-size:12px;line-height:1.4;min-width:0}
-body #historyList .exercise-history-set-grid{display:grid;grid-template-columns:.6fr 1.4fr 1fr 1fr;gap:7px;align-items:center;background:#1a1d17;border-radius:8px;padding:9px;min-width:0;font-variant-numeric:tabular-nums}
-body #historyList .exercise-history-set-grid>strong{color:#f3f5ef;overflow-wrap:anywhere;font-size:12px;font-weight:650}
+body #historyList .exercise-history-detail{display:grid;gap:8px;border-top:1px solid #2a3025;padding:11px;color:var(--gl-muted);font-size:12px;line-height:1.4;min-width:0}
+body #historyList .exercise-history-set-grid{display:grid;grid-template-columns:.6fr 1.4fr 1fr 1fr;gap:7px;align-items:center;background:var(--gl-inset);border-radius:8px;padding:9px;min-width:0;font-variant-numeric:tabular-nums}
+body #historyList .exercise-history-set-grid>strong{color:var(--gl-text);overflow-wrap:anywhere;font-size:12px;font-weight:650}
 body #historyList .exercise-history-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 body #historyList .exercise-history-actions button{min-height:40px!important;font-size:12px!important;padding:7px 10px!important;flex:0 1 auto}
 body #historyList .exercise-history-actions .delete-workout-btn{color:#f49e99!important}
-body #historyPager.exercise-history-pager{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;margin-top:8px;font-size:11px;color:#a2a79c}
+body #historyPager.exercise-history-pager{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;margin-top:8px;font-size:11px;color:var(--gl-muted)}
 body #historyPager[hidden]{display:none!important}
 body #historyPager button{font-size:12px!important;min-height:44px!important;padding:7px 6px!important;white-space:nowrap;min-width:0}
 body #historyPager button:disabled{opacity:.35}
-body #historyCollapseBtn.exercise-history-collapse{width:100%;margin-top:7px;min-height:40px!important;color:#a2a79c!important;font-size:12px!important}
+body #historyCollapseBtn.exercise-history-collapse{width:100%;margin-top:7px;min-height:40px!important;color:var(--gl-muted)!important;font-size:12px!important}
 @media (max-width:340px){body #historyList .exercise-history-row{gap:4px;padding-inline:8px}body #historyList .exercise-history-row strong{font-size:11px}}
 
 /* Fas 1: kompakt, datadriven övningsanalys. Inga coachningsmål. */
@@ -395,22 +395,22 @@ body #historyCollapseBtn.exercise-history-collapse{width:100%;margin-top:7px;min
 #exerciseView #progressSection #progressContent[hidden],#progressSection [hidden],#phaseFilterDialog [hidden]{display:none!important}
 #progressSection #progressContent>*{margin:0!important}
 #progressSection .phase-progress-heading,#progressSection .phase-chart-top,#phaseFilterDialog .phase-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-#progressSection .phase-progress-heading h3{margin:0!important;font-size:17px!important;color:#f3f5ef;line-height:1.3}
-#progressSection .phase-filter-button{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:44px!important;padding:8px 11px!important;font-size:12px!important;font-weight:650;border:1px solid #3b4730!important;border-radius:10px!important;background:#151713!important;color:#f3f5ef!important;box-shadow:none!important}
-#progressSection .phase-filter-button svg{width:16px;height:16px;fill:none;stroke:#b7ef45;stroke-width:1.7;stroke-linecap:round}
-#phaseFilterCount{color:#b7ef45;font-size:11px}
+#progressSection .phase-progress-heading h3{margin:0!important;font-size:17px!important;color:var(--gl-text);line-height:1.3}
+#progressSection .phase-filter-button{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:44px!important;padding:8px 11px!important;font-size:12px!important;font-weight:650;border:1px solid #3b4730!important;border-radius:10px!important;background:#151713!important;color:var(--gl-text)!important;box-shadow:none!important}
+#progressSection .phase-filter-button svg{width:16px;height:16px;fill:none;stroke:var(--gl-primary);stroke-width:1.7;stroke-linecap:round}
+#phaseFilterCount{color:var(--gl-primary);font-size:11px}
 #progressSection .phase-period-tabs{display:flex;align-items:center;gap:3px;overflow-x:auto;min-width:0;scrollbar-width:none;padding:0!important}
 #progressSection .phase-period-tabs::-webkit-scrollbar{display:none}
 #progressSection .phase-period-tabs button{flex:1 0 auto;min-height:40px!important;padding:7px 8px!important;white-space:nowrap;font-size:11px!important;font-weight:600;background:transparent!important;color:#a6ac9c!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:7px!important}
-#progressSection .phase-period-tabs button[aria-pressed=true]{color:#b7ef45!important;border-color:#404e32!important;background:#29351f!important}
+#progressSection .phase-period-tabs button[aria-pressed=true]{color:var(--gl-primary)!important;border-color:#404e32!important;background:#29351f!important}
 #progressSection .phase-chart-panel{min-width:0;padding:12px;border:1px solid #30362a;border-radius:13px;background:#151713;overflow:hidden}
 #progressSection .phase-muted,#phaseFilterDialog .phase-filter-hint{margin:0;color:#a6ae9c;font-size:12px;font-weight:400;line-height:1.45;overflow-wrap:anywhere}
 #phaseMetricLabel{font-weight:550!important}
 #progressSection .phase-set-badge{border:1px solid #39432d;background:#1b2117;max-width:60%;padding:5px 8px;border-radius:7px;color:#b8c5a8;font-size:11px;font-weight:600;text-align:right;overflow-wrap:anywhere}
-#progressSection .phase-latest{display:block;color:#f3f5ef;font-size:clamp(21px,6.6vw,29px)!important;font-weight:720;letter-spacing:-.7px;line-height:1.25;margin:5px 0!important;overflow-wrap:anywhere}
+#progressSection .phase-latest{display:block;color:var(--gl-text);font-size:clamp(21px,6.6vw,29px)!important;font-weight:720;letter-spacing:-.7px;line-height:1.25;margin:5px 0!important;overflow-wrap:anywhere}
 #progressSection .phase-compare{align-items:flex-start!important;min-height:22px;gap:10px}
 #phaseCompare{flex:1;min-width:0;font-size:11px!important}
-#phaseChange{font-size:12px;font-weight:700;color:#b7ef45;white-space:nowrap}
+#phaseChange{font-size:12px;font-weight:700;color:var(--gl-primary);white-space:nowrap}
 #phaseChange.phase-change-negative{color:#d6aea0}
 #progressSection .phase-axis-heading{margin-top:13px;min-height:36px}
 #phaseAxisLabel{font-size:11px!important}
@@ -423,15 +423,15 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-legend{display:flex;flex-wrap:wrap;gap:5px;max-height:106px;overflow:auto;align-items:center;margin:2px 0 7px}
 #progressSection .phase-legend-item{display:flex;align-items:center;gap:5px;color:#b0b7a5;font-size:11px;padding:4px 5px}
 #progressSection button.phase-legend-item{background:#1b2017!important;border:1px solid #333c2d!important;border-radius:7px!important;min-height:34px!important;box-shadow:none!important;font-size:11px!important;max-width:100%;overflow-wrap:anywhere}
-#progressSection button.phase-legend-item[aria-pressed=true]{border-color:#b7ef45!important;color:#f3f5ef!important}
+#progressSection button.phase-legend-item[aria-pressed=true]{border-color:var(--gl-primary)!important;color:var(--gl-text)!important}
 #progressSection .phase-line-swatch{display:inline-block;width:10px;height:3px;border-radius:2px;flex-shrink:0}
-#progressSection .phase-trend-swatch{display:inline-block;width:13px;border-top:2px dashed #b7ef45;flex-shrink:0}
+#progressSection .phase-trend-swatch{display:inline-block;width:13px;border-top:2px dashed var(--gl-primary);flex-shrink:0}
 #progressSection .phase-point-controls{display:flex;align-items:stretch;gap:5px;min-width:0;border:1px solid #30392b;border-radius:9px;background:#1b2117;padding:4px}
 #progressSection .phase-point-controls button{width:38px;min-width:38px;min-height:44px!important;padding:0!important;font-size:20px!important;background:transparent!important;border:none!important;box-shadow:none!important;}
 #progressSection .phase-point-controls button:disabled{opacity:.35}
 #progressSection .phase-point-info{flex:1;min-width:0;display:grid;gap:3px;align-content:center;padding:5px 2px;color:#c3cabc;overflow-wrap:anywhere}
 #progressSection .phase-point-info small{color:#a7af9e;font-size:11px;line-height:1.3}
-#progressSection .phase-point-info strong{color:#f3f5ef;font-size:13px;line-height:1.25}
+#progressSection .phase-point-info strong{color:var(--gl-text);font-size:13px;line-height:1.25}
 #progressSection .phase-point-info span{font-size:11px;color:#aab4a1}
 #progressSection .phase-coverage{margin:8px 0 0!important;font-size:11px;line-height:1.45;color:#a3ad9c;overflow-wrap:anywhere}
 #progressSection .phase-analysis-section{border:1px solid #30362a;border-radius:12px;background:#151713;min-width:0;overflow:hidden}
@@ -443,13 +443,13 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 #progressSection .phase-stat-tile{min-width:0;background:#1b1e16;padding:8px 10px;border-radius:8px}
 #progressSection .phase-stat-tile small{display:block;color:#a3ad9b;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
-#progressSection .phase-stat-tile strong{display:block;margin-top:3px;font-size:21px;line-height:1.25;letter-spacing:-.4px;color:#f3f5ef;font-variant-numeric:tabular-nums}
-#progressSection .phase-stat-tile:nth-child(3) strong{color:#b7ef45}
+#progressSection .phase-stat-tile strong{display:block;margin-top:3px;font-size:21px;line-height:1.25;letter-spacing:-.4px;color:var(--gl-text);font-variant-numeric:tabular-nums}
+#progressSection .phase-stat-tile:nth-child(3) strong{color:var(--gl-primary)}
 #progressSection .phase-stats-count,#progressSection .phase-set-explainer{font-size:11px!important}
 #progressSection .phase-stat-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;border-top:1px solid #2e352a;padding:8px 0;font-size:12px}
 #progressSection .phase-stat-row>span{color:#a7b09c;flex:1}
 #progressSection .phase-stat-row>div{max-width:62%;min-width:0;text-align:right;overflow-wrap:anywhere}
-#progressSection .phase-stat-row strong{display:block;color:#f3f5ef;font-size:12px}
+#progressSection .phase-stat-row strong{display:block;color:var(--gl-text);font-size:12px}
 #progressSection .phase-stat-row small{display:block;color:#9da797;font-size:11px;line-height:1.4;margin-top:3px}
 #progressSection .phase-inline-select{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#c4cbb9;line-height:1.4}
 #progressSection .phase-inline-select select{max-width:60%;font-size:12px!important;min-height:42px!important;padding:8px 7px!important;background:#1b2017!important;color:#dfe3d8!important;border:1px solid #3a4431!important;border-radius:8px!important;box-shadow:none!important}
@@ -465,32 +465,32 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-record-history{padding:6px;background:#10130e;border-radius:7px;margin-bottom:6px}
 #progressSection .phase-record-history:empty{display:none}
 #progressSection .phase-record-nav{display:flex;justify-content:space-between;align-items:center;gap:5px;padding-top:5px;color:#a5ae98}
-#progressSection .phase-record-nav button,#progressSection .phase-small-more{font-size:11px!important;padding:7px!important;min-height:38px!important;background:#1b2117!important;border:1px solid #3a4631!important;box-shadow:none!important;color:#b7ef45}
+#progressSection .phase-record-nav button,#progressSection .phase-small-more{font-size:11px!important;padding:7px!important;min-height:38px!important;background:#1b2117!important;border:1px solid #3a4631!important;box-shadow:none!important;color:var(--gl-primary)}
 #progressSection .phase-record-nav button:disabled{opacity:.35}
 #progressSection .phase-section-body h4{margin:6px 0 0;font-size:12px;font-weight:600;color:#b8c3ad}
-#progressSection button:focus-visible,#progressSection summary:focus-visible,#progressSection select:focus-visible,#progressSection .phase-graph:focus-visible,#phaseFilterDialog button:focus-visible,#phaseFilterDialog select:focus-visible{outline:2px solid #b7ef45;outline-offset:3px}
+#progressSection button:focus-visible,#progressSection summary:focus-visible,#progressSection select:focus-visible,#progressSection .phase-graph:focus-visible,#phaseFilterDialog button:focus-visible,#phaseFilterDialog select:focus-visible{outline:2px solid var(--gl-primary);outline-offset:3px}
 #phaseFilterDialog{margin:auto auto 0;padding:0;width:min(100%,480px);max-width:100%;max-height:min(94dvh,820px);color:#f0f2eb;background:#151713;border:1px solid #394234;border-radius:21px 21px 0 0;overflow:auto;overscroll-behavior:contain}
 #phaseFilterDialog:not([open]){display:none!important}
 #phaseFilterDialog::backdrop{background:rgb(0 0 0/.72)}
 #phaseFilterDialog .phase-filter-inner{padding:11px 16px max(16px,env(safe-area-inset-bottom));min-width:0}
 #phaseFilterDialog .phase-filter-handle{width:42px;height:4px;background:#555e4d;border-radius:3px;margin:0 auto 13px}
-#phaseFilterDialog h2{margin:0;font-size:19px;color:#f3f5ef}
+#phaseFilterDialog h2{margin:0;font-size:19px;color:var(--gl-text)}
 #phaseFilterDialog .phase-filter-x{min-width:44px;min-height:44px!important;padding:0!important;font-size:23px!important;background:#20251b!important;border:1px solid #394232!important;border-radius:11px!important}
 #phaseFilterForm{display:grid;gap:10px;margin-top:10px}
 #phaseFilterForm>label,#phaseFilterForm .phase-custom-range>label{color:#aeb8a3;font-size:12px;line-height:1.4;font-weight:550;display:grid;gap:5px;min-width:0}
-#phaseFilterDialog select,#phaseFilterDialog input[type=date]{font:inherit!important;font-size:16px!important;width:100%;min-width:0;min-height:44px!important;background:#10130e!important;border:1px solid #3b4533!important;color:#f3f5ef!important;border-radius:9px!important;padding:9px 10px!important;box-shadow:none!important;color-scheme:dark}
+#phaseFilterDialog select,#phaseFilterDialog input[type=date]{font:inherit!important;font-size:16px!important;width:100%;min-width:0;min-height:44px!important;background:#10130e!important;border:1px solid #3b4533!important;color:var(--gl-text)!important;border-radius:9px!important;padding:9px 10px!important;box-shadow:none!important;color-scheme:dark}
 #phaseFilterDialog .phase-filter-hint{font-size:11px;margin:0}
 #phaseFilterDialog .phase-custom-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
 #phaseFilterDialog .phase-check{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0}
 #phaseFilterDialog .phase-check>span{display:grid;font-size:13px;color:#e5e9dd;gap:3px}
 #phaseFilterDialog .phase-check small{font-size:11px;color:#a6ad9e;font-weight:400}
-#phaseAdjusted{width:23px;min-width:23px;height:23px;min-height:23px;accent-color:#b7ef45}
+#phaseAdjusted{width:23px;min-width:23px;height:23px;min-height:23px;accent-color:var(--gl-primary)}
 #phaseAdjusted:disabled{opacity:.35}
 #phaseFilterError{margin:0;color:#f1aa93;font-size:12px}
 #phaseFilterError:empty{display:none}
 #phaseFilterDialog .phase-filter-actions{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 2fr;gap:7px;padding:8px 0 1px;background:#151713;z-index:2}
 #phaseFilterDialog .phase-filter-actions button{min-height:48px!important;border-radius:10px!important;font-size:13px!important;font-weight:650}
-#phaseFilterDialog .phase-filter-actions .primary{background:#b7ef45!important;color:#151c0c!important;border:1px solid #b7ef45!important;box-shadow:none!important}
+#phaseFilterDialog .phase-filter-actions .primary{background:var(--gl-primary)!important;color:#151c0c!important;border:1px solid var(--gl-primary)!important;box-shadow:none!important}
 #phaseFilterDialog .phase-filter-actions .ghost{background:#1d2118!important;border:1px solid #3b4533!important;color:#c5cfba!important}
 @media(min-width:640px){#phaseFilterDialog{margin:auto;border-radius:18px}}
 @media(max-width:350px){#progressSection .phase-chart-panel{padding:9px}#progressSection .phase-period-tabs button{padding-inline:6px!important}#progressSection .phase-point-controls button{width:32px;min-width:32px}}
@@ -504,14 +504,14 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection #setProgressComparison>summary::after,#progressSection .set-history-details>summary::after{content:'⌄';flex:none;color:#a6af9b;font-size:17px;line-height:1}
 #progressSection #setProgressComparison[open]>summary::after,#progressSection .set-history-details[open]>summary::after{transform:rotate(180deg)}
 #progressSection .set-history-details>summary{display:flex;align-items:center;justify-content:space-between;list-style:none;gap:8px;min-height:40px}
-#progressSection #setProgressComparison>summary:focus-visible,#progressSection .set-history-details>summary:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px;border-radius:9px}
+#progressSection #setProgressComparison>summary:focus-visible,#progressSection .set-history-details>summary:focus-visible{outline:2px solid var(--gl-primary);outline-offset:-2px;border-radius:9px}
 
 /* Optional muscle and actual rest metadata, collapsed by default. */
 .secondary-muscle-picker,.set-rest-details{min-width:0;color:var(--muted);font-size:12px}
 .secondary-muscle-picker summary,.set-rest-details summary{cursor:pointer;padding:7px 0;list-style-position:inside;font-weight:650}
 .secondary-muscle-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
 .secondary-muscle-list label{display:flex;align-items:center;gap:6px;min-height:36px;color:var(--text);font-size:13px;font-weight:500;cursor:pointer}
-.secondary-muscle-list input[type=checkbox]{width:18px!important;min-width:18px!important;height:18px!important;min-height:18px!important;accent-color:#b7ef45;padding:0!important;margin:0}
+.secondary-muscle-list input[type=checkbox]{width:18px!important;min-width:18px!important;height:18px!important;min-height:18px!important;accent-color:var(--gl-primary);padding:0!important;margin:0}
 .set-rest-details{grid-column:1/-1}
 .set-rest-details label{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:12px}
 .set-rest-details input.set-rest-seconds{width:100px!important;max-width:100px;height:36px!important;min-height:36px!important;text-align:center;padding:4px!important}
@@ -572,7 +572,7 @@ body .rest-clock-enabled .rest-clock-options{
 }
 body .rest-clock-enabled :is(.rest-mode-options,.rest-minute-options){
   display:flex;align-items:stretch;gap:2px;min-width:0;padding:2px;border-radius:10px;
-  background:#10130e;border:1px solid #34382e
+  background:#10130e;border:1px solid var(--gl-line-strong)
 }
 body .rest-clock-enabled .rest-mode-options{flex:1 1 auto}
 body .rest-clock-enabled .rest-minute-options{flex:0 0 auto;margin-left:auto}
@@ -580,12 +580,12 @@ body .rest-clock-enabled .rest-minute-options[hidden]{display:none!important}
 body .rest-clock-enabled .rest-clock-options button{
   display:grid!important;place-items:center!important;flex:1 1 auto;min-width:44px!important;
   min-height:44px!important;padding:4px 7px!important;font-size:12px!important;font-weight:650;
-  white-space:nowrap;line-height:1.15;background:transparent!important;color:#a2a79c!important;
+  white-space:nowrap;line-height:1.15;background:transparent!important;color:var(--gl-muted)!important;
   border:1px solid transparent!important;box-shadow:none!important;border-radius:7px!important
 }
 body .rest-clock-enabled .rest-minute-options button{padding-inline:3px!important}
 body .rest-clock-enabled .rest-clock-options button[aria-pressed=true]{
-  background:#29341c!important;color:#b7ef45!important;border-color:#485837!important
+  background:#29341c!important;color:var(--gl-primary)!important;border-color:#485837!important
 }
 body .rest-clock-enabled :is(.log-clock-time,.inline-stopwatch-time),
 body #quickLogDialog #quickLogForm .quick-log-clock-sticky .rest-clock-enabled .log-clock-time{
@@ -601,11 +601,11 @@ body #quickLogDialog #quickLogForm .quick-log-clock-sticky .rest-clock-enabled .
   grid-column:3!important;grid-row:2!important;min-height:44px!important
 }
 body .rest-clock-enabled .rest-countdown-status{
-  grid-column:1/-1;grid-row:3;color:#b7ef45;font-size:12px;font-weight:650;line-height:1.3
+  grid-column:1/-1;grid-row:3;color:var(--gl-primary);font-size:12px;font-weight:650;line-height:1.3
 }
 body .rest-clock-enabled .rest-countdown-status[hidden]{display:none!important}
-body .rest-clock-enabled.rest-countdown-done{border-color:#b7ef45!important}
-body .rest-clock-enabled.rest-countdown-done :is(.log-clock-time,.inline-stopwatch-time){color:#b7ef45!important}
+body .rest-clock-enabled.rest-countdown-done{border-color:var(--gl-primary)!important}
+body .rest-clock-enabled.rest-countdown-done :is(.log-clock-time,.inline-stopwatch-time){color:var(--gl-primary)!important}
 body #quickLogDialog{scroll-padding-top:140px}
 @media(max-height:480px){body #quickLogDialog{scroll-padding-top:130px}}
 
@@ -650,10 +650,10 @@ body #bottomNav .bottom-nav-item:not([aria-current="page"])::after{content:none!
 #progressSection .set-progress-item>summary{list-style:none;cursor:pointer}
 #progressSection .set-progress-item>summary::-webkit-details-marker,#progressSection .set-progress-item>summary::marker{display:none;content:''}
 #progressSection .set-progress-item .set-progress-chevron{width:16px;height:16px;color:#aab1a2;display:grid;place-items:center}
-#progressSection .set-progress-item[open] .set-progress-chevron{color:#b7ef45;transform:rotate(180deg)}
+#progressSection .set-progress-item[open] .set-progress-chevron{color:var(--gl-primary);transform:rotate(180deg)}
 #progressSection .set-progress-delta{font-weight:650;color:#c1c8b9;line-height:1.3;font-size:11px}
-#progressSection .set-progress-delta.positive{color:#b7ef45}
-#progressSection .set-progress-delta.negative{color:#ff9d8a}
+#progressSection .set-progress-delta.positive{color:var(--gl-primary)}
+#progressSection .set-progress-delta.negative{color:var(--gl-danger)}
 #progressSection .set-progress-item .set-history-list:not(:empty){padding:6px 9px;margin:0 0 8px;background:#10130e;border-radius:9px;min-width:0}
 #progressSection .set-history-row{padding:7px 0;gap:8px}
 #progressSection .set-history-row strong{overflow-wrap:anywhere;min-width:0}

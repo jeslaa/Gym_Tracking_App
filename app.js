@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='149';
+  const APP_VERSION='150';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
