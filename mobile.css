@@ -942,3 +942,8 @@ body #editExerciseDialog #editExerciseDuplicate{display:inline-flex;align-items:
 body #editExerciseDialog #editExerciseDuplicate svg{width:16px;height:16px;flex:0 0 16px}
 body #editExerciseDialog #editExerciseCopyHint{font-size:12px;line-height:1.45;margin:5px 0 12px}
 body #editExerciseDialog :is(#editExerciseDuplicate,#editExerciseCopyHint)[hidden]{display:none!important}
+
+/* Device-only exercise draft: state is compact and does not affect set layout. */
+body #quickLogDraftStatus{margin:0;color:var(--gl-muted,#a5ad9e);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+body #quickLogDraftStatus[data-state="failed"],body #quickLogDraftStatus[data-state="stale"]{color:#ff9d8a}
+body #quickLogDraftStatus[hidden]{display:none!important}
