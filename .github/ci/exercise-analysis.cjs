@@ -55,7 +55,7 @@ const server=createServer((req,res)=>{
    await page.setViewportSize({width,height:844});await route('#/exercise/bench');await view('#progressContent');await close(records);await close(sets);
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const geometry=await page.evaluate(()=>{
-     const rect=id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,scroll:el.scrollWidth,client:el.clientWidth};};
+     const rect=id=>{const el=document.getElementById(id),r=el.getBoundingClientRect(),s=getComputedStyle(el);return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,scroll:el.scrollWidth,client:el.clientWidth,minHeight:parseFloat(s.minHeight)};};
      const chartPanel=document.querySelector('#progressSection .phase-chart-panel').getBoundingClientRect();
      const history=document.querySelector('#exerciseView .dropdown-card--history').getBoundingClientRect();
      return {title:rect('detailTitle'),meta:rect('detailMeta'),back:rect('backBtn'),edit:rect('editExerciseBtn'),remove:rect('deleteExerciseBtn'),progress:rect('progressSection'),chart:rect('progressionChart'),stats:rect('phaseStats'),log:rect('logSection'),history:{x:history.x,w:history.width},panel:{x:chartPanel.x,w:chartPanel.width},filter:rect('phaseFilterOpen'),periods:[...document.querySelectorAll('#phasePeriodTabs button:not([hidden])')].map(e=>({label:e.textContent.trim(),height:e.getBoundingClientRect().height,minHeight:parseFloat(getComputedStyle(e).minHeight)})),viewBox:document.querySelector('#progressionChart svg')?.getAttribute('viewBox')};
@@ -66,7 +66,7 @@ const server=createServer((req,res)=>{
    assert.ok(geometry.meta.y>=Math.max(geometry.title.bottom,geometry.remove.bottom)-1&&Math.abs(geometry.meta.x-geometry.title.x)<2,JSON.stringify(geometry));
    assert.ok(Math.abs(geometry.title.x-geometry.progress.x)<2,JSON.stringify(geometry));
    for(const p of [geometry.panel,geometry.stats,geometry.log,geometry.history])assert.ok(Math.abs(p.x-geometry.progress.x)<2&&Math.abs(p.w-geometry.progress.w)<3,JSON.stringify(geometry));
-   for(const p of [geometry.back,geometry.edit,geometry.remove,geometry.filter])assert.ok(p.h>=44&&p.w>=44,JSON.stringify(geometry));
+   for(const p of [geometry.back,geometry.edit,geometry.remove,geometry.filter])assert.ok(p.minHeight>=44&&p.h>=43.99&&p.w>=43.99,JSON.stringify(geometry)); // floating-point DOM rect tolerance (e.g. 43.999996)
    assert.ok(geometry.periods.length>=5&&geometry.periods.every(p=>p.minHeight>=44&&p.height>=43.5),JSON.stringify(geometry.periods));assert.equal(geometry.viewBox,'0 0 330 160');assert.match(await page.locator('#backBtn').innerText(),/Hem|Home/);
    if(process.env.GYMLOGG_SCREENSHOT_DIR&&lang==='sv'&&width===390)await page.locator('#exerciseView .detail-topbar').screenshot({path:resolve(process.env.GYMLOGG_SCREENSHOT_DIR,'v143-header.png')});
    assert.ok(geometry.chart.w<geometry.panel.w-27,JSON.stringify(geometry));
