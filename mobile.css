@@ -659,3 +659,39 @@ body #bottomNav .bottom-nav-item:not([aria-current="page"])::after{content:none!
 #progressSection .set-history-row strong{overflow-wrap:anywhere;min-width:0}
 #progressSection .set-history-row:last-child{border-bottom:0}
 #progressSection .set-older-history{border-top:1px solid #30362a;margin-top:6px}
+
+/* Roadmap 1.2: approved compact active-workout and exercise-log prototype.
+   No row reordering or workout/timer behavior changes. */
+body #quickLogDialog #sessionContext:not(:empty){font-size:12px;color:var(--gl-muted);font-weight:600;margin-bottom:4px}
+body #quickLogDialog #quickLogMeta{font-size:13px!important;margin-bottom:6px!important}
+body #quickLogDialog #quickLogForm{gap:7px!important}
+body :is(#quickLogDialog,#templateRunView) .rest-clock-enabled{padding:7px 8px!important;row-gap:4px!important;box-shadow:none!important;border-radius:12px!important;background:var(--gl-panel)!important}
+body :is(#quickLogDialog,#templateRunView) .rest-clock-enabled .rest-clock-options{gap:4px}
+body :is(#quickLogDialog,#templateRunView) .rest-clock-enabled :is(.rest-mode-options,.rest-minute-options){padding:0!important}
+body :is(#quickLogDialog,#templateRunView) .rest-clock-enabled :is(.log-clock-reset,.log-clock-toggle){box-shadow:none!important}
+body #quickLogDialog #quickLogForm .quick-log-clock-sticky{padding-block:3px 4px;box-shadow:0 -8px 0 #10120f!important}
+body #quickLogDialog #quickLogForm .date-field input{min-height:44px!important;height:44px!important}
+body #quickLogDialog #quickLogSets .set-row{gap:4px!important;padding:7px!important}
+body #quickLogDialog #quickLogSets .set-row-head{padding-bottom:0!important;border-bottom:0!important}
+body #quickLogDialog #quickLogSets .set-row .set-number{color:var(--gl-text)!important;font-size:12px!important}
+body #quickLogDialog #quickLogSets .set-row :is(.weight,.reps){font-weight:700!important}
+body #quickLogDialog #quickLogSets .set-row .set-reference{font-size:12px;color:var(--gl-muted)}
+body #quickLogDialog #quickLogSets .set-row .set-extra{padding-top:4px;margin-top:0}
+body #quickLogDialog #quickLogSets .set-row .set-rest-details summary{padding:5px 0;font-size:12px}
+body #quickLogDialog #quickLogForm .modal-actions{gap:6px!important;padding:8px 0!important}
+body #templateRunView .template-run-card{gap:8px!important}
+body #templateRunView #templateRunHeading{font-size:24px!important;margin:0!important}
+body #templateRunView #templateRunMeta{font-size:13px!important;margin-top:0!important}
+body #templateRunView .template-progress{margin:4px 0!important}
+body #templateRunView .template-run-card .log-clock{margin:3px 0!important}
+body #templateRunView #templateRunList{margin-top:5px!important;gap:7px!important}
+body #templateRunView .template-run-item{padding:8px 10px!important}
+body #templateRunView .template-run-item .template-run-main span{font-size:12px!important}
+body #templateRunView .template-add-swap-btn{min-height:44px!important;margin:5px 0!important;padding:8px!important}
+body #templateRunView .template-add-swap-icon{width:24px!important;height:24px!important;min-width:24px!important}
+body #templateRunView .template-run-actions{margin-top:4px!important}
+
+/* Preserve the existing small-width numeric fit; the row model itself is phase 2.1. */
+@media (min-width:371px){
+  body #quickLogDialog #quickLogSets .set-row :is(.weight,.reps){font-size:18px!important}
+}

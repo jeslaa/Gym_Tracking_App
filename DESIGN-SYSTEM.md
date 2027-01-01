@@ -50,6 +50,7 @@ Do not change existing, approved sizes just because the written scale offers an 
 | Component | Contract |
 |---|---|
 | Primary action | `btn-primary`, visible lime fill and dark text. Aim for one main action in each local task. Standard control `--gl-control` 48 px, never below `--gl-touch` 44 px when interactive. |
+| Supporting workout action | In an active workout, the timer start, add/replace exercise, add set, and non-next log buttons use the same lime hue with a tinted background and border. Keep next exercise and final save solid, not more than one filled action for a row/task. Same labels, actions and touch targets. |
 | Edit action | `btn-edit`, blue text and subtle tinted background/border. Edit icons use the same color. |
 | Destructive action | `btn-danger`, visible red immediately, not hover-only. Confirmation/undo behaviors are data logic, not CSS. |
 | Cancel/close/secondary action | `btn-ghost`, neutral visible fill/border, same target size. Do not style navigation tabs as destructive/primary actions. |
@@ -73,3 +74,7 @@ The v149 mobile set logging has legacy 26–40 px horizontal stepper targets, 42
 ### 1.1 scope record
 
 Consolidated the eight unconditional `:root` rules into one effective theme, with legacy variables preserved; exposed stable palette, typography, spacing, radius and touch/control primitives; connected semantic action colors and repeated exact palette values in the shared styles and mobile CSS. Feature-specific stylesheets remain byte-for-byte unchanged in this phase; their existing literal values still match the approved palette and can be migrated when each component is worked on. No geometry value or color changed intentionally. No application logic changed except the cache/app version. `.github/ci/design-system-ui.cjs` protects the root contract and visible action semantics. The full physical mobile test and any larger layout correction belong to 1.2–1.3.
+
+### 1.2 scope record
+
+Approved before/after prototypes refine only the active workout and quick-log hierarchy. Preserve the sticky rest clock, all modes and presets, data inputs, references, RIR, optional rest and support buttons; reduce unused vertical spacing and use toned lime for supporting workout actions. The next exercise and save controls retain solid lime, edit stays blue and deletion red. At <=370 px keep existing numeric font sizes to avoid clipping. The set row model, small legacy stepper/RIR targets and save semantics remain for separate approved phases 1.3 and 2.1–2.6.

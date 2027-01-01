@@ -10,6 +10,8 @@
   --btn-primary: var(--gl-primary);
   --btn-primary-text: var(--gl-primary-text);
   --btn-primary-border: var(--gl-primary);
+  --btn-support-bg: color-mix(in srgb, var(--btn-primary) 9%, transparent);
+  --btn-support-border: color-mix(in srgb, var(--btn-primary) 40%, transparent);
   --btn-edit: var(--gl-edit);
   --btn-edit-bg: rgb(144 183 255 / 12%);
   --btn-edit-border: rgb(144 183 255 / 42%);
@@ -114,5 +116,21 @@
   :is(.btn-primary,.btn-edit,.btn-danger,.btn-ghost):focus-visible {
     outline: 2px solid currentColor !important;
     outline-offset: 2px !important;
+  }
+}
+
+/* Roadmap 1.2: subordinate workout actions retain the primary hue,
+   while the next logging action and final save keep solid lime. */
+@layer gymlogg-actions {
+  body :is(#templateRunView,#quickLogDialog) [data-log-clock-toggle]:not([aria-pressed=true]),
+  body #quickLogDialog #quickAddSetBtn,
+  body #templateRunView #templateAddSwapExerciseBtn,
+  body #templateRunView .template-run-item:not(.next) [data-template-log-id]:not(.btn-edit) {
+    background:var(--btn-support-bg)!important;
+    color:var(--gl-primary)!important;
+    border-color:var(--btn-support-border)!important;
+  }
+  body #templateRunView .template-add-swap-btn .template-add-swap-icon {
+    color:var(--gl-primary)!important;background:transparent!important;
   }
 }
