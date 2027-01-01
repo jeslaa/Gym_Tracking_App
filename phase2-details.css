@@ -93,3 +93,53 @@
 .p2d .p2d-full-analysis{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;min-height:44px;width:100%;font-size:.82rem}
 
 .p2d .p2d-compare-label{min-height:2.7em;display:flex;align-items:end}
+
+/* Set analysis: two flat panels, actual rep differences and compact optional context. */
+.p2d .p2d-set-filters,.p2d .p2d-set-filter-body,.p2d .p2d-set-panel{display:grid;gap:10px;min-width:0}
+.p2d .p2d-set-filter-body[hidden],.p2d .p2d-set-method[hidden]{display:none!important}
+.p2d .p2d-set-filter-toggle{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;min-height:44px;padding:8px 12px;width:100%;min-width:0}
+.p2d .p2d-set-filter-toggle>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.p2d .p2d-set-filter-toggle strong{font-size:.87rem}
+.p2d .p2d-set-filter-toggle small{font-size:.75rem}
+.p2d .p2d-set-filter-toggle svg{width:18px;height:18px;flex:0 0 18px;display:block}
+.p2d .p2d-set-filter-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.p2d .p2d-set-panel{padding:14px 12px;background:#141613;border:1px solid #2b3127;border-radius:14px}
+.p2d .p2d-set-panel h4{margin:0;font-size:1rem}
+.p2d .p2d-set-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.p2d .p2d-set-info{border-radius:50%;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;font-size:1rem}
+.p2d .p2d-set-meta{margin:0;font-size:.78rem;color:#a3a99b;line-height:1.45;overflow-wrap:anywhere}
+.p2d .p2d-set-method{border:1px solid #30372b;border-radius:10px;padding:10px}
+.p2d .p2d-set-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.83rem;font-variant-numeric:tabular-nums}
+.p2d .p2d-set-table th,.p2d .p2d-set-table td{text-align:left;padding:9px 5px;border-bottom:1px solid #2b3127;vertical-align:top;overflow-wrap:anywhere}
+.p2d .p2d-set-table th:first-child{width:20%;padding-left:0}
+.p2d .p2d-set-table th:last-child,.p2d .p2d-set-table td:last-child{width:30%;text-align:right;padding-right:0}
+.p2d .p2d-set-table thead th{color:#a3a99b;font-size:.75rem;font-weight:500}
+.p2d .p2d-set-table tbody th{font-weight:600}
+.p2d .p2d-set-table tbody tr:last-child>*{border-bottom:0}
+.p2d .p2d-set-table td small{display:block;margin-top:3px;font-size:.72rem;line-height:1.35}
+.p2d .p2d-set-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:9px 0}
+.p2d .p2d-set-summary>div{display:grid;gap:4px;align-content:start;min-width:0;overflow-wrap:anywhere}
+.p2d .p2d-set-summary>div+div{border-left:1px solid #30372b;padding-left:10px}
+.p2d .p2d-set-summary strong{font-size:1.36rem;font-variant-numeric:tabular-nums}
+.p2d .p2d-set-summary small{font-size:.75rem;line-height:1.35}
+.p2d .p2d-set-summary small:first-child{min-height:2.7em;display:flex;align-items:end}
+.p2d .p2d-set-plot{min-width:0}
+:is(#analysisContent,#analysisDetailContent) .p2d .p2d-set-chart{width:100%;height:auto;max-height:150px;display:block;overflow:hidden}
+.p2d .p2d-set-chart text{font-size:11px;fill:#a3a99b;stroke:none}
+.p2d .p2d-set-grid,.p2d .p2d-set-zero,.p2d .p2d-set-marker{stroke:#343a2e;stroke-width:1;vector-effect:non-scaling-stroke}
+.p2d .p2d-set-zero{stroke:#92988b;stroke-dasharray:4 4}
+.p2d .p2d-set-marker{stroke:#b7ef45;stroke-dasharray:2 3}
+.p2d .p2d-set-trace{fill:none;stroke:#b7ef45;stroke-width:2;vector-effect:non-scaling-stroke}
+.p2d .p2d-set-chart circle{fill:#b7ef45;cursor:pointer}
+.p2d .p2d-set-chart circle.is-selected{stroke:#141613;stroke-width:1.5}
+.p2d .p2d-set-chart-labels{display:flex;justify-content:space-between;gap:8px;font-size:.72rem;color:#a3a99b}
+.p2d .p2d-set-inspector{display:grid;gap:8px;border-top:1px solid #30372b;padding-top:10px}
+.p2d .p2d-set-point{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}
+.p2d .p2d-set-date,.p2d .p2d-set-point-values{display:flex;justify-content:space-between;align-items:start;gap:8px;min-width:0}
+.p2d .p2d-set-date small:last-child{flex-shrink:0}
+.p2d .p2d-set-point-values strong{font-size:.92rem;font-variant-numeric:tabular-nums}
+.p2d .p2d-set-point-values strong:last-child{text-align:right}
+.p2d .p2d-set-nav{display:flex;justify-content:flex-end;gap:8px}
+.p2d .p2d-set-nav button{width:44px;height:44px;min-height:44px;min-width:44px;display:grid;place-items:center;padding:0}
+.p2d .p2d-set-nav button svg{width:18px;height:18px;display:block}
+.p2d .p2d-set-nav button:disabled{opacity:.45}
