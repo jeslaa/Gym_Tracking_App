@@ -55,6 +55,19 @@ r=compare({phaseBId:'ongoing'});assert.equal(r.b.to,'2026-01-24');assert.equal(r
 r=compare({phaseBId:'future'});assert.equal(r.b.future,true);assert.equal(r.b.days,0);assert.equal(r.b.workouts,null);assert.equal(r.b.sets,null);assert.equal(r.b.setRate,null);assert.equal(r.b.cardio.minutes,null);assert.equal(r.b.recovery.metrics.hrv.avg,null);assert.equal(r.b.recovery.metrics.hrv.coverage,null);assert.equal(r.performance.b.count,0);assert.equal(r.performance.comparison.changePct,null);
 r=compare({a:{name:'Custom A',from:'2026-01-01',to:'2026-01-01'},b:{name:'Custom B',startDate:'2026-01-15',endDate:'2026-01-15'}});assert.equal(r.a.name,'Custom A');assert.equal(r.a.days,1);assert.equal(r.b.days,1);assert.equal(r.a.bodyweight.change,null);assert.equal(r.a.cardio.minutes,0);assert.equal(r.a.cardio.minutesPerWeek,0);
 assert.equal(P.inclusiveDays('2024-02-28','2024-03-01'),3);assert.equal(P.inclusiveDays('2026-01-05','2026-01-03'),0);
+// The new UI asks for exact weight/reps and optional same-template filtering;
+// the engine's old public auto/default mode remains backwards compatible.
+const mixed=structuredClone(data);
+mixed.workouts.push(W('different','bench','2026-01-24',[S(120,8,1)],{templateId:'other',templateName:'Other'}));
+const opts={data:mixed,phaseAId:'a',phaseBId:'b',exerciseId:'bench',now:'2026-01-24',set:1,metric:'weight',reps:8};
+let matched=P.compare({...opts,templateId:'auto'});
+assert.equal(matched.performance.templateId,'upper');assert.equal(matched.performance.a.first.weight,80);assert.equal(matched.performance.b.last.weight,90);
+assert.equal(matched.performance.a.count,1);assert.equal(matched.performance.a.eligibleCount,2);assert.equal(matched.performance.b.eligibleCount,2);
+assert.equal(matched.performance.b.last.rir,0);assert.equal(matched.b.sets,9); // template filter is performance only
+assert.equal(P.compare({...opts,templateId:'all'}).performance.b.last.weight,120);
+assert.equal(P.compare({...opts,templateId:'other'}).performance.a.count,0);
+matched=P.compare({...opts,exerciseId:'lat',metric:'reps',weight:25,reps:null,templateId:'auto',set:'best'});
+assert.equal(matched.performance.templateId,'none');assert.equal(matched.performance.a.last.reps,9);assert.equal(matched.performance.b.last.reps,11);
 assert.equal(JSON.stringify({data,recoveryHistory}),before);
 const many={exercises:[{id:'ex',name:'Bench',muscle:'Bröst',loadType:'external'}],trainingPhases:[{id:'x',name:'X',startDate:'2016-01-01',endDate:'2020-12-31'},{id:'y',name:'Y',startDate:'2021-01-01',endDate:'2025-12-31'}],workouts:[],bodyWeights:[],cardioEntries:[]};
 const manyRec=[];for(let i=0;i<3650;i++){const date=new Date(Date.UTC(2016,0,i+1)).toISOString().slice(0,10);many.workouts.push(W('w'+i,'ex',date,[S(80+i%10,8,0),S(80+i%10,7,1),S(80+i%10,6,undefined)],{primaryMuscle:'Bröst'}));many.cardioEntries.push({id:'c'+i,date,activity:'bike',durationMinutes:20,level:i%4});many.bodyWeights.push({date,weight:60+i/1000});manyRec.push({date,sleepMinutes:420+i%30,steps:6000});}
