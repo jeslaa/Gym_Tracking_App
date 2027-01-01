@@ -116,7 +116,7 @@
     const setLabel=s.set==='best'?t(c,'Bästa set','Best set'):'Set '+s.set;
     const effectiveTarget=p.metric==='weight'&&finite(p.reps)?num(c,p.reps,0)+' reps':p.metric==='reps'&&finite(p.weight)?value(c,p.weight,' kg',2):t(c,'Ingen matchning','No match');
     const filterSummary=[setLabel,effectiveTarget,loadLabel(c,p.loadType),nameFor(p.templateId)].join(' · ');
-    const filters=()=>select(c,'metric',t(c,'Jämförelsemetod','Comparison method'),[['weight',t(c,'Samma reps – jämför vikt','Same reps – compare weight')],['reps',t(c,'Samma vikt – jämför reps','Same load – compare reps')]],mode)+
+    const filters=()=>select(c,'metric',t(c,'Jämförelsemetod','Comparison method'),[...(isRepType?[]:[['weight',t(c,'Samma reps – jämför vikt','Same reps – compare weight')]]),['reps',t(c,'Samma vikt – jämför reps','Same load – compare reps')]],mode)+
       '<div class="pc-fields">'+(mode==='weight'?select(c,'reps',t(c,'Repsantal','Rep count'),[['',t(c,'Auto – gemensamt','Auto – shared')],...numericOptions(options.reps,s.reps).map(n=>[n,num(c,n,0)+' reps'])],s.reps):select(c,'weight',t(c,'Registrerad belastning','Recorded load'),[['',t(c,'Auto – gemensamt','Auto – shared')],...numericOptions(options.weights,s.weight).map(n=>[n,value(c,n,' kg',2)])],s.weight))+select(c,'set',t(c,'Seturval','Set selection'),setOptions,s.set)+'</div>'+
       select(c,'loadType',t(c,'Belastningstyp','Load type'),loadOptions,s.loadType)+select(c,'template',t(c,'Passmall','Workout template'),templateOptions,s.template)+
       (isRepType?empty(c,'Kroppsvikt och assistans jämför reps vid exakt samma registrerade belastning.','Bodyweight and assistance compare reps at the exact same recorded load.'):'');
