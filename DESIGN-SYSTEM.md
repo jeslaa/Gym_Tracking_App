@@ -91,3 +91,6 @@ Confirm successful local persistence, never a mere tap. Keep the existing draft-
 - Preserve editable weight/reps, direct 44px steppers, checkmark, previous recorded values and optional RIR. Never fill current RIR from previous history.
 - Set number opens optional actual rest and removal; removal stays separated from the normal log controls. Notes and exercise-wide legacy RIR are behind a disclosure, with the permanent note visibly previewed.
 - In an active template, completed-set count is explicit; only checked valid sets stage on Save and next/Save exercise. Final Save workout still commits all staged exercises. A standalone/history editor retains its original save semantics.
+
+### Individual weight steps (2.2)
+The optional weight step in the exercise editor uses the existing form control and locale-specific decimal placeholder. Blank uses 2.5 kg. The same direct 44px +/- controls apply the exercise's value; manual weight input and saved history are never rounded by the steppers. No added controls in the logging flow. The configured increment is account-synced exercise metadata, not a workout set or recommended progression.
