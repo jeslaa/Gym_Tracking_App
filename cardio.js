@@ -245,7 +245,11 @@
     model.cardioEntries=next;setBusy(true);
     let ok=false;try{ok=await ctx.saveData();}catch{}finally{setBusy(false);}
     if(!ok){if(ctx.getData()===model&&model.cardioEntries===next)model.cardioEntries=before;fail(t('Kunde inte spara. Försök igen.','Could not save. Try again.'));return;}
-    if(scope(state)){close(); if(!filtered([row]).length){period='all';visibleDates=15;}ctx.refresh();}
+    if(scope(state)&&ctx.getData()===model){
+      close(); if(!filtered([row]).length){period='all';visibleDates=15;}ctx.refresh();
+      ctx.feedbackHaptic?.();
+      ctx.showToast?.(current?t('Cardiopasset uppdaterades.','Cardio session updated.'):t('Cardiopasset sparades.','Cardio session saved.'));
+    }
   }
   async function remove(){
     const state=edit;if(busy||!state?.id||!scope(state))return;
