@@ -52,9 +52,9 @@ async function waitFor(fn,desc,timeout=16000){
  const {page:a,ctx:ca}=await make(sessionA,'sv',seed,'192.0.2.21');
  const nav=async(p,hash,sel)=>{await p.evaluate(hash=>location.hash=hash,hash);await p.locator(sel).waitFor();};
  const synced=async p=>await waitFor(async()=>/^(Synkad|Synced)$/.test(await p.locator('#accountSyncState').textContent()),'account sync');
- const edit=async p=>{await nav(p,'#/exercise/bench','#exerciseView');await p.locator('#editExerciseBtn').click();await p.locator('#editExerciseWeightStep').waitFor();};
+ const edit=async p=>{await nav(p,'#/exercise/bench','#exerciseView');await p.locator('#editExerciseBtn').click();await p.locator('#editExerciseWeightStep').waitFor();await p.waitForFunction(()=>document.activeElement?.id==='editExerciseHeading');};
  const value=async p=>await p.locator('#editExerciseWeightStep').inputValue();
- const save=async(p,v)=>{await p.locator('#editExerciseWeightStep').fill(v);await p.locator('#editExerciseSave').click();await p.locator('#editExerciseBackdrop').waitFor({state:'hidden'});};
+ const save=async(p,v)=>{await p.locator('#editExerciseWeightStep').fill(v);assert.equal(await value(p),v,'the input must contain the intended user value before Save');await p.locator('#editExerciseSave').click();await p.locator('#editExerciseBackdrop').waitFor({state:'hidden'});};
  await a.goto(base+'/#/account');await synced(a);await waitFor(async()=>Boolean((await get())?.data?.exercises?.length),'initial upload');
  const initial=await get();assert.equal(initial.data.exercises[0].weightStepKg,undefined);
  await edit(a);assert.equal(await value(a),'');await save(a,'1,25');
