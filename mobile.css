@@ -796,3 +796,5 @@ body #accountLanding #landingEye{width:var(--gl-touch)!important;min-width:var(-
   body #quickLogDialog #quickLogSets .field-control .stepper-btn[data-step^="-"]{grid-column:2!important;grid-row:1!important}
   body #quickLogDialog #quickLogSets .field-control .stepper-btn:not([data-step^="-"]){grid-column:4!important;grid-row:1!important}
 }
+/* Pager width must not depend on metrics of short translated labels. */
+body :is(#analysisContent,#analysisDetailContent) .p2d .p2d-pager button{min-width:var(--gl-touch)!important}

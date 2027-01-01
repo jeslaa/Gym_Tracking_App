@@ -49,7 +49,7 @@ async function runLang(browser,base,lang){
       assert.ok(r.doc<=w+1&&r.scope.scroll<=r.scope.client+1,tag+' horizontal overflow');
       assert.ok(!['INPUT','TEXTAREA'].includes(r.focus.tag),tag+' autofocus '+JSON.stringify(r.focus));
       assert.deepEqual(r.outside,[],tag+' control outside surface');
-      assert.deepEqual(r.small,[],tag+' real hit target below 44px');
+      assert.ok(r.small.length===0,tag+' real hit target below 44px '+JSON.stringify(r.small.map(({id,w,h})=>({id,w,h}))));
       assert.deepEqual(r.rings,[],tag+' misaligned ring/chevron');
       if(name==='edit-template'){
         const distances=await page.locator('#templateSelectedList .template-selected-item').evaluateAll(rows=>rows.map(e=>{
@@ -68,7 +68,7 @@ async function runLang(browser,base,lang){
       if(out&&w===320&&lang==='sv'&&['quicklog','edit-template','edit-workout','inline-log','swap-new','quicklog-timer-short','analysis','period','weight','cardio-edit'].includes(name)){try{await page.screenshot({path:resolve(out,name+'.png')});}catch{}}
     };
     const click=async s=>page.locator(s).first().click();
-    const flow=async(name,fn)=>{try{await fn();}catch(e){results.push({lang,w,name,error:String(e).split('\n')[0]});console.log('FLOW ERROR',lang,w,name,String(e).slice(0,170));}};
+    const flow=async(name,fn)=>{try{await fn();}catch(e){results.push({lang,w,name,error:String(e).split('\n')[0]});console.log('FLOW ERROR',lang,w,name,String(e).slice(0,900));}};
     const route=async(h,s)=>{await page.evaluate(h=>location.hash=h,h);await page.locator(s).waitFor();await page.evaluate(()=>scrollTo(0,0));await settle(page);};
     for(const [name,hash,sel] of routes){
       await flow(name,async()=>{
@@ -146,7 +146,7 @@ async function runEmpty(browser,base,lang){
    for(const [name,hash,sel] of routes.filter(x=>x[0]!=='run')){
     await page.evaluate(hash=>location.hash=hash,hash);await page.locator(sel).waitFor();await page.evaluate(()=>scrollTo(0,0));await settle(page);
     const r=await audit(page,sel,{lang,w,name:'empty-'+name}),tag=lang+' '+w+' empty '+name;
-    assert.ok(r.doc<=w+1&&r.scope.scroll<=r.scope.client+1,tag+' overflow');assert.deepEqual(r.outside,[],tag+' control outside surface');assert.deepEqual(r.small,[],tag+' undersized controls');assert.deepEqual(r.rings,[],tag+' chevrons');assert.ok(!['INPUT','TEXTAREA'].includes(r.focus.tag),tag+' autofocus');checked++;
+    assert.ok(r.doc<=w+1&&r.scope.scroll<=r.scope.client+1,tag+' overflow');assert.deepEqual(r.outside,[],tag+' control outside surface');assert.ok(r.small.length===0,tag+' undersized controls '+JSON.stringify(r.small.map(({id,w,h})=>({id,w,h}))));assert.deepEqual(r.rings,[],tag+' chevrons');assert.ok(!['INPUT','TEXTAREA'].includes(r.focus.tag),tag+' autofocus');checked++;
    }
   }
   assert.deepEqual(errors,[]);assert.equal(checked,68);console.log('PASS '+lang+' '+checked+' empty-state combinations');
