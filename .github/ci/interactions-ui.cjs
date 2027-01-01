@@ -106,21 +106,21 @@ const fixture={exercises,workouts:exercises.map(e=>({id:'old-'+e.id,exerciseId:e
   await page.evaluate(()=>window.ciAbortMain=true);await undo.click();
   await message(/Kunde inte spara lokalt|Could not save locally/);
   assert.equal(await page.evaluate(()=>window.ciAbortCount),2);
-  await route('#/categories');await page.locator('#categoriesView').waitFor();
-  await page.locator('#categorySearch').fill('Long machine chest press');
-  await page.waitForFunction(()=>!document.querySelector('[data-exercise-card-id="a"]'));
-  assert.equal(await page.locator('[data-exercise-card-id="a"]').count(),0);
-  await page.locator('#categorySearch').fill('');
+  // The unfiltered template picker reads the complete in-memory exercise
+  // library. Unlike a filtered/closed muscle group it cannot conceal a
+  // wrongly resurrected exercise. Verify before any subsequent save.
+  const checkDeletedExercise=async()=>{
+    await route('#/templates');await page.locator('#newTemplateBtn').click();
+    await page.locator('[data-template-pick-id=b]').waitFor();
+    assert.equal(await page.locator('[data-template-pick-id=a]').count(),0,tag+' deleted exercise unexpectedly restored');
+    await page.locator('#templateEditorCancel').click();
+  };
+  await checkDeletedExercise();
+  await route('#/categories');await group.waitFor();
   if(await group.getAttribute('aria-expanded')!=='true')await group.click();
   await star.click();await page.waitForFunction(()=>document.querySelector('[data-favorite-id=b]')?.getAttribute('aria-pressed')==='false');
-  await page.reload();await page.locator('#categoriesView').waitFor();
-  await page.locator('#categorySearch').fill('Long machine chest press');
-  await page.waitForFunction(()=>!document.querySelector('[data-exercise-card-id="a"]'));
-  assert.equal(await page.locator('[data-exercise-card-id="a"]').count(),0);
-  await page.locator('#categorySearch').fill('');
-  await route('#/templates');await page.locator('#newTemplateBtn').click();
-  assert.equal(await page.locator('[data-template-pick-id=a]').count(),0);
-  await page.locator('#templateEditorCancel').click();
+  await page.reload();await group.waitFor();
+  await checkDeletedExercise();
   // Historical single-entry undo restores precisely the removed log.
   await route('#/exercise/b');await page.locator('#historyToggle').click();
   await page.locator('[data-history-workout-id=old-b] summary').click();
