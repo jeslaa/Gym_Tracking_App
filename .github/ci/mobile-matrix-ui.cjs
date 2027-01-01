@@ -111,13 +111,16 @@ async function runLang(browser,base,lang){
           await click('#templateAddSwapExerciseBtn');await capture('swap-existing','#templateSessionExerciseDialog');
           await click('[data-template-session-mode=swap]');await click('[data-template-session-source=new]');await capture('swap-new','#templateSessionExerciseDialog');await click('#templateSessionCancel');
           await click('[data-template-log-id=bench]');await capture('quicklog','#quickLogDialog');
+          await click('#quickLogSets .set-options-toggle');
           await click('#quickLogSets .set-rest-details summary');
           await capture('quicklog-rest-open','#quickLogDialog');
           const input=page.locator('#quickLogSets .set-rest-details[open] .set-rest-seconds').first();
           assert.equal(await input.getAttribute('inputmode'),'numeric');
           await click('#quickLogSets .set-rest-details[open] summary');
+          await click('#quickLogSets .set-options-toggle');
           await click('#quickAddSetBtn');await capture('quicklog-add-set','#quickLogDialog');
           assert.ok(!['INPUT','TEXTAREA'].includes(await page.evaluate(()=>document.activeElement?.tagName)));
+          await click('#quickLogSets .set-row:last-child .set-options-toggle');
           await click('#quickLogSets .set-row:last-child .remove-set-btn');
           await click('#quickLogDialog [data-rest-mode=timer]');await capture('quicklog-timer','#quickLogDialog');
           await page.setViewportSize({width:w,height:460});await page.locator('#quickLogDialog').evaluate(e=>e.scrollTop=500);await capture('quicklog-timer-short','#quickLogDialog',true);

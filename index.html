@@ -14,36 +14,36 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=153">
-  <link rel="stylesheet" href="mobile.css?v=153">
-  <link rel="stylesheet" href="auth.css?v=153">
-  <link rel="stylesheet" href="language.css?v=153">
-  <script src="i18n.js?v=153" defer></script>
-  <script src="analysis-engine.js?v=153" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=153">
-  <link rel="stylesheet" href="phase2-details.css?v=153">
-  <link rel="stylesheet" href="phase2-volume.css?v=153">
-  <script src="analysis-phase2-engine.js?v=153" defer></script>
-  <script src="phase2-details.js?v=153" defer></script>
-  <script src="phase2-volume.js?v=153" defer></script>
-  <script src="analysis-overview.js?v=153" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=153">
-  <link rel="stylesheet" href="training-phases.css?v=153">
-  <script src="training-phases.js?v=153" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=153">
-  <link rel="stylesheet" href="period-compare.css?v=153">
-  <script src="training-period-engine.js?v=153" defer></script>
-  <script src="period-compare.js?v=153" defer></script>
-  <script src="cardio.js?v=153" defer></script>
-  <link rel="stylesheet" href="template-cardio.css?v=153">
-  <script src="template-cardio.js?v=153" defer></script>
-  <link rel="stylesheet" href="cardio-plans.css?v=153">
-  <script src="cardio-plans.js?v=153" defer></script>
-  <link rel="stylesheet" href="actions.css?v=153">
-  <link rel="stylesheet" href="body-weight.css?v=153">
-  <script src="body-weight-engine.js?v=153" defer></script>
-  <link rel="stylesheet" href="exercise-polish.css?v=153">
-  <script src="app.js?v=153" defer></script>
+  <link rel="stylesheet" href="styles.css?v=154">
+  <link rel="stylesheet" href="mobile.css?v=154">
+  <link rel="stylesheet" href="auth.css?v=154">
+  <link rel="stylesheet" href="language.css?v=154">
+  <script src="i18n.js?v=154" defer></script>
+  <script src="analysis-engine.js?v=154" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=154">
+  <link rel="stylesheet" href="phase2-details.css?v=154">
+  <link rel="stylesheet" href="phase2-volume.css?v=154">
+  <script src="analysis-phase2-engine.js?v=154" defer></script>
+  <script src="phase2-details.js?v=154" defer></script>
+  <script src="phase2-volume.js?v=154" defer></script>
+  <script src="analysis-overview.js?v=154" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=154">
+  <link rel="stylesheet" href="training-phases.css?v=154">
+  <script src="training-phases.js?v=154" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=154">
+  <link rel="stylesheet" href="period-compare.css?v=154">
+  <script src="training-period-engine.js?v=154" defer></script>
+  <script src="period-compare.js?v=154" defer></script>
+  <script src="cardio.js?v=154" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=154">
+  <script src="template-cardio.js?v=154" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=154">
+  <script src="cardio-plans.js?v=154" defer></script>
+  <link rel="stylesheet" href="actions.css?v=154">
+  <link rel="stylesheet" href="body-weight.css?v=154">
+  <script src="body-weight-engine.js?v=154" defer></script>
+  <link rel="stylesheet" href="exercise-polish.css?v=154">
+  <script src="app.js?v=154" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -815,11 +815,16 @@
           </span>
         </div>
         </div>
+        <output id="quickLogFixedDate" class="muted" hidden></output>
+        <p id="quickLogNotePreview" hidden></p>
         <div class="field date-field">
           <input id="quickLogDate" name="quickLogDate" type="date" aria-label="Datum" required data-en-aria-label="Date">
         </div>
-        <div class="set-heading"><!--i18n:Working sets-->Arbetsset</div>
+        <div class="set-heading compact-set-heading"><span><!--i18n:Working sets-->Arbetsset</span><output id="quickLogSetCount" aria-live="polite"></output></div>
+        <p id="quickLogSetHint" class="muted"></p>
         <div id="quickLogSets" class="sets-container quick-log-sets"></div>
+        <button id="quickAddSetBtn" class="ghost" type="button"><!--i18n:+ Add set-->+ Lägg till set</button>
+        <details id="quickLogAdvanced"><summary><span><!--i18n:Notes & advanced-->Anteckningar &amp; avancerat</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div class="field rir-field">
             <label for="quickLogRir"><!--i18n:Exercise RIR-->RIR för övningen <span class="rir-optional"><!--i18n:(optional)-->(valfritt)</span></label>
             <select id="quickLogRir" name="quickLogRir" class="rir-select" aria-describedby="quickLogRirHint">
@@ -842,8 +847,8 @@
           <label for="quickLogNote"><!--i18n:Comment-->Kommentar</label>
           <textarea id="quickLogNote" name="quickLogNote" rows="3" maxlength="500" placeholder="Hur kändes det? Något som begränsade? Vad ska göras nästa pass?" data-en-placeholder="How did it feel? Anything limiting you? What should you do next session?"></textarea>
         </div>
+        </details>
         <div class="button-row modal-actions">
-          <button id="quickAddSetBtn" class="ghost" type="button"><!--i18n:+ Add set-->+ Lägg till set</button>
           <button id="quickLogCancel" class="ghost" type="button"><!--i18n:Cancel-->Avbryt</button>
           <button id="quickLogSave" class="primary grow-button" type="submit"><!--i18n:Save workout-->Spara pass</button>
         </div>

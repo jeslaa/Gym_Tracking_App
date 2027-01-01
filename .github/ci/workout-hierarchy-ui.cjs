@@ -70,7 +70,9 @@ async function geometry(page,tag,dialog=false){
       await style(dlg.locator('#quickLogSave'),'primary',tag+' quick save');
       await style(dlg.locator('#quickAddSetBtn'),'support',tag+' add set');
       await style(dlg.locator('#quickLogCancel'),'ghost',tag+' cancel');
+      await rows.first().locator('.set-options-toggle').click();
       await style(rows.first().locator('.remove-set-btn'),'danger',tag+' remove');
+      await rows.first().locator('.set-options-toggle').click();
       await style(dlg.locator('#quickLogClockToggle'),'support',tag+' clock');
       for(const mode of ['stopwatch','timer']){
         await dlg.locator('[data-rest-mode='+mode+']').click();await settle(page);
@@ -88,12 +90,16 @@ async function geometry(page,tag,dialog=false){
       // exact actual values; cancelling the workout still discards staged data.
       await rows.first().locator('.reps').fill('9');
       await rows.first().locator('.set-rir').selectOption('1');
+      await rows.first().locator('.set-options-toggle').click();
       await rows.first().locator('.set-rest-details summary').click();
       await rows.first().locator('.set-rest-seconds').fill('120');
       await dlg.locator('#quickAddSetBtn').click();assert.equal(await rows.count(),4);
+      if(await rows.last().locator('.set-options-toggle').getAttribute('aria-expanded')!=='true')await rows.last().locator('.set-options-toggle').click();
       await rows.last().locator('.remove-set-btn').click();assert.equal(await rows.count(),3);
       await page.locator('#toastActionBtn').click();assert.equal(await rows.count(),4);
+      if(await rows.last().locator('.set-options-toggle').getAttribute('aria-expanded')!=='true')await rows.last().locator('.set-options-toggle').click();
       await rows.last().locator('.remove-set-btn').click();assert.equal(await rows.count(),3);
+      await rows.first().locator('.set-check').click();
       await dlg.locator('#quickLogSave').click();
       await page.waitForFunction(()=>document.querySelector('#quickLogTitle')?.textContent.includes('Lat pulldown'));
       await dlg.locator('#quickLogCancel').click();await page.locator('#quickLogBackdrop').waitFor({state:'hidden'});
@@ -112,7 +118,8 @@ async function geometry(page,tag,dialog=false){
       assert.equal(await rows.first().locator('.reps').inputValue(),'8');
       if(width===390){
         await rows.first().locator('.reps').fill('10');
-        await dlg.locator('#quickLogSave').click();
+        await rows.first().locator('.set-check').click();
+      await dlg.locator('#quickLogSave').click();
         await page.waitForFunction(()=>document.querySelector('#quickLogTitle')?.textContent.includes('Lat pulldown'));
         await dlg.locator('#quickLogCancel').click();
         await page.locator('#templateFinishBtn').click();await page.locator('#templatesView').waitFor();

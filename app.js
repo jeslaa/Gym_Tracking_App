@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='153';
+  const APP_VERSION='154';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -4130,7 +4130,8 @@
       if(rirControl) rirControl.setAttribute('aria-label',`${t("RIR för set ", "RIR for set ")}${number}${t(" (valfritt)", " (optional)")}`);
       const reference=row.querySelector('.set-reference');
       const prior=setReferenceByContainer.get(container);
-      if(reference) reference.textContent=prior?.sets[index]?`${t("Förra: ", "Previous: ")}${setResultText(prior.sets[index],prior)}`:t("Förra: –", "Previous: –");
+      if(reference) reference.textContent=prior?.sets[index]?`${t("Förra: ", "Previous: ")}${setResultText(prior.sets[index],prior).replace(/RIR /g,"RIR\u00a0")}`:t("Förra: –", "Previous: –");
+      row.querySelector('.set-options-toggle')?.setAttribute('aria-label',t('Alternativ för set ','Options for set ')+number);
       row.querySelector('.set-check')?.setAttribute('aria-label', t("Markera set ", "Mark set ") + number + t(" klart och starta vilan", " complete and start rest timer"));
       row.querySelector('.remove-set-btn')
         .setAttribute('aria-label', `${t("Ta bort set ", "Remove set ")}${number}`);
@@ -4144,6 +4145,22 @@
         button.setAttribute('aria-label', `${direction} ${fieldLabel}${t(" för set ", " for set ")}${number}`);
       });
     });
+    if (container === els.quickLogSets) updateQuickLogCount();
+  }
+
+  function updateQuickLogCount() {
+    const count = $('quickLogSetCount');
+    if (!count) return;
+    const rows = [...els.quickLogSets.querySelectorAll('.set-row')];
+    const done = rows.filter(row => row.querySelector('.set-check')?.getAttribute('aria-pressed') === 'true').length;
+    rows.forEach((row,index)=>{
+      const check=row.querySelector('.set-check');
+      const checked=check?.getAttribute('aria-pressed')==='true';
+      if(check)check.setAttribute('aria-label',checked
+        ? t('Avmarkera set ', 'Uncheck set ')+(index+1)
+        : t('Markera set ', 'Mark set ')+(index+1)+t(' klart och starta vilan',' complete and start rest timer'));
+    });
+    count.textContent = quickLogOnSaved ? t(`${done} av ${rows.length} klara`, `${done} of ${rows.length} complete`) : '';
   }
 
   function createSetRow(values = {}, container = els.setsContainer) {
@@ -4182,7 +4199,9 @@
       check.setAttribute('aria-pressed','false');
       check.addEventListener('click', () => {
         const done = check.getAttribute('aria-pressed') !== 'true';
+        if (done && quickLogOnSaved && !parseSetRow(row, [...container.children].indexOf(row), true)) return;
         check.setAttribute('aria-pressed', String(done));
+        updateQuickLogCount();
         if (done) startSetRestClock();
       });
       row.append(check);
@@ -4200,6 +4219,40 @@
       rest.querySelector('summary').textContent = t('Vila före set', 'Rest before set') + (normalizeRestSeconds(value)!==null?' · '+value+' s':'');
     });
     row.append(rest);
+    if (container === els.quickLogSets) {
+      // Reuse the original inputs and event handlers in the compact sheet.
+      const options = document.createElement('button');
+      options.type = 'button';
+      options.className = 'set-options-toggle';
+      options.setAttribute('aria-expanded','false');
+      options.innerHTML = '<span class="set-options-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>';
+      const head = row.querySelector('.set-row-head');
+      options.prepend(head.querySelector('.set-number'));
+      const panel = document.createElement('div');
+      panel.className = 'set-options-panel';
+      panel.id = 'set-options-'+setRowCounter;
+      panel.hidden = true;
+      options.setAttribute('aria-controls',panel.id);
+      panel.append(rest,head.querySelector('.remove-set-btn'));
+      head.replaceWith(options);
+      extra.replaceWith(extra.querySelector('.set-reference'),extra.querySelector('.set-rir-label'));
+      for (const control of fields.querySelectorAll('.field-control')) {
+        const label = control.querySelector('label');
+        label.textContent = control.querySelector('.weight') ? 'Kg' : 'Reps';
+        const value = document.createElement('div');
+        value.className = 'compact-set-value';
+        const input = control.querySelector('input');
+        input.before(value); value.append(label,input);
+      }
+      const rirLabel=row.querySelector('.set-rir-label');
+      rirLabel.firstChild.remove();
+      const caption=document.createElement('span'); caption.textContent='RIR'; rirLabel.prepend(caption);
+      row.append(panel);
+      options.addEventListener('click', () => {
+        panel.hidden=!panel.hidden;
+        options.setAttribute('aria-expanded',String(!panel.hidden));
+      });
+    }
     container.appendChild(row);
     renumberSets(container);
     return row;
@@ -4226,37 +4279,54 @@
     return latest;
   }
 
+  function parseSetRow(row, index, required = false) {
+    const repsInput = row.querySelector('.reps');
+    const weightInput = row.querySelector('.weight');
+    const repsValue = repsInput.value.trim();
+    const weightValue = weightInput.value.trim();
+    if (!required && !repsValue && !weightValue) return undefined;
+    const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
+    if (repsInput.validity.badInput || !Number.isInteger(reps) || reps <= 0 || (required && reps > 1000)) {
+      markInvalid(repsInput, `${t("Kontrollera reps i set ", "Check reps in set ")}${index + 1}${required?t(": 1–1000 reps.", ": 1–1000 reps."):t(": minst 1 rep.", ": at least 1 rep.")}`);
+      return null;
+    }
+    const weight = parseDecimal(weightValue);
+    if (!Number.isFinite(weight) || weight < 0 || (required && weight > 2000)) {
+      markInvalid(weightInput, `${t("Kontrollera vikt i set ", "Check weight in set ")}${index + 1}${(required?t(": 0–2000 kg.", ": 0–2000 kg."):t(": minst 0 kg, decimalkomma går bra.", ": at least 0 kg; a decimal point or comma is accepted."))}`);
+      return null;
+    }
+    repsInput.removeAttribute('aria-invalid');
+    weightInput.removeAttribute('aria-invalid');
+    const rir=normalizeRir(row.querySelector('.set-rir')?.value);
+    const restInput = row.querySelector('.set-rest-seconds');
+    const rawRest = restInput?.value ?? '';
+    const restSeconds = normalizeRestSeconds(restInput?.valueAsNumber);
+    if (restInput && (restInput.validity.badInput || (rawRest!=='' && restSeconds===null))) {
+      const panel = restInput.closest('.set-options-panel');
+      if (panel) {
+        panel.hidden=false;
+        row.querySelector('.set-options-toggle').setAttribute('aria-expanded','true');
+      }
+      restInput.closest('details').open = true;
+      markInvalid(restInput, t('Ange vilan i hela sekunder (0–86400).', 'Enter rest in whole seconds (0–86400).'));
+      return null;
+    }
+    return { reps, weight, ...(rir!==null?{rir}:{}), ...(restSeconds!==null?{restSeconds}:{}) };
+  }
+
   function parseSets(container) {
     const sets = [];
+    const checkedOnly = container === els.quickLogSets && Boolean(quickLogOnSaved);
     const rows = container ? [...container.querySelectorAll('.set-row')] : [];
-    for (const [index, row] of rows.entries()) {
-      const repsInput = row.querySelector('.reps');
-      const weightInput = row.querySelector('.weight');
-      const repsValue = repsInput.value.trim();
-      const weightValue = weightInput.value.trim();
-      if (!repsValue && !weightValue) continue;
-      const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
-      if (!Number.isInteger(reps) || reps <= 0) {
-        markInvalid(repsInput, `${t("Kontrollera reps i set ", "Check reps in set ")}${index + 1}${t(": minst 1 rep.", ": at least 1 rep.")}`);
-        return null;
-      }
-      const weight = parseDecimal(weightValue);
-      if (!Number.isFinite(weight) || weight < 0) {
-        markInvalid(weightInput, `${t("Kontrollera vikt i set ", "Check weight in set ")}${index + 1}${t(": minst 0 kg, decimalkomma går bra.", ": at least 0 kg; a decimal point or comma is accepted.")}`);
-        return null;
-      }
-      repsInput.removeAttribute('aria-invalid');
-      weightInput.removeAttribute('aria-invalid');
-      const rir=normalizeRir(row.querySelector('.set-rir')?.value);
-      const restInput = row.querySelector('.set-rest-seconds');
-      const rawRest = restInput?.value ?? '';
-      const restSeconds = normalizeRestSeconds(restInput?.valueAsNumber);
-      if (restInput && (restInput.validity.badInput || (rawRest!=='' && restSeconds===null))) {
-        restInput.closest('details').open = true;
-        markInvalid(restInput, t('Ange vilan i hela sekunder (0–86400).', 'Enter rest in whole seconds (0–86400).'));
-        return null;
-      }
-      sets.push({ reps, weight, ...(rir!==null?{rir}:{}), ...(restSeconds!==null?{restSeconds}:{}) });
+    for (const [index,row] of rows.entries()) {
+      if (checkedOnly && row.querySelector('.set-check')?.getAttribute('aria-pressed') !== 'true') continue;
+      const set = parseSetRow(row,index,checkedOnly);
+      if (set === null) return null;
+      if (set !== undefined) sets.push(set);
+    }
+    if (!sets.length && checkedOnly) {
+      showSetFormToast(container, t("Markera minst ett utfört set med bocken.", "Mark at least one completed set with the checkmark."));
+      return null;
     }
     if (!sets.length) {
       const firstReps = container?.querySelector('.reps');
@@ -4660,7 +4730,8 @@
   function markInvalid(input, message) {
     input.setAttribute('aria-invalid', 'true');
     input.focus({ preventScroll: true });
-    showToast(message);
+    if (input.closest('#quickLogSets')) showSetFormToast(els.quickLogSets,message);
+    else showToast(message);
   }
 
   $('favoriteList').addEventListener('click', handleExerciseListClick);
@@ -5259,6 +5330,23 @@
         ? '' : String(normalizeRir(sameDateWorkout.rir));
     }
     if (els.quickLogExerciseNote) els.quickLogExerciseNote.value = sessionDraft ? sessionDraft.exerciseNote : normalizeNote(exercise.note);
+    els.quickLogForm.noValidate = true;
+    $('quickLogFixedDate').hidden = !onSaved;
+    $('quickLogFixedDate').textContent = onSaved ? formatDate(logDate) : '';
+    els.quickLogDate.closest('.date-field').hidden = Boolean(onSaved);
+    $('quickLogSetHint').textContent = onSaved
+      ? t('Bocka av utförda set. Endast bockade set sparas.', 'Check off completed sets. Only checked sets are saved.')
+      : t('Bocken startar vilan. Ifyllda set sparas.', 'The checkmark starts rest. Filled sets are saved.');
+    const advanced = $('quickLogAdvanced');
+    advanced.open = Boolean(sameDateWorkout?.note || normalizeRir(sameDateWorkout?.rir)!==null);
+    const notePreview = $('quickLogNotePreview');
+    const syncNotePreview = () => {
+      const note=els.quickLogExerciseNote.value.trim();
+      notePreview.hidden=!note;
+      notePreview.textContent=note ? t('Övningsanteckning: ', 'Exercise note: ')+note : '';
+    };
+    syncNotePreview();
+    els.quickLogExerciseNote.oninput=syncNotePreview;
     const targetCount = plannedSets(session, exercise.id);
     // Reopening a saved draft must retain the actual set count, even if it differs from the plan.
     if (sameDateWorkout) resetSets(sameDateWorkout.sets, els.quickLogSets, latest);
@@ -5269,6 +5357,8 @@
     } else if (prefillWorkout && prefillWorkout!==latest) {
       resetSets(prefillWorkout.sets.map(set=>({reps:set.reps,weight:set.weight})),els.quickLogSets,latest);
     } else prefillSetsFromLatest(exercise, els.quickLogSets, latest);
+    if (sessionDraft) for (const check of els.quickLogSets.querySelectorAll('.set-check')) check.setAttribute('aria-pressed','true');
+    updateQuickLogCount();
     const context = $('sessionContext');
     context.textContent = '';
     if (session) {
@@ -5289,6 +5379,7 @@
     quickLogReturnFocus = null;
     quickLogOnSaved = null;
     if (els.quickLogDate) els.quickLogDate.readOnly = false;
+    els.quickLogForm.noValidate = false;
     closeModal(els.quickLogBackdrop, els.quickLogDialog);
     focusReturn(trigger, exerciseId ? `[data-log-id="${CSS.escape(exerciseId)}"]` : null);
   }
