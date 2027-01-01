@@ -129,14 +129,35 @@
     if(![3,5,10].includes(window)||points.length<window)return [];
     let sum=0;const result=[];for(let i=0;i<points.length;i++){sum+=points[i].value;if(i>=window)sum-=points[i-window].value;if(i>=window-1)result.push({date:points[i].date,relativeDay:points[i].relativeDay,value:sum/window});}return result;
   }
-  function performanceSummary({data,exercise,spanA,spanB,loadType,weight,set,reps,metric:requestedMetric,trend}){
+  function performanceSummary({data,exercise,spanA,spanB,loadType,weight,set,reps,metric:requestedMetric,trend,templateId}){
     const validWorkouts=exercise?array(data.workouts).filter(w=>w?.exerciseId===exercise.id&&validDate(w.date)&&array(w.sets).some(validSet)):[];
     const rawA=validWorkouts.filter(w=>inSpan(w.date,spanA)),rawB=validWorkouts.filter(w=>inSpan(w.date,spanB));
     const ordinal=set==='best'?'best':numericChoice(set,1,true)||'best';
-    const allA=validPoints(rawA,exercise,ordinal),allB=validPoints(rawB,exercise,ordinal);
+    const candidatesA=validPoints(rawA,exercise,ordinal),candidatesB=validPoints(rawB,exercise,ordinal);
+    // Compare using the stable template ID, including genuinely unlinked logs.
+    // The automatic choice prefers a template and load type which exist in both
+    // phases. Explicit all-template selection remains available as context only.
+    const templateKey=p=>p.templateId||'none';
+    const allCandidatesA=allPoints(candidatesA),allCandidatesB=allPoints(candidatesB);
+    const templatePoints=[...allCandidatesA,...allCandidatesB];
+    const templateMap=new Map();
+    for(const point of templatePoints.slice().sort((a,b)=>a.date.localeCompare(b.date))){
+      if(point.templateId)templateMap.set(point.templateId,point.templateName||templateMap.get(point.templateId)||point.templateId);
+      else templateMap.set('none',null);
+    }
+    const explicitTemplate=templateId&&templateId!=='all'&&templateId!=='auto';
+    const loadFiltered=points=>TYPES.includes(loadType)?points.filter(p=>p.loadType===loadType):points;
+    const aForTemplate=loadFiltered(allCandidatesA),bForTemplate=loadFiltered(allCandidatesB);
+    const pair=p=>JSON.stringify([templateKey(p),p.loadType]);
+    const pairsA=new Set(aForTemplate.map(pair)),pairsB=new Set(bForTemplate.map(pair));
+    const ordered=[...aForTemplate,...bForTemplate].sort((a,b)=>b.date.localeCompare(a.date)||a.setIndex-b.setIndex);
+    const common=ordered.find(p=>p.loadType!=='unknown'&&pairsA.has(pair(p))&&pairsB.has(pair(p)));
+    const chosenTemplate=explicitTemplate?templateId:templateId==='auto'?(common?templateKey(common):ordered.length?templateKey(ordered[0]):null):null;
+    const match=entry=>!chosenTemplate||templateKey(entry.points[0])===chosenTemplate;
+    const allA=candidatesA.filter(match),allB=candidatesB.filter(match);
     const flatA=allPoints(allA),flatB=allPoints(allB),flat=[...flatA,...flatB];
     const availableTypes=TYPES.filter(type=>flat.some(p=>p.loadType===type));
-    const type=TYPES.includes(loadType)?loadType:latestCommon(flatA,flatB,'loadType')||(TYPES.includes(exercise?.loadType)?exercise.loadType:null);
+    const type=TYPES.includes(loadType)?loadType:((templateId==='auto'&&common&&chosenTemplate===templateKey(common))?common.loadType:latestCommon(flatA,flatB,'loadType'))||(TYPES.includes(exercise?.loadType)?exercise.loadType:null);
     const typeA=flatA.filter(p=>p.loadType===type),typeB=flatB.filter(p=>p.loadType===type);
     const requestedWeight=numericChoice(weight,0),requestedReps=numericChoice(reps,1,true);
     let fixedWeight=requestedWeight,fixedReps=requestedReps;
@@ -171,17 +192,17 @@
     else changePct=(r.value-l.value)/l.value*100;
     const values=[...a.points,...b.points].map(p=>p.value),rawMin=values.length?values.reduce((min,x)=>Math.min(min,x),Infinity):null,rawMax=values.length?values.reduce((max,x)=>Math.max(max,x),-Infinity):null;
     const pad=rawMin!==null&&rawMax===rawMin?Math.max(1,Math.abs(rawMin)*.05):0;
-    const options={loadTypes:availableTypes,weights:unique([...typeA,...typeB].map(p=>p.weight)).sort((a,b)=>a-b),reps:unique([...typeA,...typeB].map(p=>p.reps)).sort((a,b)=>a-b),setIndexes:unique([...rawA,...rawB].flatMap(w=>array(w.sets).map((entry,index)=>validSet(entry)&&A.effectiveLoadType(w,exercise)===type?index+1:null)).filter(num)).sort((a,b)=>a-b)};
-    return {performance:{exerciseId:exercise?.id||null,exerciseName:exercise?.name||null,loadType:type,weight:fixedWeight,set:ordinal,reps:fixedReps,metric:mode,metricLabel:label,axisLabel,trendWindow:window,a,b,
+    const options={templates:[...templateMap].map(([id,name])=>({id,name})),loadTypes:availableTypes,weights:unique([...typeA,...typeB].map(p=>p.weight)).sort((a,b)=>a-b),reps:unique([...typeA,...typeB].map(p=>p.reps)).sort((a,b)=>a-b),setIndexes:unique([...rawA,...rawB].flatMap(w=>array(w.sets).map((entry,index)=>validSet(entry)&&A.effectiveLoadType(w,exercise)===type?index+1:null)).filter(num)).sort((a,b)=>a-b)};
+    return {performance:{exerciseId:exercise?.id||null,exerciseName:exercise?.name||null,loadType:type,templateId:chosenTemplate,weight:fixedWeight,set:ordinal,reps:fixedReps,metric:mode,metricLabel:label,axisLabel,trendWindow:window,a,b,
       comparison:{changePct,comparable,reason,reasonCode,absoluteChange:comparable?r.value-l.value:null},domain:{min:rawMin===null?null:Math.max(0,rawMin-pad),max:rawMax===null?null:rawMax+pad,rawMin,rawMax,xMin:1,xMax:Math.max(1,spanA.days,spanB.days)}},options};
   }
-  function compare({data={},phaseAId,phaseBId,a,b,exerciseId,loadType=null,weight=null,set='best',reps=null,metric='auto',trend=0,recoveryHistory=[],now=localToday()}={}){
+  function compare({data={},phaseAId,phaseBId,a,b,exerciseId,loadType=null,weight=null,set='best',reps=null,metric='auto',trend=0,templateId='all',recoveryHistory=[],now=localToday()}={}){
     now=validDate(now)?now:localToday();
     const byId=new Map(array(data.trainingPhases).filter(p=>p?.id).map(p=>[p.id,p]));
     const exerciseById=new Map(array(data.exercises).filter(e=>e?.id).map(e=>[e.id,e]));
     const phaseA=resolvePhase(a??phaseAId,byId),phaseB=resolvePhase(b??phaseBId,byId),spanA=effectiveSpan(phaseA,now),spanB=effectiveSpan(phaseB,now);
     const left=phaseSummary({data,phase:phaseA,span:spanA,exerciseById,recoveryHistory}),right=phaseSummary({data,phase:phaseB,span:spanB,exerciseById,recoveryHistory});
-    const {performance,options}=performanceSummary({data,exercise:exerciseById.get(exerciseId),spanA,spanB,loadType,weight,set,reps,metric,trend});
+    const {performance,options}=performanceSummary({data,exercise:exerciseById.get(exerciseId),spanA,spanB,loadType,weight,set,reps,metric,trend,templateId});
     const volumeRows=left.muscles.map((row,index)=>({group:row.group,a:{...row},b:{...right.muscles[index]},aSets:row.sets,bSets:right.muscles[index].sets,aRate:row.rate,bRate:right.muscles[index].rate,changeRate:num(row.rate)&&num(right.muscles[index].rate)?right.muscles[index].rate-row.rate:null}));
     return {a:left,b:right,performance,volumeRows,options};
   }

@@ -20,7 +20,13 @@
     return '<label class="pc-field"><span>'+esc(label)+'</span><select data-pc-field="'+id+'">'+options.map(([key,name])=>'<option value="'+esc(key)+'"'+(String(key)===String(selected)?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
   }
   function metricRow(c,name,av,bv){return '<tr><th scope="row">'+esc(name)+'</th><td>'+esc(av)+'</td><td>'+esc(bv)+'</td></tr>';}
-  function table(c,rows){return '<table class="pc-table"><thead><tr><th scope="col">'+title(c,'Mått','Metric')+'</th><th scope="col"><span class="pc-a">A</span></th><th scope="col"><span class="pc-b">B</span></th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';}
+  function phaseName(c,r,key){
+    const side=r?.[key],other=r?.[key==='a'?'b':'a'];
+    const name=side?.name||t(c,'Period','Phase')+' '+(key==='a'?'1':'2');
+    // Keep distinct labels even when a user has given two phases the same name.
+    return side?.name&&other?.name===side.name?name+' ('+(key==='a'?'1':'2')+')':name;
+  }
+  function table(c,rows,r){return '<table class="pc-table"><thead><tr><th scope="col">'+title(c,'Mått','Metric')+'</th><th scope="col"><span class="pc-a">'+esc(phaseName(c,r,'a'))+'</span></th><th scope="col"><span class="pc-b">'+esc(phaseName(c,r,'b'))+'</span></th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';}
   function empty(c,sv,en){return '<p class="pc-muted">'+title(c,sv,en)+'</p>';}
   function detail(c,s,key,label,summary,body,defaultOpen=false){
     const open=s.open.has(key)||(defaultOpen&&!s.closed.has(key));
@@ -42,14 +48,14 @@
     s[p+'Id']='';
     const from=s[p+'From'],to=s[p+'To'];
     if(!from||!to||from>to)return null;
-    return {id:'custom-'+p,name:t(c,'Anpassad period','Custom period'),startDate:from,endDate:to,from,to};
+    return {id:'custom-'+p,name:t(c,'Anpassad period','Custom period')+' '+(p==='a'?'1':'2'),startDate:from,endDate:to,from,to};
   }
   function periodFields(c,s,p,phase,effectivePeriod){
-    const saved=phaseList(c),caption=p==='a'?t(c,'Period A','Period A'):t(c,'Period B','Period B');
+    const saved=phaseList(c),caption=t(c,'Period','Phase')+' '+(p==='a'?'1':'2');
     const chosen=s[p+'Id']||'';
     const from=effectivePeriod?.from||phase?.startDate||phase?.from,to=effectivePeriod?.to||phase?.endDate||phase?.to||c.now;
     const effective=effectivePeriod?.future?t(c,'Ingen genomförd period ännu','No elapsed phase yet'):from&&to?date(c,from)+' – '+date(c,to):'–';
-    const phaseStatus=phase?.startDate>c.now?t(c,'Kommande','Upcoming'):phase&&!phase.endDate&&!phase.to?t(c,'Pågående','Ongoing'):'';
+    const phaseStatus=phase?.startDate>c.now?t(c,'Kommande','Upcoming'):effectivePeriod?.plannedEndDate>c.now||phase&&!phase.endDate&&!phase.to?t(c,'Pågående','Ongoing'):'';
     return '<fieldset class="pc-period"><legend class="pc-'+p+'">'+esc(caption)+'</legend>'+
       select(c,p+'Id',t(c,'Träningsperiod','Training phase'),[['',t(c,'Anpassade datum','Custom dates')],...saved.map(x=>[x.id,x.name])],chosen)+
       (!chosen?'<div class="pc-fields">'+['From','To'].map(key=>'<label class="pc-field"><span>'+title(c,key==='From'?'Från':'Till',key)+'</span><input type="date" data-pc-field="'+p+key+'" value="'+esc(s[p+key])+'"></label>').join('')+'</div>':'')+
@@ -59,16 +65,23 @@
   const loadLabel=(c,load)=>({external:t(c,'Extern vikt','External weight'),bodyweight:t(c,'Kroppsvikt / extra vikt','Bodyweight / added weight'),assisted:t(c,'Assistans','Assistance'),unknown:t(c,'Ej angiven belastningstyp','Unspecified load type')})[load]||'–';
   function raw(c,p){
     if(!p||!finite(p.weight)||!finite(p.reps))return '–';
-    return value(c,p.weight,' kg',2)+' × '+num(c,p.reps,0)+' '+t(c,p.reps===1?'rep':'reps',p.reps===1?'rep':'reps')+
-      (p.loadType==='assisted'?' '+t(c,'assistans','assistance'):p.loadType==='bodyweight'?' '+t(c,'extra','added'):'');
+    if(p.loadType==='bodyweight'&&p.weight===0)return num(c,p.reps,0)+' reps · '+t(c,'KV','BW');
+    return value(c,p.weight,' kg',2)+(p.loadType==='assisted'?' '+t(c,'assistans','assistance'):p.loadType==='bodyweight'?' '+t(c,'extra','added'):'')+' × '+num(c,p.reps,0);
   }
-  function performanceCard(c,p,key){
-    const r=p?.representative||p?.last;
-    return '<div class="pc-perf-card"><span class="pc-'+key+'">'+title(c,key==='a'?'Period A':'Period B',key==='a'?'Period A':'Period B')+'</span><strong>'+esc(raw(c,r))+'</strong><small>'+esc(r?.date?date(c,r.date):t(c,'Ingen loggning','No logs'))+'</small><small>'+esc(num(c,p?.count||0,0)+(finite(p?.eligibleCount)?'/'+num(c,p.eligibleCount,0):'')+' '+t(c,p?.count===1?'loggning':'loggningar',p?.count===1?'log':'logs'))+'</small></div>';
+  const realDelta=(c,n,metric)=>!finite(n)?'–':(n>0?'+':n<0?'−':'')+num(c,Math.abs(n),2)+(metric==='weight'?' kg':' '+t(c,Math.abs(n)===1?'rep':'reps',Math.abs(n)===1?'rep':'reps'));
+  function performanceCard(c,r,p,key){
+    const name=phaseName(c,r,key),first=p?.first,last=p?.last,n=p?.count||0;
+    const valid=n>=2&&r.performance.loadType!=='unknown';
+    const delta=valid?realDelta(c,last.value-first.value,r.performance.metric):'–';
+    const actual=(caption,x)=>'<div class="pc-actual"><small>'+esc(caption)+'</small><strong>'+esc(raw(c,x))+'</strong>'+(x?'<small>'+esc(date(c,x.date)+(finite(x.rir)?' · RIR '+num(c,x.rir):''))+'</small>':'')+'</div>';
+    return '<div class="pc-perf-card"><strong class="pc-phase-name pc-'+key+'">'+esc(name)+'</strong><span class="pc-delta">'+esc(delta)+'</span><small>'+labelPointCount(c,n)+'</small>'+
+      (n?actual(n===1?t(c,'Enda matchning','Only match'):t(c,'Första matchning','First match'),first)+(n>1?actual(t(c,'Senaste matchning','Latest match'),last):''):'<p class="pc-muted">'+title(c,'Inga matchande set','No matching sets')+'</p>')+
+      '<small class="pc-coverage">'+num(c,n,0)+' / '+num(c,p?.eligibleCount||0,0)+' '+title(c,'matchande loggningar','matching logs')+'</small></div>';
   }
+  function labelPointCount(c,n){return n>1?title(c,'Utveckling i fasen','Change within phase'):title(c,'Otillräckligt för trend','Not enough for trend');}
   function seriesGraph(c,r){
     const p=r.performance||{},a=(p.a?.plotPoints||p.a?.points||[]).filter(x=>finite(x.value)),b=(p.b?.plotPoints||p.b?.points||[]).filter(x=>finite(x.value));
-    if(!a.length&&!b.length)return '';
+    if((!a.length&&!b.length)||p.loadType==='unknown')return empty(c,'Ingen jämförbar graf för urvalet.','No comparable chart for this selection.');
     // A and B share both axes. Days are relative to each phase's start; no points are imputed.
     const all=[...a,...b],W=320,H=152,L=43,R=9,T=10,B=25;
     let min=finite(p.domain?.min)?p.domain.min:Math.min(...all.map(x=>x.value)),max=finite(p.domain?.max)?p.domain.max:Math.max(...all.map(x=>x.value));
@@ -82,57 +95,66 @@
       return '<g class="pc-line-'+key+'">'+(ps.length>1?'<polyline points="'+ps.map(([x,y])=>x.toFixed(2)+','+y.toFixed(2)).join(' ')+'" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"'+(key==='a'?' stroke-dasharray="4 3"':'')+'/>':'')+ps.map(([x,y])=>'<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="2.8" fill="currentColor"/>').join('')+'</g>';
     }
     const grid=[max,(min+max)/2,min].map(n=>{const y=T+(max-n)/(max-min)*(H-T-B);return '<path d="M'+L+' '+y+'H'+(W-R)+'" stroke="#343a2e" stroke-dasharray="3 4"/><text x="'+(L-5)+'" y="'+y+'" text-anchor="end" dominant-baseline="middle">'+esc(num(c,n,1))+'</text>';}).join('');
-    return '<div class="pc-chart"><p class="pc-chart-title">'+esc(p.axisLabel||p.metricLabel||t(c,'Registrerad prestation','Recorded performance'))+'</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+title(c,'Registrerade set i båda perioderna på gemensam skala','Recorded sets in both periods on a shared scale')+'">'+grid+line(a,r.a,'a')+line(b,r.b,'b')+'<text x="'+L+'" y="'+(H-5)+'" text-anchor="start">'+title(c,'Start','Start')+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end">'+esc(num(c,span+1,0)+' '+t(c,'dagar','days'))+'</text></svg><p class="pc-legend"><span class="pc-a"><i></i> A</span><span class="pc-b"><i></i> B</span><span>'+title(c,'Dagar sedan periodstart','Days since phase start')+'</span></p></div>';
+    return '<div class="pc-chart"><p class="pc-chart-title">'+esc(p.axisLabel||p.metricLabel||t(c,'Registrerad prestation','Recorded performance'))+'</p><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+title(c,'Registrerade set i båda perioderna på gemensam skala','Recorded sets in both periods on a shared scale')+'">'+grid+line(a,r.a,'a')+line(b,r.b,'b')+'<text x="'+L+'" y="'+(H-5)+'" text-anchor="start">'+title(c,'Start','Start')+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end">'+esc(num(c,span+1,0)+' '+t(c,'dagar','days'))+'</text></svg><p class="pc-legend"><span class="pc-a"><i></i> '+esc(phaseName(c,r,'a'))+'</span><span class="pc-b"><i></i> '+esc(phaseName(c,r,'b'))+'</span><span>'+title(c,'Dagar sedan periodstart','Days since phase start')+'</span></p></div>';
   }
   function performance(c,s,r){
     const exercises=[...(c.data.exercises||[])].sort((a,b)=>a.name.localeCompare(b.name,c.locale));
-    const query=s.query.trim().toLocaleLowerCase(c.locale);
-    const matches=exercises.filter(x=>!query||x.name.toLocaleLowerCase(c.locale).includes(query));
-    const shown=matches.slice(0,100);
-    const selected=exercises.find(x=>x.id===s.exerciseId);
-    if(selected&&!shown.some(x=>x.id===selected.id))shown.unshift(selected);
-    let controls='<label class="pc-field"><span>'+title(c,'Sök övning','Search exercise')+'</span><input type="search" data-pc-field="query" value="'+esc(s.query)+'" placeholder="'+title(c,'Sök…','Search…')+'"></label>'+
-      select(c,'exerciseId',t(c,'Övning','Exercise'),[['',t(c,'Välj övning','Choose exercise')],...shown.map(x=>[x.id,x.name])],s.exerciseId);
-    if(matches.length>100)controls+=empty(c,'Visar de första 100 övningarna. Sök för fler.','Showing the first 100 exercises. Search to find more.');
-    if(query&&!matches.length)controls+=empty(c,'Ingen övning matchar sökningen.','No exercise matches your search.');
-    const options=r?.options||{},loadTypes=options.loadTypes||[],weights=options.weights||[],reps=options.reps||[],p=r?.performance||{};
-    const effectiveLoad=s.loadType||p.loadType;
-    const loadOptions=loadTypes.map(x=>typeof x==='string'?x:x.value??x.loadType).filter(Boolean);
-    const numericOptions=arr=>[...new Set(arr.map(x=>typeof x==='number'?x:x.value??x.weight??x.reps).filter(finite))].sort((a,b)=>a-b);
-    controls+='<div class="pc-fields">'+select(c,'set',t(c,'Seturval','Set selection'),[['1',t(c,'Första setet','First set')],['best',t(c,'Bästa set','Best set')]],s.set)+
-      select(c,'reps',t(c,'Repsantal','Rep count'),[['',t(c,'Alla repsantal','Any rep count')],...numericOptions(reps).map(x=>[x,num(c,x,0)+' reps'])],s.reps)+'</div>';
-    let advanced='';
-    if(loadOptions.length>1||loadOptions.length===1)advanced+=select(c,'loadType',t(c,'Belastningstyp','Load type'),[['',t(c,'Automatiskt','Automatic')],...loadOptions.map(x=>[x,loadLabel(c,x)])],s.loadType);
-    if(['bodyweight','assisted'].includes(effectiveLoad)||numericOptions(weights).length)advanced+=select(c,'weight',t(c,'Specifik vikt','Specific weight'),[['',t(c,'Automatiskt','Automatic')],...numericOptions(weights).map(x=>[x,value(c,x,' kg',2)])],s.weight);
-    advanced+=select(c,'metric',t(c,'Mätvärde','Metric'),[['auto',t(c,'Automatiskt','Automatic')],['performance',t(c,'Prestationsindex','Performance index')],['weight',t(c,'Vikt vid samma reps','Weight at same reps')],['reps',t(c,'Reps vid samma vikt','Reps at same load')]],s.metric);
-    controls+=detail(c,s,'advanced',t(c,'Fler filter','More filters'),[s.loadType?loadLabel(c,s.loadType):'',s.weight!==''?value(c,Number(s.weight),' kg',2):'',s.metric!=='auto'?t(c,'Eget mätvärde','Custom metric'):''].filter(Boolean).join(' · '),()=>advanced);
-    if(!r||!selected)return controls+empty(c,'Välj en övning för att jämföra prestation.','Choose an exercise to compare performance.');
-    const comp=p.comparison||{},change=comp.comparable?signed(c,comp.changePct,' %'):'–';
-    const effectiveFilters=[p.loadType?loadLabel(c,p.loadType):'',finite(p.weight)?value(c,p.weight,' kg',2):'',finite(p.reps)?num(c,p.reps,0)+' reps':''].filter(Boolean).join(' · ');
-    return controls+(effectiveFilters?'<p class="pc-muted">'+title(c,'Jämförbart urval','Comparable selection')+': '+esc(effectiveFilters)+'</p>':'')+'<div class="pc-perf-grid">'+performanceCard(c,p.a,'a')+performanceCard(c,p.b,'b')+'</div>'+
-      '<div class="pc-change"><strong>'+esc(change)+'</strong><span>'+title(c,'Förändring A → B','Change A → B')+(p.metricLabel?' · '+esc(p.metricLabel):'')+'</span></div>'+
-      (comp.reason?'<p class="pc-muted">'+esc(comp.reason)+'</p>':'')+
-      seriesGraph(c,r)+empty(c,'Värdena visar loggade set, inte uppmätt styrka. A → B jämför periodernas senaste jämförbara set.','Values are logged sets, not measured strength. A → B compares the last comparable set in each period.');
+    const query=s.query.trim().toLocaleLowerCase(c.locale),matches=exercises.filter(x=>!query||x.name.toLocaleLowerCase(c.locale).includes(query));
+    const selected=exercises.find(x=>x.id===s.exerciseId),p=r.performance||{},options=r.options||{};
+    const shown=matches.slice(0,s.exerciseLimit||PAGE);
+    const toggle='<button type="button" class="ghost pc-exercise-toggle" data-pc-action="exercise" aria-expanded="'+!!s.exercisePicker+'"><span>'+esc(selected?.name||t(c,'Välj övning','Choose exercise'))+'</span>'+down()+'</button>';
+    const picker=s.exercisePicker?'<div class="pc-picker"><label class="pc-field"><span>'+title(c,'Sök övning','Search exercise')+'</span><input type="search" data-pc-field="query" value="'+esc(s.query)+'" placeholder="'+title(c,'Sök…','Search…')+'"></label>'+
+      (shown.length?'<div class="pc-exercise-options">'+shown.map(e=>'<button type="button" class="ghost" data-pc-exercise="'+esc(e.id)+'" aria-pressed="'+(e.id===s.exerciseId)+'">'+esc(e.name)+'</button>').join('')+'</div>':empty(c,'Inga övningar matchar.','No matching exercises.'))+
+      (matches.length>shown.length?'<button type="button" class="ghost pc-more" data-pc-action="more">'+title(c,'Visa fler','Show more')+'</button>':'')+'</div>':'';
+    const nameFor=id=>id==='none'?t(c,'Utan mall','No template'):id?c.data.templates?.find(x=>x.id===id)?.name||(options.templates?.find(x=>x.id===id)?.name!==id?options.templates?.find(x=>x.id===id)?.name:null)||t(c,'Tidigare passmall','Historical template'):t(c,'Alla mallar','All templates');
+    const availableTemplates=new Set((options.templates||[]).map(x=>x.id));if(!['auto','all'].includes(s.template))availableTemplates.add(s.template);
+    const templateOptions=[['auto',t(c,'Auto – samma mall','Auto – same template')],['all',t(c,'Alla mallar','All templates')],...[...availableTemplates].map(id=>[id,nameFor(id)])];
+    const numericOptions=(arr,selectedValue)=>[...new Set([...(arr||[]),...(selectedValue!==''&&finite(Number(selectedValue))?[Number(selectedValue)]:[])])].sort((a,b)=>a-b);
+    const loadOptions=[['',t(c,'Automatiskt','Automatic')],...['external','bodyweight','assisted','unknown'].filter(x=>options.loadTypes?.includes(x)||s.loadType===x).map(x=>[x,loadLabel(c,x)])];
+    const isRepType=['bodyweight','assisted'].includes(p.loadType),mode=isRepType?'reps':s.metric;
+    const setOptions=[['best',t(c,'Bästa matchande set','Best matching set')],...Array.from(new Set([1,...(options.setIndexes||[]),...(s.set==='best'?[]:[Number(s.set)])])).sort((a,b)=>a-b).map(n=>[n,'Set '+n])];
+    const setLabel=s.set==='best'?t(c,'Bästa set','Best set'):'Set '+s.set;
+    const effectiveTarget=p.metric==='weight'&&finite(p.reps)?num(c,p.reps,0)+' reps':p.metric==='reps'&&finite(p.weight)?value(c,p.weight,' kg',2):t(c,'Ingen matchning','No match');
+    const filterSummary=[setLabel,effectiveTarget,loadLabel(c,p.loadType),nameFor(p.templateId)].join(' · ');
+    const filters=()=>select(c,'metric',t(c,'Jämförelsemetod','Comparison method'),[...(isRepType?[]:[['weight',t(c,'Samma reps – jämför vikt','Same reps – compare weight')]]),['reps',t(c,'Samma vikt – jämför reps','Same load – compare reps')]],mode)+
+      '<div class="pc-fields">'+(mode==='weight'?select(c,'reps',t(c,'Repsantal','Rep count'),[['',t(c,'Auto – gemensamt','Auto – shared')],...numericOptions(options.reps,s.reps).map(n=>[n,num(c,n,0)+' reps'])],s.reps):select(c,'weight',t(c,'Registrerad belastning','Recorded load'),[['',t(c,'Auto – gemensamt','Auto – shared')],...numericOptions(options.weights,s.weight).map(n=>[n,value(c,n,' kg',2)])],s.weight))+select(c,'set',t(c,'Seturval','Set selection'),setOptions,s.set)+'</div>'+
+      select(c,'loadType',t(c,'Belastningstyp','Load type'),loadOptions,s.loadType)+select(c,'template',t(c,'Passmall','Workout template'),templateOptions,s.template)+
+      (isRepType?empty(c,'Kroppsvikt och assistans jämför reps vid exakt samma registrerade belastning.','Bodyweight and assistance compare reps at the exact same recorded load.'):'');
+    const head='<h3>'+title(c,'Prestationsutveckling','Performance development')+'</h3>'+toggle+picker+
+      detail(c,s,'advanced',t(c,'Filter','Filters'),filterSummary,filters);
+    if(!selected)return head+empty(c,'Välj en övning för att jämföra prestation.','Choose an exercise to compare performance.');
+    const comp=p.comparison||{},valid=comp.comparable&&p.loadType!=='unknown';
+    const lastDelta=valid?realDelta(c,comp.absoluteChange,p.metric):'–';
+    const actual='<div class="pc-perf-grid">'+performanceCard(c,r,p.a,'a')+performanceCard(c,r,p.b,'b')+'</div>'+
+      '<div class="pc-comparison"><strong>'+title(c,'Senaste matchade','Latest matched')+': '+esc(lastDelta)+'</strong><small>'+esc(phaseName(c,r,'b')+' '+t(c,'mot','vs')+' '+phaseName(c,r,'a'))+'</small></div>';
+    const notes=(p.loadType==='unknown'?empty(c,'Belastningstyp saknas. Ingen direkt jämförelse.','Load type is unspecified. No direct comparison.'):comp.reasonCode==='missing'?empty(c,'Det saknas matchande set i en av faserna. Ändra filtret om du vill.','Matching sets are missing in one phase. Change the filter if needed.'):'')+
+      (s.template==='all'?empty(c,'Alla mallar ingår; olika träningsupplägg kan påverka resultatet.','All templates are included; training protocols may differ.'):'');
+    return head+actual+notes+detail(c,s,'graph',t(c,'Visa graf','Show chart'),'',()=>seriesGraph(c,r))+
+      detail(c,s,'method',t(c,'Så jämförs prestation','How performance is compared'),'',()=>empty(c,'Samma övning, belastningstyp och valt seturval: jämför vid exakt samma reps eller registrerade vikt. Första och sista matchningen ligger i respektive fas. RIR är faktisk kontext när loggat; skillnader är inte en styrkepoäng. Täckningen avser loggningar med vald mall, belastningstyp och seturval.','Same exercise, load type and selected set: compare at the exact same reps or recorded load. First and last matches are within each phase. RIR is recorded context, not a strength score. Coverage is logs matching the selected template, load type and set selection.'));
   }
   const noData=(c,n,test)=>test?num(c,n):'–';
   function volume(c,r){
     const a=r.a,b=r.b;
     const muscles=(r.volumeRows||[]).filter(row=>row.aSets||row.bSets);
-    const muscleTable=muscles.length?'<h4>'+title(c,'Arbetsset / vecka per muskelgrupp','Working sets / week per muscle group')+'</h4>'+table(c,muscles.map(row=>metricRow(c,c.muscleLabel?.(row.group)||row.group,num(c,row.aRate),num(c,row.bRate)))):'';
+    const unknownA=a.unknownMuscleSets,unknownB=b.unknownMuscleSets;
+    const rows=muscles.map(row=>metricRow(c,c.muscleLabel?.(row.group)||row.group,num(c,row.aRate),num(c,row.bRate)));
+    if(unknownA||unknownB)rows.push(metricRow(c,t(c,'Ej angivet','Unspecified'),num(c,a.weeks?unknownA/a.weeks:null),num(c,b.weeks?unknownB/b.weeks:null)));
+    const muscleTable=rows.length?'<h4>'+title(c,'Arbetsset / vecka per muskelgrupp','Working sets / week by muscle')+'</h4>'+table(c,rows,r):'';
     const oldData=muscles.some(row=>row.a?.legacySets||row.b?.legacySets);
-    return table(c,[metricRow(c,t(c,'Arbetsset','Working sets'),num(c,a.sets,0),num(c,b.sets,0)),metricRow(c,t(c,'Set / vecka','Sets / week'),num(c,a.setRate),num(c,b.setRate)),metricRow(c,t(c,'Pass','Workouts'),num(c,a.workouts,0),num(c,b.workouts,0)),metricRow(c,t(c,'Pass / vecka','Workouts / week'),num(c,a.workoutRate),num(c,b.workoutRate))])+muscleTable+empty(c,'Veckosnitt tar hänsyn till periodernas olika längd.','Weekly averages account for differences in phase length.')+(oldData?empty(c,'Äldre loggar utan sparad muskelgrupp använder övningens nuvarande primära grupp.','Older logs without a saved muscle group use the exercise’s current primary group.'):'');
+    return table(c,[metricRow(c,t(c,'Arbetsset totalt','Total working sets'),num(c,a.sets,0),num(c,b.sets,0)),metricRow(c,t(c,'Pass','Workouts'),num(c,a.workouts,0),num(c,b.workouts,0)),metricRow(c,t(c,'Pass / vecka','Workouts / week'),num(c,a.workoutRate),num(c,b.workoutRate))],r)+muscleTable+
+      empty(c,'Veckosnitt tar hänsyn till periodernas olika längd.','Weekly averages account for differences in phase length.')+(oldData?empty(c,'Äldre loggar utan sparad muskelgrupp använder övningens nuvarande primära grupp.','Older logs without a saved muscle group use the exercise’s current primary group.'):'');
   }
-  function weight(c,r){
-    const a=r.a.bodyweight||{},b=r.b.bodyweight||{};
-    const row=(name,av,bv,digits=2)=>metricRow(c,name,value(c,av,' kg',digits),value(c,bv,' kg',digits));
-    const delta=n=>finite(n)?(n>0?'+':'')+num(c,n,2)+' kg':'–';
-    return table(c,[row(t(c,'Snitt','Average'),a.avg,b.avg),row(t(c,'Första','First'),a.first?.weight??a.first,b.first?.weight??b.first,20),row(t(c,'Senaste','Latest'),a.last?.weight??a.last,b.last?.weight??b.last,20),metricRow(c,t(c,'Förändring','Change'),delta(a.change),delta(b.change)),metricRow(c,t(c,'Mätningar','Measurements'),num(c,a.count||0,0),num(c,b.count||0,0))]);
+  function compactContext(c,r){
+    const a=r.a,b=r.b;
+    const weight=side=>{const x=side.bodyweight;if(!x?.count)return '–';const exact=p=>value(c,p?.weight,' kg',20);return (x.count===1?exact(x.first):num(c,x.first.weight,20)+' → '+exact(x.last))+'\n'+(finite(x.change)?realDelta(c,x.change,'weight')+' · ':'')+num(c,x.count,0)+' '+t(c,x.count===1?'mätning':'mätningar',x.count===1?'measurement':'measurements');};
+    const cardio=side=>side.cardio?.count?value(c,side.cardio.minutesPerWeek,' min',0):'–';
+    return table(c,[metricRow(c,t(c,'Arbetsset / vecka','Working sets / week'),num(c,a.setRate),num(c,b.setRate)),metricRow(c,t(c,'Kroppsvikt\nFörsta → sista','Body weight\nFirst → last'),weight(a),weight(b)),metricRow(c,t(c,'Cardio / vecka','Cardio / week'),cardio(a),cardio(b))],r);
   }
   const activityLabel=(c,a)=>a?.customName||({treadmill_walk:t(c,'Gång på löpband','Treadmill walk'),treadmill_run:t(c,'Löpning på löpband','Treadmill run'),bike:t(c,'Cykel','Bike'),stair_climber:t(c,'Trappmaskin','Stair climber'),elliptical:t(c,'Crosstrainer','Elliptical'),rower:t(c,'Roddmaskin','Rower'),outdoor_walk:t(c,'Promenad utomhus','Outdoor walk'),outdoor_run:t(c,'Löpning utomhus','Outdoor run'),other:t(c,'Annat','Other')})[a?.activity]||a?.activity||'–';
   function cardio(c,r){
     const a=r.a.cardio||{},b=r.b.cardio||{};
-    let rows=[metricRow(c,t(c,'Minuter','Minutes'),a.count?num(c,a.minutes):'–',b.count?num(c,b.minutes):'–'),metricRow(c,t(c,'Min / vecka','Min / week'),a.count?num(c,a.minutesPerWeek):'–',b.count?num(c,b.minutesPerWeek):'–'),metricRow(c,t(c,'Loggningar','Logs'),num(c,a.count||0,0),num(c,b.count||0,0))];
-    let html=table(c,rows);
+    let rows=[metricRow(c,t(c,'Minuter totalt','Total minutes'),a.count?num(c,a.minutes,0):'–',b.count?num(c,b.minutes,0):'–'),metricRow(c,t(c,'Loggningar','Logs'),num(c,a.count,0),num(c,b.count,0))];
+    let html=table(c,rows,r);
     const am=new Map((a.activities||[]).map(x=>[x.key,x])),bm=new Map((b.activities||[]).map(x=>[x.key,x]));
     for(const key of new Set([...am.keys(),...bm.keys()])){
       const aa=am.get(key),bb=bm.get(key);
@@ -144,22 +166,25 @@
         const show=m=>m?.count?value(c,m[kind],unit)+(m.count?' ('+num(c,m.count,0)+')':''):'–';
         stats.push(metricRow(c,t(c,sv,en),show(ma),show(mb)));
       }
-      html+='<h4>'+esc(activityLabel(c,aa||bb))+'</h4>'+table(c,stats);
+      html+='<h4>'+esc(activityLabel(c,aa||bb))+'</h4>'+table(c,stats,r);
     }
     return html+empty(c,'Endast manuellt loggade konditionspass. Inställningar jämförs för samma aktivitet; parentes visar antal registrerade värden.','Manually logged cardio only. Settings are compared for the same activity; parentheses show recorded value counts.');
   }
   const recoveryLabels={sleepMinutes:['Sömn','Sleep',' min'],sleepScore:['Sömnpoäng','Sleep score',''],restingHeartRate:['Vilopuls','Resting HR',' bpm'],restingHr:['Vilopuls','Resting HR',' bpm'],hrv:['HRV','HRV',' ms'],hrvMs:['HRV','HRV',' ms'],stress:['Stress','Stress',''],steps:['Steg','Steps',''],bodyBattery:['Body Battery','Body Battery','']};
   function recovery(c,r){
     const a=r.a.recovery?.metrics||{},b=r.b.recovery?.metrics||{},rows=[];
-    for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
-      const info=recoveryLabels[key];if(!info)continue;
-      const show=(m,phase)=>m?.count?value(c,m.avg,info[2])+' ('+num(c,m.count,0)+'/'+num(c,phase.days,0)+' '+t(c,'dagar','days')+')':'–';
+    const keys=['sleepMinutes','hrv','restingHr','sleepScore','steps','bodyBattery','stress'];
+    for(const key of keys){
+      const info=recoveryLabels[key];if(!info||!a[key]?.count&&!b[key]?.count)continue;
+      const show=(m,phase)=>{if(!m?.count)return '–';const mins=Math.round(m.avg);
+        const val=key==='sleepMinutes'?Math.floor(mins/60)+' h '+(mins%60)+' min':value(c,m.avg,info[2],1);
+        return val+'\n'+num(c,m.count,0)+'/'+num(c,phase.days,0)+' '+t(c,'dagar','days');};
       rows.push(metricRow(c,t(c,info[0],info[1]),show(a[key],r.a),show(b[key],r.b)));
     }
     const lack=side=>!Object.values(side.recovery?.metrics||{}).some(m=>m?.count);
-    return (rows.length?table(c,rows):'')+
-      (lack(r.a)?empty(c,'Period A: Ingen lokal återhämtningshistorik.','Period A: No local recovery history.'):'')+
-      (lack(r.b)?empty(c,'Period B: Ingen lokal återhämtningshistorik.','Period B: No local recovery history.'):'')+
+    return (rows.length?table(c,rows,r):'')+
+      (lack(r.a)?'<p class="pc-muted">'+esc(phaseName(c,r,'a')+': '+t(c,'Ingen lokal återhämtningshistorik.','No local recovery history.'))+'</p>':'')+
+      (lack(r.b)?'<p class="pc-muted">'+esc(phaseName(c,r,'b')+': '+t(c,'Ingen lokal återhämtningshistorik.','No local recovery history.'))+'</p>':'')+
       empty(c,'Endast lokalt sparade dagsvärden. Täckning visas som antal dagar med värde / perioddagar. HRV kan avse Garmins rullande snitt; steg och Body Battery kan avse en del av dagen. Inga slutsatser om orsak eller hälsa.','Only locally saved daily snapshots. Coverage is days with recorded values / phase days. HRV may be Garmin’s rolling average; steps and Body Battery may represent part of a day. No conclusions about causes or health.');
   }
   function comments(c,s,r){
@@ -170,42 +195,60 @@
     const onPage=rows.filter(x=>pageDates.has(x.date));const subPages=Math.max(1,Math.ceil(onPage.length/PAGE));
     s.commentEntryPage=Math.min(subPages-1,Math.max(0,s.commentEntryPage||0));
     const pagination=(count,index,dimension)=>count<=1?'':'<div class="pc-pager"><button type="button" class="ghost" data-pc-comment="'+dimension+':-1" aria-label="'+title(c,'Föregående','Previous')+'"'+(index===0?' disabled':'')+'>'+previous()+'</button><span>'+num(c,index+1,0)+' / '+num(c,count,0)+'</span><button type="button" class="ghost" data-pc-comment="'+dimension+':1" aria-label="'+title(c,'Nästa','Next')+'"'+(index+1===count?' disabled':'')+'>'+next()+'</button></div>';
-    return '<div class="pc-comments">'+onPage.slice(s.commentEntryPage*PAGE,(s.commentEntryPage+1)*PAGE).map(x=>'<article><small class="pc-'+x.period+'">'+esc(t(c,'Period','Period')+' '+x.period.toUpperCase()+' · '+date(c,x.date))+'</small><strong>'+esc(x.exerciseName||t(c,'Övning','Exercise'))+'</strong>'+(x.templateName?'<small>'+esc(x.templateName)+'</small>':'')+'<p>'+esc(x.note)+'</p></article>').join('')+'</div>'+
+    return '<div class="pc-comments">'+onPage.slice(s.commentEntryPage*PAGE,(s.commentEntryPage+1)*PAGE).map(x=>'<article><small class="pc-'+x.period+'">'+esc(phaseName(c,r,x.period)+' · '+date(c,x.date))+'</small><strong>'+esc(x.exerciseName||t(c,'Övning','Exercise'))+'</strong>'+(x.templateId&&x.templateName?'<small>'+esc(x.templateName)+'</small>':'')+'<p>'+esc(x.note)+'</p></article>').join('')+'</div>'+
       pagination(subPages,s.commentEntryPage,'entry')+pagination(pages,s.commentPage,'date');
   }
   function compute(c,s,a,b){
     const engine=root.GymloggTrainingPeriods;
     if(!engine?.compare||!a||!b)return null;
-    return engine.compare({data:c.data,a,b,phaseAId:s.aId||undefined,phaseBId:s.bId||undefined,exerciseId:s.exerciseId,loadType:s.loadType||null,weight:s.weight===''?null:Number(s.weight),set:s.set==='best'?'best':Number(s.set),reps:s.reps===''?null:Number(s.reps),metric:s.metric,recoveryHistory:c.recoveryHistory||[],now:c.now});
+    const signature=JSON.stringify([a,b,s.exerciseId,s.loadType,s.template,s.weight,s.set,s.reps,s.metric,c.now]);
+    if(s.cache?.signature===signature)return s.cache.result;
+    const result=engine.compare({data:c.data,a,b,phaseAId:s.aId||undefined,phaseBId:s.bId||undefined,exerciseId:s.exerciseId,templateId:s.template,loadType:s.loadType||null,weight:s.weight!==''?Number(s.weight):null,set:s.set==='best'?'best':Number(s.set),reps:s.reps!==''?Number(s.reps):null,metric:s.metric,recoveryHistory:c.recoveryHistory||[],now:c.now});
+    s.cache={signature,result};return result;
+  }
+  function phaseCard(c,r,key){
+    const side=r[key],phase=side.phase||{},ongoing=side.ongoing||side.plannedEndDate>c.now;
+    const span=side.future?date(c,side.from):side.days?(side.from.slice(0,4)===side.to.slice(0,4)?short(c,side.from):date(c,side.from))+' – '+date(c,side.to):'–';
+    return '<div class="pc-phase-card"><strong class="pc-'+key+'">'+esc(phaseName(c,r,key))+'</strong><small>'+esc(span)+'</small><small>'+esc(side.future?t(c,'Kommande','Upcoming'):num(c,side.days,0)+' '+t(c,'dagar','days')+(ongoing?' · '+t(c,'Pågående','Ongoing'):''))+'</small></div>';
+  }
+  function chooseInitialExercise(c,s,a,b){
+    if((c.data.exercises||[]).some(e=>e.id===s.exerciseId))return;
+    const engine=root.GymloggTrainingPeriods,sa=engine.effectiveSpan(a,c.now),sb=engine.effectiveSpan(b,c.now),left=new Set(),right=new Set();
+    for(const w of c.data.workouts||[]){
+      if(!w.sets?.some(set=>Number.isFinite(set.weight)&&set.reps>0))continue;
+      if(sa.days&&w.date>=sa.from&&w.date<=sa.to)left.add(w.exerciseId);
+      if(sb.days&&w.date>=sb.from&&w.date<=sb.to)right.add(w.exerciseId);
+    }
+    const sorted=[...(c.data.exercises||[])].sort((x,y)=>x.name.localeCompare(y.name,c.locale));
+    s.exerciseId=(sorted.find(e=>left.has(e.id)&&right.has(e.id))||sorted.find(e=>left.has(e.id)||right.has(e.id))||sorted[0])?.id||'';
   }
   function build(c,s){
     defaults(c,s);
     const a=resolvePeriod(c,s,'a'),b=resolvePeriod(c,s,'b');
     const fields=(r)=>'<div class="pc-periods">'+periodFields(c,s,'a',a,r?.a)+periodFields(c,s,'b',b,r?.b)+'</div>';
-    if(!a||!b)return fields()+empty(c,'Välj giltiga datumintervall.','Choose valid date ranges.');
-    const validExercise=(c.data.exercises||[]).some(e=>e.id===s.exerciseId);
-    if(!validExercise)s.exerciseId=(c.data.exercises||[])[0]?.id||'';
+    if(!a||!b){s.open.add('periods');return '<section class="pc-surface">'+detail(c,s,'periods',t(c,'Ändra perioder','Change phases'),'',()=>fields(null))+empty(c,'Välj giltiga datumintervall.','Choose valid date ranges.')+'</section>';}
+    chooseInitialExercise(c,s,a,b);
     const r=compute(c,s,a,b);
     if(!r||!r.a||!r.b)return fields()+empty(c,'Periodjämförelsen kunde inte laddas.','Period comparison could not be loaded.');
-    const sum=(x,y)=>'A: '+x+' · B: '+y;
-    const rate=(side,field)=>num(c,side[field]);
-    const avg=(side)=>value(c,side.bodyweight?.avg,' kg',2);
-    const minutes=(side)=>side.cardio?.count?value(c,side.cardio.minutesPerWeek,' '+t(c,'min/vecka','min/week')):'–';
-    const countRecovery=side=>side.recovery?.dateCount??0;
+    const overlap=r.a.days&&r.b.days&&r.a.from<=r.b.to&&r.b.from<=r.a.to;
     const n=(r.a.comments||[]).length+(r.b.comments||[]).length;
-    return fields(r)+
-      detail(c,s,'performance',t(c,'Prestanda','Performance'),'',()=>performance(c,s,r),true)+
-      detail(c,s,'volume',t(c,'Träningsvolym','Training volume'),sum(rate(r.a,'setRate'),rate(r.b,'setRate'))+' '+t(c,'set/vecka','sets/week'),()=>volume(c,r))+
-      detail(c,s,'weight',t(c,'Kroppsvikt','Body weight'),sum(avg(r.a),avg(r.b)),()=>weight(c,r))+
-      detail(c,s,'cardio','Cardio',sum(minutes(r.a),minutes(r.b)),()=>cardio(c,r))+
-      detail(c,s,'recovery',t(c,'Återhämtning','Recovery'),sum(countRecovery(r.a)+'/'+r.a.days,countRecovery(r.b)+'/'+r.b.days)+' '+t(c,'dagar med data','days with data'),()=>recovery(c,r))+
-      (n?detail(c,s,'comments',t(c,'Kommentarer','Comments'),num(c,n,0)+' '+t(c,n===1?'kommentar':'kommentarer',n===1?'comment':'comments'),()=>comments(c,s,r)):'');
+    const hasRecovery=[r.a,r.b].some(side=>Object.values(side.recovery?.metrics||{}).some(m=>m.count));
+    const hasCardio=r.a.cardio?.count||r.b.cardio?.count;
+    return '<section class="pc-surface pc-phase-surface"><div class="pc-phase-grid">'+phaseCard(c,r,'a')+phaseCard(c,r,'b')+'</div>'+
+      (overlap?'<p class="pc-warning">'+title(c,'Perioderna överlappar; samma loggningar kan ingå i båda.','Phases overlap; the same logs may be included in both.')+'</p>':'')+
+      detail(c,s,'periods',t(c,'Ändra perioder','Change phases'),'',()=>fields(r))+'</section>'+
+      '<section class="pc-surface pc-performance">'+performance(c,s,r)+'</section>'+
+      '<section class="pc-surface pc-context"><h3>'+title(c,'Träningskontext','Training context')+'</h3>'+compactContext(c,r)+
+      detail(c,s,'volume',t(c,'Träningsvolym','Training volume'),'',()=>volume(c,r))+
+      detail(c,s,'cardio',t(c,'Cardio','Cardio'),hasCardio?'':t(c,'Inga loggningar','No logs'),()=>cardio(c,r))+
+      detail(c,s,'recovery',t(c,'Återhämtning','Recovery'),hasRecovery?'Garmin':t(c,'Ingen lokal data','No local data'),()=>recovery(c,r))+
+      (n?detail(c,s,'comments',t(c,'Passkommentarer','Workout comments')+' ('+num(c,n,0)+')','',()=>comments(c,s,r)):'')+'</section>';
   }
   function render(host,ctx){
     if(!host)return;
     let s=states.get(host);
-    if(!s){s={aId:'',bId:'',aFrom:'',aTo:'',bFrom:'',bTo:'',exerciseId:'',query:'',set:'best',reps:'',metric:'auto',loadType:'',weight:'',open:new Set(),closed:new Set(),commentPage:0,commentEntryPage:0};states.set(host,s);}
-    s.ctx=ctx;
+    if(!s){s={aId:'',bId:'',aFrom:'',aTo:'',bFrom:'',bTo:'',exerciseId:'',query:'',set:'1',reps:'',metric:'weight',loadType:'',weight:'',template:'auto',exercisePicker:false,exerciseLimit:PAGE,open:new Set(),closed:new Set(),commentPage:0,commentEntryPage:0};states.set(host,s);}
+    s.ctx=ctx;s.cache=null;
     const redraw=(preserveField=false)=>{
       const active=preserveField&&host.contains(document.activeElement)?document.activeElement:null;
       const field=active?.dataset?.pcField;
@@ -226,16 +269,20 @@
           if(!el.value&&old){s[prefix+'From']=old.startDate||old.from;s[prefix+'To']=old.endDate||old.to||s.ctx.now;}
         }
         s[f]=el.value;
-        if(f==='exerciseId'){s.loadType='';s.weight='';s.reps='';}
-        if(f==='loadType'){s.weight='';s.reps='';}
-        if(/^[ab](Id|From|To)$/.test(f)){s.commentPage=0;s.commentEntryPage=0;s.loadType='';s.weight='';s.reps='';}
+        if(f==='exerciseId'){s.loadType='';s.weight='';s.reps='';s.template='auto';}
+        if(f==='loadType'||f==='template'||f==='metric'||f==='set'){s.weight='';s.reps='';}
+        if(f==='loadType'&&['bodyweight','assisted'].includes(el.value))s.metric='reps';
+        if(/^[ab](Id|From|To)$/.test(f)){s.commentPage=0;s.commentEntryPage=0;s.loadType='';s.weight='';s.reps='';s.template='auto';}
         s.redraw();
       });
       host.addEventListener('input',ev=>{
         const el=ev.target;if(el.dataset?.pcField!=='query')return;
-        s.query=el.value;clearTimeout(s.timer);s.timer=setTimeout(()=>{if(host.isConnected&&host.getClientRects().length)s.redraw(true);},120);
+        s.query=el.value;s.exerciseLimit=PAGE;clearTimeout(s.timer);s.timer=setTimeout(()=>{if(host.isConnected&&host.getClientRects().length)s.redraw(true);},120);
       });
       host.addEventListener('click',ev=>{
+        const ex=ev.target.closest?.('[data-pc-exercise]'),action=ev.target.closest?.('[data-pc-action]');
+        if(ex){s.exerciseId=ex.dataset.pcExercise;s.exercisePicker=false;s.query='';s.exerciseLimit=PAGE;s.loadType='';s.weight='';s.reps='';s.template='auto';s.metric='weight';s.set='1';s.redraw();host.querySelector('[data-pc-action="exercise"]')?.focus({preventScroll:true});return;}
+        if(action){if(action.dataset.pcAction==='exercise'){s.exercisePicker=!s.exercisePicker;s.query='';s.exerciseLimit=PAGE;}else if(action.dataset.pcAction==='more')s.exerciseLimit+=PAGE;s.redraw();return;}
         const page=ev.target.closest?.('[data-pc-comment]');if(!page)return;
         const [dimension,delta]=page.dataset.pcComment.split(':');
         if(dimension==='date'){s.commentPage+=Number(delta);s.commentEntryPage=0;}else{s.commentEntryPage+=Number(delta);}s.redraw();
@@ -245,7 +292,7 @@
       // freshly inserted open panels, and keep heavy nested sections lazy.
       host.addEventListener('toggle',ev=>{
         const panel=ev.target,key=panel.dataset?.pcPanel;if(!key||!host.contains(panel))return;
-        const known=s.open.has(key)||(key==='performance'&&!s.closed.has(key));
+        const known=s.open.has(key);
         if(panel.open===known)return;
         if(panel.open){s.open.add(key);s.closed.delete(key);}else{s.open.delete(key);s.closed.add(key);}
         s.redraw();

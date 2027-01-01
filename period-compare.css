@@ -70,3 +70,49 @@
 #analysisContent>.phase2-section-link{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:67px;padding:12px;cursor:pointer;min-width:0;text-align:left;text-decoration:none!important;color:inherit!important}
 #analysisContent>.phase2-section-link:focus-visible,#periodCompareView .period-compare-back:focus-visible{outline:2px solid #b7ef45;outline-offset:-2px}
 @media(max-width:340px){#analysisContent>.phase2-section-link{padding:10px;gap:7px}}
+
+/* v148: readable phase cards and actual comparable results first. */
+:is(#analysisContent,#periodCompareView) .pc .pc-surface{
+  display:grid;gap:10px;min-width:0;background:#141613;border:1px solid #2b3127;border-radius:14px;padding:13px 12px
+}
+:is(#analysisContent,#periodCompareView) .pc .pc-surface h3{margin:0;font-size:16px;line-height:1.3;font-weight:680}
+:is(#analysisContent,#periodCompareView) .pc .pc-phase-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-phase-card{display:grid;gap:4px;padding:10px;background:#1a1e17;border-radius:10px;min-width:0;align-content:start;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-phase-card strong{font-size:14px;font-weight:700;line-height:1.3}
+:is(#analysisContent,#periodCompareView) .pc .pc-phase-card small{font-size:11px;color:#aab1a2;line-height:1.4}
+:is(#analysisContent,#periodCompareView) .pc .pc-warning{margin:0;padding:8px;border-radius:8px;background:#25261b;color:#e4cda0;font-size:12px;line-height:1.45}
+:is(#analysisContent,#periodCompareView) .pc .pc-surface .pc-panel{background:transparent;border:0;border-top:1px solid #30362a;border-radius:0;overflow:visible}
+:is(#analysisContent,#periodCompareView) .pc .pc-surface .pc-panel>summary{min-height:44px;padding:7px 0}
+:is(#analysisContent,#periodCompareView) .pc .pc-surface .pc-panel-body{border:0;padding:0 0 8px;display:grid;gap:8px}
+:is(#analysisContent,#periodCompareView) .pc .pc-surface .pc-panel:not([open]) .pc-panel-body{display:none}
+:is(#analysisContent,#periodCompareView) .pc .pc-exercise-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;text-align:left;padding:9px 10px;font-size:15px;font-weight:650;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-exercise-toggle>span{min-width:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-exercise-toggle[aria-expanded=true]>svg{rotate:180deg}
+:is(#analysisContent,#periodCompareView) .pc .pc-picker{display:grid;gap:7px;min-width:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-exercise-options{display:grid;gap:4px;max-height:300px;overflow:auto;overscroll-behavior:contain}
+:is(#analysisContent,#periodCompareView) .pc .pc-exercise-options button{min-height:44px;text-align:left;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-exercise-options button[aria-pressed=true]{color:#b7ef45;border-color:#657d3d}
+:is(#analysisContent,#periodCompareView) .pc .pc-more{min-height:44px}
+:is(#analysisContent,#periodCompareView) .pc .pc-performance [data-pc-panel="advanced"]{border:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-grid{gap:8px}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card{gap:7px;background:#1a1e17;border:0;border-radius:10px;padding:10px}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card .pc-phase-name{font-size:14px;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-perf-card>.pc-delta{font-size:26px;font-weight:730;line-height:1.15;letter-spacing:-.7px;font-variant-numeric:tabular-nums;color:#f1f3eb}
+:is(#analysisContent,#periodCompareView) .pc .pc-actual{display:grid;gap:2px;min-width:0}
+:is(#analysisContent,#periodCompareView) .pc .pc-actual strong{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-actual small{font-size:11px;line-height:1.4}
+:is(#analysisContent,#periodCompareView) .pc .pc-coverage{padding-top:7px;border-top:1px solid #343a2e;font-size:11px!important;align-self:end}
+:is(#analysisContent,#periodCompareView) .pc .pc-comparison{display:grid;gap:3px;padding:5px 0;overflow-wrap:anywhere}
+:is(#analysisContent,#periodCompareView) .pc .pc-comparison strong{font-size:13px;line-height:1.4}
+:is(#analysisContent,#periodCompareView) .pc .pc-comparison small{font-size:12px;color:#aab1a2}
+:is(#analysisContent,#periodCompareView) .pc .pc-table{table-layout:fixed;width:100%}
+:is(#analysisContent,#periodCompareView) .pc .pc-table th:first-child{width:37%}
+:is(#analysisContent,#periodCompareView) .pc .pc-table :is(th,td){white-space:pre-line;overflow-wrap:anywhere;line-height:1.4}
+:is(#analysisContent,#periodCompareView) .pc .pc-table th .pc-a,:is(#analysisContent,#periodCompareView) .pc .pc-table th .pc-b{font-size:11px}
+:is(#analysisContent,#periodCompareView) .pc .pc-context h4{margin:8px 0 1px;font-size:13px}
+:is(#analysisContent,#periodCompareView) .pc .pc-chart svg{height:auto;max-height:175px}
+@media(max-width:370px){
+  :is(#analysisContent,#periodCompareView) .pc .pc-surface{padding:10px}
+  :is(#analysisContent,#periodCompareView) .pc .pc-perf-card,:is(#analysisContent,#periodCompareView) .pc .pc-phase-card{padding:8px}
+  :is(#analysisContent,#periodCompareView) .pc .pc-actual strong{font-size:13px}
+}
