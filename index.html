@@ -14,36 +14,36 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=155">
-  <link rel="stylesheet" href="mobile.css?v=155">
-  <link rel="stylesheet" href="auth.css?v=155">
-  <link rel="stylesheet" href="language.css?v=155">
-  <script src="i18n.js?v=155" defer></script>
-  <script src="analysis-engine.js?v=155" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=155">
-  <link rel="stylesheet" href="phase2-details.css?v=155">
-  <link rel="stylesheet" href="phase2-volume.css?v=155">
-  <script src="analysis-phase2-engine.js?v=155" defer></script>
-  <script src="phase2-details.js?v=155" defer></script>
-  <script src="phase2-volume.js?v=155" defer></script>
-  <script src="analysis-overview.js?v=155" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=155">
-  <link rel="stylesheet" href="training-phases.css?v=155">
-  <script src="training-phases.js?v=155" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=155">
-  <link rel="stylesheet" href="period-compare.css?v=155">
-  <script src="training-period-engine.js?v=155" defer></script>
-  <script src="period-compare.js?v=155" defer></script>
-  <script src="cardio.js?v=155" defer></script>
-  <link rel="stylesheet" href="template-cardio.css?v=155">
-  <script src="template-cardio.js?v=155" defer></script>
-  <link rel="stylesheet" href="cardio-plans.css?v=155">
-  <script src="cardio-plans.js?v=155" defer></script>
-  <link rel="stylesheet" href="actions.css?v=155">
-  <link rel="stylesheet" href="body-weight.css?v=155">
-  <script src="body-weight-engine.js?v=155" defer></script>
-  <link rel="stylesheet" href="exercise-polish.css?v=155">
-  <script src="app.js?v=155" defer></script>
+  <link rel="stylesheet" href="styles.css?v=156">
+  <link rel="stylesheet" href="mobile.css?v=156">
+  <link rel="stylesheet" href="auth.css?v=156">
+  <link rel="stylesheet" href="language.css?v=156">
+  <script src="i18n.js?v=156" defer></script>
+  <script src="analysis-engine.js?v=156" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=156">
+  <link rel="stylesheet" href="phase2-details.css?v=156">
+  <link rel="stylesheet" href="phase2-volume.css?v=156">
+  <script src="analysis-phase2-engine.js?v=156" defer></script>
+  <script src="phase2-details.js?v=156" defer></script>
+  <script src="phase2-volume.js?v=156" defer></script>
+  <script src="analysis-overview.js?v=156" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=156">
+  <link rel="stylesheet" href="training-phases.css?v=156">
+  <script src="training-phases.js?v=156" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=156">
+  <link rel="stylesheet" href="period-compare.css?v=156">
+  <script src="training-period-engine.js?v=156" defer></script>
+  <script src="period-compare.js?v=156" defer></script>
+  <script src="cardio.js?v=156" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=156">
+  <script src="template-cardio.js?v=156" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=156">
+  <script src="cardio-plans.js?v=156" defer></script>
+  <link rel="stylesheet" href="actions.css?v=156">
+  <link rel="stylesheet" href="body-weight.css?v=156">
+  <script src="body-weight-engine.js?v=156" defer></script>
+  <link rel="stylesheet" href="exercise-polish.css?v=156">
+  <script src="app.js?v=156" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -864,7 +864,11 @@
 
   <div id="editExerciseBackdrop" class="modal-backdrop edit-exercise-backdrop" hidden>
     <div id="editExerciseDialog" class="modal-dialog edit-exercise-dialog" role="dialog" aria-modal="true" aria-labelledby="editExerciseHeading">
-      <h2 id="editExerciseHeading" tabindex="-1"><!--i18n:Edit exercise-->Redigera övning</h2>
+      <div class="exercise-editor-heading">
+        <h2 id="editExerciseHeading" tabindex="-1"><!--i18n:Edit exercise-->Redigera övning</h2>
+        <button id="editExerciseDuplicate" class="ghost btn-ghost" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span><!--i18n:Duplicate-->Duplicera</span></button>
+      </div>
+      <p id="editExerciseCopyHint" class="muted" hidden></p>
       <form id="editExerciseForm" class="edit-exercise-form">
         <div class="field">
           <label for="editExerciseName"><!--i18n:Name-->Namn</label>
@@ -947,7 +951,11 @@
 
   <div id="templateEditorBackdrop" class="modal-backdrop template-editor-backdrop" hidden>
     <div id="templateEditorDialog" class="modal-dialog template-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="templateEditorTitle">
-      <h2 id="templateEditorTitle" tabindex="-1"><!--i18n:New template-->Ny mall</h2>
+      <div class="template-editor-heading-row">
+        <h2 id="templateEditorTitle" tabindex="-1"><!--i18n:New template-->Ny mall</h2>
+        <button id="templateDuplicateBtn" type="button" class="ghost btn-ghost" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span><!--i18n:Duplicate-->Duplicera</span></button>
+      </div>
+      <p class="muted" id="templateCopyHint" hidden><!--i18n:Exercises, order and set counts are copied. Choose training days and cardio separately.-->Övningar, ordning och setantal kopieras. Välj träningsdagar och cardio separat.</p>
       <form id="templateEditorForm" class="template-editor-form">
         <div class="field">
           <label for="templateName"><!--i18n:Template name-->Mallnamn</label>
@@ -959,7 +967,25 @@
           <small><!--i18n:Shown first on Home on these days. Saved on this device.-->Visas först på Hem de här dagarna. Sparas på den här enheten.</small>
         </fieldset>
         <div class="template-selected-wrap">
-          <h3><!--i18n:Selected exercises-->Valda övningar</h3>
+          <div class="template-editor-heading-row">
+            <h3><!--i18n:Selected exercises-->Valda övningar</h3>
+            <button type="button" id="templateNewExerciseBtn" class="ghost" aria-expanded="false" aria-controls="templateDraftExercisePanel"><!--i18n:+ New exercise-->+ Ny övning</button>
+          </div>
+          <section id="templateDraftExercisePanel" class="template-draft-exercise-panel" hidden aria-labelledby="templateDraftExerciseTitle">
+            <h4 id="templateDraftExerciseTitle" tabindex="-1"><!--i18n:New exercise in template-->Ny övning i mallen</h4>
+            <p class="muted"><!--i18n:Saved when you save the template.-->Sparas när du sparar mallen.</p>
+            <div class="field"><label for="templateDraftExerciseName"><!--i18n:Exercise name-->Övningsnamn</label><input id="templateDraftExerciseName" type="text" maxlength="200" autocomplete="off" placeholder="T.ex. Kabelrodd" data-en-placeholder="E.g. cable row"></div>
+            <div class="field"><label for="templateDraftExerciseMuscle"><!--i18n:Muscle group-->Muskelgrupp</label><select id="templateDraftExerciseMuscle"></select></div>
+            <details id="templateDraftExerciseOptions">
+              <summary><span><!--i18n:Focus, load and weight step-->Fokus, belastning och viktsteg</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+              <div class="field"><label for="templateDraftExerciseRegion"><!--i18n:Primary focus (optional)-->Primärt fokus (valfritt)</label><select id="templateDraftExerciseRegion"></select></div>
+              <div class="field"><label for="templateDraftExerciseLoad"><!--i18n:Load type (optional)-->Belastningstyp (valfritt)</label><select id="templateDraftExerciseLoad">
+                <option value="unknown"><!--i18n:Not specified-->Ej angiven</option><option value="external"><!--i18n:External weight-->Extern vikt</option><option value="bodyweight"><!--i18n:Body weight / extra weight-->Kroppsvikt / extra vikt</option><option value="assisted"><!--i18n:Assisted exercise-->Assisterad övning</option>
+              </select></div>
+              <div class="field"><label for="templateDraftExerciseWeightStep"><!--i18n:Weight step (kg, optional)-->Viktsteg (kg, valfritt)</label><input id="templateDraftExerciseWeightStep" type="text" inputmode="decimal" autocomplete="off" placeholder="2,5" data-en-placeholder="2.5"></div>
+            </details>
+            <div class="template-draft-exercise-actions"><button type="button" id="templateDraftExerciseCancel" class="ghost btn-ghost"><!--i18n:Cancel-->Avbryt</button><button type="button" id="templateDraftExerciseAdd" class="primary"><!--i18n:Add to template-->Lägg till i mallen</button></div>
+          </section>
           <p class="template-set-help"><!--i18n:Optional: choose the number of sets. Auto uses the last workout (otherwise 3 sets). Stored per device.-->Valfritt: välj antal set. Auto använder senaste passet (annars 3 set). Sätts per enhet.</p>
           <div id="templateSelectedList" class="template-selected-list"></div>
         </div>

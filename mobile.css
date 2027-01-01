@@ -912,3 +912,33 @@ body #quickLogDialog #quickLogForm .modal-actions>#toast{grid-column:1/-1}
   body #quickLogDialog #quickLogForm #quickLogSets .compact-set-value :is(.weight,.reps){font-size:14px!important}
   body #quickLogDialog #quickLogForm #quickLogSets .set-options-toggle{font-size:11px!important;gap:0}
 }
+
+/* Template authoring: local draft panel and independent template copy. */
+body #templateEditorDialog .template-editor-heading-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+body #templateEditorDialog .template-editor-heading-row :is(h2,h3){margin:0;min-width:0;overflow-wrap:anywhere}
+body #templateEditorDialog :is(#templateDuplicateBtn,#templateNewExerciseBtn){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:8px 11px;flex-shrink:0;white-space:normal;text-align:center}
+body #templateEditorDialog #templateDuplicateBtn svg{display:block;width:17px;height:17px;flex:0 0 17px}
+body #templateEditorDialog :is(#templateDuplicateBtn,#templateNewExerciseBtn,#templateCopyHint,#templateDraftExercisePanel)[hidden]{display:none!important}
+body #templateEditorDialog #templateCopyHint{margin-top:0;font-size:12px}
+body #templateEditorDialog .template-draft-exercise-panel{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid rgba(183,239,69,.25);border-radius:14px;background:#1a1e16;min-width:0}
+body #templateEditorDialog .template-draft-exercise-panel h4{margin:0;font-size:16px}
+body #templateEditorDialog .template-draft-exercise-panel p{margin:0;font-size:12px}
+body #templateEditorDialog .template-draft-exercise-panel .field{margin:0;min-width:0}
+body #templateEditorDialog .template-draft-exercise-panel :is(input[type=text],select){width:100%;min-width:0}
+body #templateEditorDialog #templateDraftExerciseOptions{min-width:0}
+body #templateEditorDialog #templateDraftExerciseOptions>summary{min-height:var(--gl-touch);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;cursor:pointer;line-height:20px;font-size:13px;font-weight:600;white-space:normal;overflow-wrap:anywhere;list-style:none;border:1px solid var(--gl-line-strong);border-radius:var(--gl-radius-compact);background:var(--gl-panel)}
+body #templateEditorDialog #templateDraftExerciseOptions>summary::-webkit-details-marker{display:none}
+body #templateEditorDialog #templateDraftExerciseOptions>summary svg{display:block;width:16px!important;height:16px!important;flex:0 0 16px;color:var(--gl-muted)}
+body #templateEditorDialog #templateDraftExerciseOptions[open]>summary svg{transform:rotate(180deg)}
+body #templateEditorDialog #templateDraftExerciseOptions[open]>.field{margin-top:10px}
+body #templateEditorDialog .template-draft-exercise-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:8px}
+body #templateEditorDialog .template-draft-exercise-actions>button{min-height:44px;min-width:0;padding:8px;white-space:normal;line-height:1.2}
+
+
+/* Exercise duplication is a non-destructive editor action. */
+body #editExerciseDialog .exercise-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+body #editExerciseDialog .exercise-editor-heading h2{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+body #editExerciseDialog #editExerciseDuplicate{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:6px;min-height:44px;min-width:44px;padding:8px 10px;white-space:nowrap;font-size:12px}
+body #editExerciseDialog #editExerciseDuplicate svg{width:16px;height:16px;flex:0 0 16px}
+body #editExerciseDialog #editExerciseCopyHint{font-size:12px;line-height:1.45;margin:5px 0 12px}
+body #editExerciseDialog :is(#editExerciseDuplicate,#editExerciseCopyHint)[hidden]{display:none!important}

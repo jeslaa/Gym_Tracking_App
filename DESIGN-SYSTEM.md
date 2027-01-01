@@ -94,3 +94,6 @@ Confirm successful local persistence, never a mere tap. Keep the existing draft-
 
 ### Individual weight steps (2.2)
 The optional weight step in the exercise editor uses the existing form control and locale-specific decimal placeholder. Blank uses 2.5 kg. The same direct 44px +/- controls apply the exercise's value; manual weight input and saved history are never rounded by the steppers. No added controls in the logging flow. The configured increment is account-synced exercise metadata, not a workout set or recommended progression.
+
+### Template authoring and duplication (2.5)
+Use the existing editor header for the secondary (ghost) Duplicate action, and a tinted supportive + New exercise action in the selected-exercise section. The inline exercise form is a draft within the template and its Add action is the only active primary control until closed; the template save/cancel buttons are temporarily disabled. New exercises enter the library only with a successful template save. Copies get distinct IDs, no workout history; template copies preserve ordered exercise references and local set targets, not schedules or cardio associations by default. Exercise copies preserve form metadata and the permanent note without changing the source. Keep all normal touch targets 44px and focus on headings, not inputs.

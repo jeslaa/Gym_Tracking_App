@@ -124,6 +124,7 @@
 @layer gymlogg-actions {
   body :is(#templateRunView,#quickLogDialog) [data-log-clock-toggle]:not([aria-pressed=true]),
   body #quickLogDialog #quickAddSetBtn,
+  body #templateEditorDialog #templateNewExerciseBtn,
   body #templateRunView #templateAddSwapExerciseBtn,
   body #templateRunView .template-run-item:not(.next) [data-template-log-id]:not(.btn-edit) {
     background:var(--btn-support-bg)!important;
