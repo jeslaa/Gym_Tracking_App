@@ -7,13 +7,13 @@
  * not navigation cards, tabs, steppers, favorites, or pressed-state selectors.
  */
 :root {
-  --btn-primary: #b7ef45;
-  --btn-primary-text: #18210b;
-  --btn-primary-border: #b7ef45;
-  --btn-edit: #90b7ff;
+  --btn-primary: var(--gl-primary);
+  --btn-primary-text: var(--gl-primary-text);
+  --btn-primary-border: var(--gl-primary);
+  --btn-edit: var(--gl-edit);
   --btn-edit-bg: rgb(144 183 255 / 12%);
   --btn-edit-border: rgb(144 183 255 / 42%);
-  --btn-danger: #ff9d8a;
+  --btn-danger: var(--gl-danger);
   --btn-danger-bg: rgb(255 157 138 / 10%);
   --btn-danger-border: rgb(255 157 138 / 35%);
   --btn-ghost: #c5cbbe;
@@ -34,8 +34,8 @@
     color: var(--btn-primary-text) !important;
     background: var(--btn-primary) !important;
     border: 1px solid var(--btn-primary-border) !important;
-    min-height: 44px !important;
-    min-width: 44px !important;
+    min-height: var(--gl-touch) !important;
+    min-width: var(--gl-touch) !important;
   }
   /* Neutral view links, cancel/close. Keep the existing layout/radii. */
   :is(button,a,summary):is(.btn-ghost,
@@ -51,8 +51,8 @@
     color: var(--btn-ghost) !important;
     background: var(--btn-ghost-bg) !important;
     border: 1px solid var(--btn-ghost-border) !important;
-    min-height: 44px !important;
-    min-width: 44px !important;
+    min-height: var(--gl-touch) !important;
+    min-width: var(--gl-touch) !important;
   }
   /* Edit wins over the primary alias for the active workout's saved draft. */
   :is(button,a,summary):is(.btn-edit,#editExerciseBtn,[data-edit-template-id],
@@ -62,8 +62,8 @@
     color: var(--btn-edit) !important;
     background: var(--btn-edit-bg) !important;
     border: 1px solid var(--btn-edit-border) !important;
-    min-height: 44px !important;
-    min-width: 44px !important;
+    min-height: var(--gl-touch) !important;
+    min-width: var(--gl-touch) !important;
   }
   /* Destructive actions, including new phase/cardio controls. No hover needed. */
   :is(button,a,summary):is(.btn-danger,.danger,.remove-set-btn,.delete-exercise-btn,
@@ -76,8 +76,8 @@
     color: var(--btn-danger) !important;
     background: var(--btn-danger-bg) !important;
     border: 1px solid var(--btn-danger-border) !important;
-    min-height: 44px !important;
-    min-width: 44px !important;
+    min-height: var(--gl-touch) !important;
+    min-width: var(--gl-touch) !important;
   }
 
   /* Semantic colors also apply to icons with older explicit color rules. */

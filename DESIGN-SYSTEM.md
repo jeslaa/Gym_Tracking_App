@@ -1,0 +1,75 @@
+# Gymlogg design system — roadmap 1.1
+
+Gymlogg is a mobile-first tool for serious strength training: **advanced analytics, effortless tracking**. Preserve the existing dark identity and do not redesign a view just to make its CSS uniform. The UI is Swedish and English. New components use the same semantic design primitives, not another palette or duplicated style layer.
+
+## Single source of truth
+
+- `styles.css`, first `:root`: the `--gl-*` design primitives. Each has one global definition. Existing `--bg`, `--panel`, `--lime`, `--radius` and other aliases still resolve to their original effective values; do not make a new global theme or change an alias locally. Historic component rules stay in their current order until their own visual regression is checked.
+- `actions.css`: semantic action classes (`btn-primary`, `btn-edit`, `btn-danger`, `btn-ghost`) and their `--btn-*` text, background and border tokens. Legacy selector mappings are retained. Apply a class in markup when adding a button, not CSS that matches translated text. Keep this layer's precedence over old `!important` rules.
+- `mobile.css` and feature-specific CSS: existing responsive/component geometry. Intentional tints, chart series, Garmin metric colors, state colors and different radius tiers are retained. Do not copy a feature-specific color to a global action. The component-level `.p2v` values are intentionally scoped; use `--gl-*` for the global palette.
+
+## Palette
+
+| Role | Token | Value | Use |
+|---|---|---|---|
+| Background | `--gl-bg` | `#090a09` | App canvas |
+| Panel | `--gl-panel` | `#141613` | Flat card, dialog, overview |
+| Inset | `--gl-inset` | `#1a1d17` | Inputs and inset sections |
+| Border | `--gl-line` | `#282b24` | Panel divider |
+| Strong border | `--gl-line-strong` | `#34382e` | Visible boundary |
+| Text | `--gl-text` | `#f3f5ef` | Title and actual numeric result |
+| Muted | `--gl-muted` | `#a2a79c` | Secondary labels/metadata |
+| Faint | `--gl-faint` | `#777e6f` | Nonessential hint, not primary text |
+| Primary | `--gl-primary` | `#b7ef45` | Start, log, add, save; active selection |
+| Primary text | `--gl-primary-text` | `#18210b` | On lime |
+| Edit | `--gl-edit` | `#90b7ff` | Edit/pen, with blue tint |
+| Danger | `--gl-danger` | `#ff9d8a` | Delete/remove, with danger tint on mobile |
+
+Use the action tokens rather than raw palette values for buttons. Ghost uses its existing neutral `--btn-ghost-*` palette. Blue is an edit action or explicit chart series, not a second primary action. Red is a destructive action or a clearly identified analytical delta; it must not portray measured weight or recovery as intrinsically bad. Lime is not a coating on every control. Avoid shadows/glow; the existing subtle canvas/hero gradients remain.
+
+## Typography and density
+
+Default reference font is the existing system/Inter/Roboto stack. Preserve the approved exercise and graph hierarchy. `--gl-font-title` 25 px, `--gl-font-section` 17 px, `--gl-font-body` 14 px, `--gl-font-secondary` 12 px and `--gl-font-meta` 11 px; `--gl-font-input` 16 px for normal editable numeric inputs. Specific hero/metric typography can be larger if it improves reading. Labels and metadata must be visible, not all caps unless an existing short set label/eyebrow. Use tabular numerals for measurable results, allow long user names and translated copy to wrap. Never introduce a new UI text at 9–10 px. Tiny SVG axis labels require individual legibility checks and are not a reason to shrink all text.
+
+## Spacing and corners
+
+The existing mobile gutter is `--gl-gutter` 18 px, normal section gap `--gl-gap` 12 px. Use the existing 4/6/8/10/12/14/16/18 spacing scale where appropriate. Radius follows visual hierarchy, not one universal roundness:
+
+- `--gl-radius-panel` 18: hero/large panel.
+- `--gl-radius-card` 14: list card, disclosure, compact panel.
+- `--gl-radius-action` 13: normal action button.
+- `--gl-radius-field` 12: input, search, segmented control.
+- `--gl-radius-icon` 11: icon plate.
+- `--gl-radius-compact` 10: compact controls, stepper, timer.
+- `--gl-radius-pill` 20 or truly circular/pill (50%/999px) when shape warrants it. A circle is square, not merely rounded.
+
+Do not change existing, approved sizes just because the written scale offers an alternative. New cards are flat, one thin border, grouping via spacing. Do not nest cards with repeated titles or duplicate metrics.
+
+## Component contracts
+
+| Component | Contract |
+|---|---|
+| Primary action | `btn-primary`, visible lime fill and dark text. Aim for one main action in each local task. Standard control `--gl-control` 48 px, never below `--gl-touch` 44 px when interactive. |
+| Edit action | `btn-edit`, blue text and subtle tinted background/border. Edit icons use the same color. |
+| Destructive action | `btn-danger`, visible red immediately, not hover-only. Confirmation/undo behaviors are data logic, not CSS. |
+| Cancel/close/secondary action | `btn-ghost`, neutral visible fill/border, same target size. Do not style navigation tabs as destructive/primary actions. |
+| Buttons/icons | 44×44 px minimum target for an independent action. Icon plates and decorative chevrons may be smaller inside a larger action. Grid-centered symmetric SVG with explicit `width`, `height`, `flex`, `display:block`, `margin:0`, `fill:none`, `stroke:currentColor` where appropriate. Preserve icon artwork and open/closed rotation. |
+| Forms | Visible labels, dark inset fields, consistent focus/invalid styles, `inputmode="decimal"` or `numeric` as appropriate. No autofocus that opens the phone keyboard. Optional data stays optional. |
+| Disclosure/navigation | Whole header or row is the actionable target; use actual semantic expanded/current state plus centered chevron, not color alone. Compact overview, deeper page for extensive data (no extra navigation if unnecessary). |
+| Cards/graphs | Show the essential observed value first, period/context/coverage next. Existing approved graphs keep their format, legend and selection; use raw values and explicitly label derived measurements. Do not assign a chart color an action meaning. |
+| Dialog/toast | Stable title and action order, keyboard focus returns to trigger; respect reduced motion. Show saved/undone status without covering the next critical action. Do not introduce data-handling changes in a design PR. |
+
+## Known exceptions and staged roadmap work
+
+The v149 mobile set logging has legacy 26–40 px horizontal stepper targets, 42 px height and 33 px RIR selector; its row layout also takes ~213 px per set. **Do not force 44 px across this grid with a blanket selector**: at 320 px it would overflow or overlap. Solve it with a separately approved prototype in 1.2/2.1, then verify actual hit rectangles in 1.3. We are deliberately not changing the result checkmark, draft semantics or rounding/weight logic in a styling task. Older CSS overrides are not globally deleted; migrate them incrementally with evidence that their removal is equivalent. The set-progress and rest disclosures and any small historical navigation controls are part of the full 1.3 mobile matrix. No new UI or new content in 1.1.
+
+## Verification checklist for every subsequent component
+
+1. Check current main and the existing component; use shared tokens and semantic classes, no label matching or new global override.
+2. Test SV/EN at 320/360/390/430 px with short/long user text, empty and populated data; no unexpected horizontal scroll, clipping, overlap or auto-open keyboard. Inspect actual geometry, not only declared CSS; check chevrons and icon alignment.
+3. For major changes, present prototype before editing. Preserve original graph and statistics where approved. Do not add information without a decision it enables.
+4. Test data and existing behavior unchanged, version/cache bump for client changes, push via PR with required CI, verify actual deployed assets. No direct push to main, no schema/secrets or paid dependencies in a design task.
+
+### 1.1 scope record
+
+Consolidated the eight unconditional `:root` rules into one effective theme, with legacy variables preserved; exposed stable palette, typography, spacing, radius and touch/control primitives; connected semantic action colors and repeated exact palette values in the shared styles and mobile CSS. Feature-specific stylesheets remain byte-for-byte unchanged in this phase; their existing literal values still match the approved palette and can be migrated when each component is worked on. No geometry value or color changed intentionally. No application logic changed except the cache/app version. `.github/ci/design-system-ui.cjs` protects the root contract and visible action semantics. The full physical mobile test and any larger layout correction belong to 1.2–1.3.
