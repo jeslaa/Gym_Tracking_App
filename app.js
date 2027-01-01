@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='145';
+  const APP_VERSION='146';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2116,23 +2116,27 @@
     return t(`${formatWeightRepsChange(points[0], points[points.length - 1])} sedan start`,`${formatWeightRepsChange(points[0], points[points.length - 1])} since start`);
   }
 
-  function exerciseCardHtml(exercise, { showMuscle = true, canReorder = false, showLogDropdown = false } = {}) {
-    const workouts = exerciseWorkouts(exercise.id);
-    const latest = workouts[0] || null;
+  function exerciseCardHtml(exercise, { canReorder = false, showLogDropdown = false } = {}) {
+    const latest = latestWorkout(exercise.id);
     const active = exercise.id === data.selectedExerciseId;
-    const lastText = latest ? formatSets(latest) : t("Inga pass ännu","No workouts yet");
+    const setCount = latest?.sets?.length || 0;
+    const loadType = latest ? analysisLoadType(latest) : null;
+    const preview = setCount ? latest.sets.slice(0,2).map(set => {
+      if(loadType==='bodyweight' && set.weight===0) return set.reps+' reps '+t('KV','BW');
+      const qualifier=loadType==='assisted'?t(' assistans',' assistance'):loadType==='bodyweight'?t(' extra',' added'):'';
+      return formatKg(set.weight)+qualifier+' × '+set.reps;
+    }).join(' · ') : t("Inga pass ännu","No workouts yet");
+    const more = setCount>2 ? ' +'+(setCount-2)+' '+t('set',setCount===3?'set':'sets') : '';
     return `
-        <article class="exercise-item exercise-card${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}" data-exercise-card-id="${escapeHtml(exercise.id)}"${canReorder ? t(" data-can-reorder=\"true\" title=\"Håll ned och dra för att rangordna\""," data-can-reorder=\"true\" title=\"Press and drag to reorder\"") : ''}>
+        <article class="exercise-item exercise-card exercise-compact-row${active ? ' active' : ''}${exercise.favorite ? ' is-favorite' : ''}" data-exercise-card-id="${escapeHtml(exercise.id)}"${canReorder ? t(' data-can-reorder="true" title="Håll ned och dra för att rangordna"',' data-can-reorder="true" title="Press and drag to reorder"') : ''}>
           <button type="button" class="exercise-select" data-select-id="${escapeHtml(exercise.id)}" aria-pressed="${active}" aria-label="${t("Öppna","Open")} ${escapeHtml(exercise.name)}${canReorder ? t(". Håll ned och dra för att rangordna",". Press and drag to reorder") : ''}">
-            <span class="exercise-icon-box" aria-hidden="true"><svg class="exercise-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg></span>
             <span class="exercise-main exercise-card-main">
-              <strong class="exercise-name truncate" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
-              <span class="exercise-last truncate">${escapeHtml(lastText)}</span>
+              <strong class="exercise-name" title="${escapeHtml(exercise.name)}">${escapeHtml(exercise.name)}</strong>
+              <span class="exercise-last">${escapeHtml(preview)}${more ? '<span class="exercise-extra">'+escapeHtml(more)+'</span>' : ''}</span>
             </span>
-            ${latestHoldsPr(exercise.id) ? '<span class="pr-badge pr-pill">PR</span>' : ''}
-            <span class="exercise-card-arrow" style="color:#9ca3af;display:grid;place-items:center" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" style="display:block;margin:auto" focusable="false"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="exercise-compact-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 6 15 12 9 18"/></svg></span>
           </button>
-          <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? t("Ta bort","Remove") : t("Markera","Mark")} ${escapeHtml(exercise.name)} ${t("som favorit","as favorite")}">${exercise.favorite ? '★' : '☆'}</button>
+          <button type="button" class="favorite-exercise-btn${exercise.favorite ? ' is-favorite' : ''}" data-favorite-id="${escapeHtml(exercise.id)}" aria-pressed="${Boolean(exercise.favorite)}" aria-label="${exercise.favorite ? t("Ta bort","Remove") : t("Markera","Mark")} ${escapeHtml(exercise.name)} ${t("som favorit","as favorite")}"><svg viewBox="0 0 24 24" fill="${exercise.favorite?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 14.8 8.7 21.1 9.6 16.6 14 17.7 20.3 12 17.3 6.3 20.3 7.4 14 2.9 9.6 9.2 8.7Z"/></svg></button>
           ${showLogDropdown ? `<button type="button" class="log-workout-btn" data-log-id="${escapeHtml(exercise.id)}" aria-expanded="false" aria-label="${t("Logga pass för","Log workout for")} ${escapeHtml(exercise.name)}">+ ${t("Logga pass","Log workout")}</button>` : ''}
         </article>`;
   }
@@ -2206,7 +2210,7 @@
       const weekText = t(`${weeklySets} set denna vecka`,`${weeklySets} ${weeklySets===1?"set":"sets"} this week`);
       const panelId = `categoryPanel-${group}`;
       const body = shown.length
-        ? `<div class="exercise-list category-exercise-list">${shown.map((exercise) => exerciseCardHtml(exercise, { showMuscle: false, canReorder: shown.length > 1, showLogDropdown: false })).join('')}</div>`
+        ? `<div class="exercise-list category-exercise-list exercise-compact-list">${shown.map((exercise) => exerciseCardHtml(exercise, { canReorder: shown.length > 1, showLogDropdown: false })).join('')}</div>`
         : t("<p class=\"category-empty muted\">Inga övningar ännu</p>","<p class=\"category-empty muted\">No exercises yet</p>");
       return `
         <section class="category-section muscle-group-row${isOpen ? ' is-open' : ''}${all.length ? '' : ' is-empty'}${searching && (groupMatch || exercises.length) ? ' has-matches' : ''}"
@@ -4706,9 +4710,8 @@
       const rect = card.getBoundingClientRect();
       return { top: rect.top, height: rect.height, center: rect.top + rect.height / 2 };
     });
-    state.stride = state.cards.length > 1
-      ? Math.abs(state.rects[1].top - state.rects[0].top) || state.rects[0].height + 6
-      : state.rects[0].height + 6;
+    const gap = state.rects.length > 1 ? Math.max(0,state.rects[1].top-state.rects[0].top-state.rects[0].height) : 0;
+    state.stride = state.rects[state.originalIndex].height + gap;
     state.list.classList.add('is-reordering');
     state.cards.forEach((card) => {
       if (card !== state.card) card.style.transition = 'transform 160ms ease';
@@ -4730,8 +4733,8 @@
 
   function updateExerciseDrag(state, clientY) {
     const original = state.rects[state.originalIndex];
-    const minDy = state.rects[0].top - original.top;
-    const maxDy = state.rects[state.rects.length - 1].top - original.top;
+    const minDy = state.rects[0].center - original.center - 1;
+    const maxDy = state.rects[state.rects.length - 1].center - original.center + 1;
     const dy = Math.max(minDy, Math.min(maxDy, clientY - state.startY));
     const draggedCenter = original.center + dy;
     state.targetIndex = state.rects.reduce((count, rect, index) => (
