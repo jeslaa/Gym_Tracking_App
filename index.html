@@ -14,36 +14,36 @@
   <title>Gymlogg</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=146">
-  <link rel="stylesheet" href="mobile.css?v=146">
-  <link rel="stylesheet" href="auth.css?v=146">
-  <link rel="stylesheet" href="language.css?v=146">
-  <script src="i18n.js?v=146" defer></script>
-  <script src="analysis-engine.js?v=146" defer></script>
-  <link rel="stylesheet" href="phase2.css?v=146">
-  <link rel="stylesheet" href="phase2-details.css?v=146">
-  <link rel="stylesheet" href="phase2-volume.css?v=146">
-  <script src="analysis-phase2-engine.js?v=146" defer></script>
-  <script src="phase2-details.js?v=146" defer></script>
-  <script src="phase2-volume.js?v=146" defer></script>
-  <script src="analysis-overview.js?v=146" defer></script>
-  <link rel="stylesheet" href="destructive.css?v=146">
-  <link rel="stylesheet" href="training-phases.css?v=146">
-  <script src="training-phases.js?v=146" defer></script>
-  <link rel="stylesheet" href="cardio.css?v=146">
-  <link rel="stylesheet" href="period-compare.css?v=146">
-  <script src="training-period-engine.js?v=146" defer></script>
-  <script src="period-compare.js?v=146" defer></script>
-  <script src="cardio.js?v=146" defer></script>
-  <link rel="stylesheet" href="template-cardio.css?v=146">
-  <script src="template-cardio.js?v=146" defer></script>
-  <link rel="stylesheet" href="cardio-plans.css?v=146">
-  <script src="cardio-plans.js?v=146" defer></script>
-  <link rel="stylesheet" href="actions.css?v=146">
-  <link rel="stylesheet" href="body-weight.css?v=146">
-  <script src="body-weight-engine.js?v=146" defer></script>
-  <link rel="stylesheet" href="exercise-polish.css?v=146">
-  <script src="app.js?v=146" defer></script>
+  <link rel="stylesheet" href="styles.css?v=147">
+  <link rel="stylesheet" href="mobile.css?v=147">
+  <link rel="stylesheet" href="auth.css?v=147">
+  <link rel="stylesheet" href="language.css?v=147">
+  <script src="i18n.js?v=147" defer></script>
+  <script src="analysis-engine.js?v=147" defer></script>
+  <link rel="stylesheet" href="phase2.css?v=147">
+  <link rel="stylesheet" href="phase2-details.css?v=147">
+  <link rel="stylesheet" href="phase2-volume.css?v=147">
+  <script src="analysis-phase2-engine.js?v=147" defer></script>
+  <script src="phase2-details.js?v=147" defer></script>
+  <script src="phase2-volume.js?v=147" defer></script>
+  <script src="analysis-overview.js?v=147" defer></script>
+  <link rel="stylesheet" href="destructive.css?v=147">
+  <link rel="stylesheet" href="training-phases.css?v=147">
+  <script src="training-phases.js?v=147" defer></script>
+  <link rel="stylesheet" href="cardio.css?v=147">
+  <link rel="stylesheet" href="period-compare.css?v=147">
+  <script src="training-period-engine.js?v=147" defer></script>
+  <script src="period-compare.js?v=147" defer></script>
+  <script src="cardio.js?v=147" defer></script>
+  <link rel="stylesheet" href="template-cardio.css?v=147">
+  <script src="template-cardio.js?v=147" defer></script>
+  <link rel="stylesheet" href="cardio-plans.css?v=147">
+  <script src="cardio-plans.js?v=147" defer></script>
+  <link rel="stylesheet" href="actions.css?v=147">
+  <link rel="stylesheet" href="body-weight.css?v=147">
+  <script src="body-weight-engine.js?v=147" defer></script>
+  <link rel="stylesheet" href="exercise-polish.css?v=147">
+  <script src="app.js?v=147" defer></script>
 </head>
 <body class="account-required" style="background:#090a09">
   <section id="accountLanding" class="account-landing" aria-label="Välkommen till Gymlogg" hidden data-en-aria-label="Welcome to Gymlogg">
@@ -563,7 +563,7 @@
             <div><span class="weight-label"><!--i18n:7-day average-->7-dagarssnitt</span><strong id="bodyWeightAverage">–</strong><small id="bodyWeightAverageDetail" class="weight-label"></small></div>
             <div><span class="weight-label"><!--i18n:Weekly change-->Veckoförändring</span><strong id="bodyWeightChange">–</strong><small id="bodyWeightChangeDetail" class="weight-label"></small></div>
           </div>
-          <button id="bodyWeightInfoBtn" type="button" class="ghost weight-info-btn" aria-expanded="false" aria-controls="bodyWeightMethod" aria-label="Om veckosnitt" data-en-aria-label="About weekly averages">i</button><p id="bodyWeightMethod" class="weight-label weight-method-note" hidden><!--i18n:The last seven calendar days are compared with the previous seven. At least three logged days per week are required; missing weigh-ins are not estimated.-->Senaste sju kalenderdagarna jämförs med föregående sju. Minst tre loggade dagar per vecka krävs; saknade vägningar uppskattas inte.</p>
+          <button id="bodyWeightInfoBtn" type="button" class="ghost weight-info-btn" aria-expanded="false" aria-controls="bodyWeightMethod" aria-label="Om veckosnitt" data-en-aria-label="About weekly averages">i</button><p id="bodyWeightMethod" class="weight-label weight-method-note" hidden><!--i18n:Averages use the available weigh-ins from the last seven calendar days and the previous seven. Weekly change requires at least one observation in each period. The line connects logged measurements; missing weigh-ins are not estimated.-->Snittet använder de vägningar som finns under senaste sju kalenderdagarna och föregående sju. Veckoförändring kräver minst en mätning i vardera perioden. Linjen förbinder loggade mätningar; saknade vägningar uppskattas inte.</p>
         </div>
         <section class="weight-panel weight-graph-panel" aria-labelledby="bodyWeightGraphHeading">
           <h3 id="bodyWeightGraphHeading"><!--i18n:Weight trend-->Viktutveckling</h3>
@@ -598,7 +598,7 @@
           <div class="weight-dialog-title"><h2 id="bodyWeightDialogTitle"><!--i18n:Log weight-->Logga vikt</h2><button id="bodyWeightDialogClose" type="button" class="btn-ghost" aria-label="Stäng" data-en-aria-label="Close">×</button></div>
           <form id="bodyWeightForm">
             <label for="bodyWeightDate"><!--i18n:Date-->Datum</label><input id="bodyWeightDate" type="date" required>
-            <label for="bodyWeightInput"><!--i18n:Weight (kg)-->Vikt (kg)</label><input id="bodyWeightInput" type="text" inputmode="decimal" autocomplete="off" placeholder="T.ex. 82,5" data-en-placeholder="E.g. 82.5" required>
+            <label for="bodyWeightInput"><!--i18n:Weight (kg)-->Vikt (kg)</label><input id="bodyWeightInput" type="text" inputmode="decimal" autocomplete="off" placeholder="T.ex. 61,95" data-en-placeholder="E.g. 61.95" required>
             <p id="bodyWeightError" role="alert"></p>
             <button id="bodyWeightSave" type="submit" class="primary"><!--i18n:Save-->Spara</button>
             <button id="bodyWeightDeleteBtn" type="button" class="danger" hidden><!--i18n:Delete weight-->Ta bort vikt</button>

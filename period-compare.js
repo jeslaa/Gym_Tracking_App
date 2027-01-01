@@ -124,8 +124,9 @@
   }
   function weight(c,r){
     const a=r.a.bodyweight||{},b=r.b.bodyweight||{};
-    const row=(name,av,bv)=>metricRow(c,name,value(c,av,' kg'),value(c,bv,' kg'));
-    return table(c,[row(t(c,'Snitt','Average'),a.avg,b.avg),row(t(c,'Första','First'),a.first?.weight??a.first,b.first?.weight??b.first),row(t(c,'Senaste','Latest'),a.last?.weight??a.last,b.last?.weight??b.last),metricRow(c,t(c,'Förändring','Change'),signed(c,a.change,' kg'),signed(c,b.change,' kg')),metricRow(c,t(c,'Mätningar','Measurements'),num(c,a.count||0,0),num(c,b.count||0,0))]);
+    const row=(name,av,bv,digits=2)=>metricRow(c,name,value(c,av,' kg',digits),value(c,bv,' kg',digits));
+    const delta=n=>finite(n)?(n>0?'+':'')+num(c,n,2)+' kg':'–';
+    return table(c,[row(t(c,'Snitt','Average'),a.avg,b.avg),row(t(c,'Första','First'),a.first?.weight??a.first,b.first?.weight??b.first,20),row(t(c,'Senaste','Latest'),a.last?.weight??a.last,b.last?.weight??b.last,20),metricRow(c,t(c,'Förändring','Change'),delta(a.change),delta(b.change)),metricRow(c,t(c,'Mätningar','Measurements'),num(c,a.count||0,0),num(c,b.count||0,0))]);
   }
   const activityLabel=(c,a)=>a?.customName||({treadmill_walk:t(c,'Gång på löpband','Treadmill walk'),treadmill_run:t(c,'Löpning på löpband','Treadmill run'),bike:t(c,'Cykel','Bike'),stair_climber:t(c,'Trappmaskin','Stair climber'),elliptical:t(c,'Crosstrainer','Elliptical'),rower:t(c,'Roddmaskin','Rower'),outdoor_walk:t(c,'Promenad utomhus','Outdoor walk'),outdoor_run:t(c,'Löpning utomhus','Outdoor run'),other:t(c,'Annat','Other')})[a?.activity]||a?.activity||'–';
   function cardio(c,r){
@@ -188,7 +189,7 @@
     if(!r||!r.a||!r.b)return fields()+empty(c,'Periodjämförelsen kunde inte laddas.','Period comparison could not be loaded.');
     const sum=(x,y)=>'A: '+x+' · B: '+y;
     const rate=(side,field)=>num(c,side[field]);
-    const avg=(side)=>value(c,side.bodyweight?.avg,' kg');
+    const avg=(side)=>value(c,side.bodyweight?.avg,' kg',2);
     const minutes=(side)=>side.cardio?.count?value(c,side.cardio.minutesPerWeek,' '+t(c,'min/vecka','min/week')):'–';
     const countRecovery=side=>side.recovery?.dateCount??0;
     const n=(r.a.comments||[]).length+(r.b.comments||[]).length;
