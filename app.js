@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='154';
+  const APP_VERSION='155';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -248,6 +248,7 @@
   };
 
   const numberFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 1 });
+  const weightFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 2 });
   const integerFormat = new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: 0 });
   let toastTimer = null;
   let deferredInstallPrompt = null;
@@ -867,6 +868,56 @@
     return plans;
   }
 
+  const DEFAULT_WEIGHT_STEP_KG = 2.5;
+  // Missing (older client/record) and explicitly reset (null) are distinct.
+  function normalizeWeightStep(value) {
+    if (value === null) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.01 || value > 2000
+        || Math.abs(value * 100 - Math.round(value * 100)) > 1e-8) return undefined;
+    return Math.round(value * 100) / 100;
+  }
+
+  function weightStepContext(exercise) {
+    const value = normalizeWeightStep(exercise?.weightStepKg);
+    return value !== undefined ? {weightStepKg:value} : {};
+  }
+
+  function readWeightStep(input) {
+    const raw = input?.value.trim() || '';
+    if (!raw) { input?.removeAttribute('aria-invalid'); return {ok:true,value:null}; }
+    const value = /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(raw)
+      ? normalizeWeightStep(Number(raw.replace(',', '.'))) : undefined;
+    if (value === undefined) {
+      markInvalid(input,t('Ange ett viktsteg på 0,01–2000 kg med högst två decimaler.', 'Enter a weight step of 0.01–2000 kg with at most two decimal places.'));
+      return {ok:false};
+    }
+    input.removeAttribute('aria-invalid');
+    return {ok:true,value};
+  }
+
+  function exerciseWeightStep(exercise) {
+    return normalizeWeightStep(exercise?.weightStepKg) ?? DEFAULT_WEIGHT_STEP_KG;
+  }
+
+  // Decimal input may contain finer manual precision than the configured step.
+  // Use integer decimal arithmetic, not binary floating-point or one-decimal
+  // rounding: repeatedly pressing + and − must return exactly to the start.
+  function steppedWeight(raw, signedStep) {
+    const normalized = String(raw ?? '').trim().replace(/\s+/g,'').replace(',','.');
+    // Keep absurd pasted strings unchanged for the existing validation path;
+    // never allocate a huge integer or quietly reset an extreme manual value.
+    if (normalized.length > 128) return raw;
+    const current = Number.isFinite(parseDecimal(normalized)) ? normalized : '0';
+    const [whole,fraction=''] = current.split('.');
+    const digits = Math.max(2,fraction.length);
+    const scale = 10n ** BigInt(digits);
+    const base = BigInt(whole) * scale + BigInt(fraction.padEnd(digits,'0'));
+    const delta = BigInt(Math.round(signedStep*100)) * (scale/100n);
+    const next = base+delta > 0n ? base+delta : 0n;
+    const decimal = String(next % scale).padStart(digits,'0').replace(/0+$/,'');
+    return formatWeightInput(String(next/scale)+(decimal?'.'+decimal:''));
+  }
+
   function sanitizeData(raw) {
     if (!isPlainObject(raw) || !Array.isArray(raw.exercises) || !Array.isArray(raw.workouts)) {
       throw new Error(t('Ogiltig data', 'Invalid data'));
@@ -890,6 +941,7 @@
         muscle,
         ...(muscleRegion ? { muscleRegion } : {}),
         ...workoutLoadContext(item),
+        ...weightStepContext(item),
         ...(Array.isArray(item.secondaryMuscles) ? {secondaryMuscles: normalizeSecondaryMuscles(item.secondaryMuscles, muscle)} : {}),
         favorite: item.favorite === true,
         order: item.order === null || item.order === undefined || item.order === ''
@@ -1054,6 +1106,8 @@
     if (region) record.g = region;
     const loadType = normalizeLoadType(exercise.loadType);
     if (loadType) record.l = loadType;
+    const weightStep = normalizeWeightStep(exercise.weightStepKg);
+    if (weightStep !== undefined) record.ws = weightStep;
     if (Array.isArray(exercise.secondaryMuscles)) record.h = normalizeSecondaryMuscles(exercise.secondaryMuscles, record.m);
     if (exercise.favorite) record.f = 1;
     if (Number.isFinite(exercise.order)) record.o = exercise.order;
@@ -1110,7 +1164,7 @@
         name: item.n,
         muscle: item.m || '',
         muscleRegion: item.g,
-        loadType: item.l, secondaryMuscles: item.h,
+        loadType: item.l, secondaryMuscles: item.h, weightStepKg: item.ws,
         favorite: item.f === 1,
         order: item.o,
         note: item.p,
@@ -1725,8 +1779,8 @@
       .format(new Date(year, month - 1, day));
   }
 
-  function formatKg(value) {
-    return `${numberFormat.format(value)} kg`;
+  function formatKg(value, exact = true) {
+    return `${(exact?weightFormat:numberFormat).format(value)} kg`;
   }
 
   function formatWeightInput(value) {
@@ -1828,7 +1882,7 @@
   }
 
   function formatSigned(value, unit) {
-    return `${value > 0 ? '+' : ''}${numberFormat.format(value)} ${unit}`;
+    return `${value > 0 ? '+' : ''}${(unit==='kg'?weightFormat:numberFormat).format(value)} ${unit}`;
   }
 
   // Change in both dimensions, e.g. "+2,5 kg · +1 rep".
@@ -1841,7 +1895,7 @@
 
   function formatSets(workout) {
     return workout.sets
-      .map((set) => `${set.reps}×${numberFormat.format(set.weight)} kg${normalizeRir(set.rir)!==null?' ('+formatRir(set.rir)+')':''}`)
+      .map((set) => `${set.reps}×${weightFormat.format(set.weight)} kg${normalizeRir(set.rir)!==null?' ('+formatRir(set.rir)+')':''}`)
       .join(' · ');
   }
 
@@ -2520,27 +2574,28 @@
     return value === 'best' ? (metric==='volume'?t("Hela passet","Whole workout"):t("Bästa set","Best set")) : value === 'all' ? t("Samtliga set","All sets") : 'Set ' + value;
   }
 
-  function phaseFormat(value, suffix = '') {
-    return typeof value === 'number' && Number.isFinite(value) ? numberFormat.format(value) + suffix : '–';
+  function phaseFormat(value, suffix = '', exact = false) {
+    return typeof value === 'number' && Number.isFinite(value) ? (exact?weightFormat:numberFormat).format(value) + suffix : '–';
   }
 
   function phaseSigned(value, suffix = '') {
     if (typeof value !== 'number' || !Number.isFinite(value)) return '–';
-    const rounded = Math.round(value * 10) / 10;
-    return (rounded > 0 ? '+' : '') + numberFormat.format(rounded === 0 ? 0 : rounded) + suffix;
+    const factor = suffix===' kg'?100:10;
+    const rounded = Math.round(value * factor) / factor;
+    return (rounded > 0 ? '+' : '') + (suffix===' kg'?weightFormat:numberFormat).format(rounded === 0 ? 0 : rounded) + suffix;
   }
 
   function phasePointRaw(point) {
     if (!point) return '–';
     const prefix = point.loadType === 'assisted' ? t(" assistans"," assistance") : point.loadType === 'bodyweight' ? t(" extra vikt"," added weight") : '';
     if (Number.isFinite(point.setCount)) return phaseFormat(point.value,' kg × reps')+' · '+point.setCount+t(' set',point.setCount===1?' set':' sets');
-    return typeof point.weight === 'number' && typeof point.reps === 'number' ? phaseFormat(point.weight,' kg') + prefix + ' × ' + phaseFormat(point.reps,' reps') : phaseFormat(point.reps,' reps');
+    return typeof point.weight === 'number' && typeof point.reps === 'number' ? phaseFormat(point.weight,' kg',true) + prefix + ' × ' + phaseFormat(point.reps,' reps') : phaseFormat(point.reps,' reps');
   }
 
   function phaseMetricValue(point, metric = phaseSettings.metric) {
     if (!point || typeof point.value !== 'number' || !Number.isFinite(point.value)) return '–';
     const suffix = metric === 'weight' || metric === 'e1rm' ? ' kg' : metric === 'volume' ? ' kg × reps' : metric === 'reps' ? ' reps' : metric === 'rir' ? ' RIR' : metric === 'performance' && ['assisted','bodyweight'].includes(point.loadType) ? ' reps' : '';
-    return phaseFormat(point.value, suffix);
+    return phaseFormat(point.value, suffix, metric === 'weight');
   }
 
   function phaseSetOptions(result, value, metric = phaseSettings.metric) {
@@ -2616,7 +2671,7 @@
     $('phaseTypeField').hidden=types.length<2;
     const weights=new Set((result.options?.weights||[]).filter(Number.isFinite));
     if(Number.isFinite(phaseSettings.weight)) weights.add(phaseSettings.weight);
-    phaseSelect($('phaseWeight'),[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg')])],phaseSettings.weight??'');
+    phaseSelect($('phaseWeight'),[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg',true)])],phaseSettings.weight??'');
     $('phaseMetric').value=phaseSettings.metric;
     $('phaseTrend').value=String(phaseSettings.trend);
     $('phaseAdjusted').checked=phaseSettings.rirAdjusted;
@@ -2655,7 +2710,7 @@
     keep.push(points.at(-1)); return keep;
   }
 
-  function phaseChartDomain(series) {
+  function phaseChartDomain(series, minStep = 0) {
     let min=Infinity,max=-Infinity,minT=Infinity,maxT=-Infinity;
     for (const line of series) for(const points of [line.points,line.trend||[]]) for(const point of points) {
       if(!Number.isFinite(point.value)) continue;
@@ -2666,7 +2721,7 @@
     if(!Number.isFinite(min) || !Number.isFinite(minT)) return null;
     const pad=min===max?Math.max(.5,Math.abs(max)*.08):(max-min)*.12;
     min=Math.max(0,min-pad);max+=pad;
-    const step=niceStep((max-min)/4||1);
+    const step=Math.max(minStep,niceStep((max-min)/4||1));
     const low=Math.max(0,Math.floor(min/step)*step),high=Math.max(low+step,Math.ceil(max/step)*step);
     const ticks=[];for(let value=low; value<=high+step/100 && ticks.length<12;value+=step) ticks.push(value);
     return {min:low,max:high,minT,maxT,ticks};
@@ -2706,7 +2761,8 @@
   function phaseRenderChart(result) {
     const chart=els.progressionChart, legend=$('phaseLegend');
     const series=(result.series||[]).filter(line=>line.points?.length).map((line,i)=>({...line,color:PHASE_COLORS[i%PHASE_COLORS.length]}));
-    const domain=phaseChartDomain(series);
+    const weightMetric=phaseSettings.metric==='weight';
+    const domain=phaseChartDomain(series,weightMetric ? 0.01 : 0);
     $('phasePointControls').hidden=!domain;
     legend.replaceChildren();
     phaseChartModel=null; phaseChartSelection=null;
@@ -2720,7 +2776,14 @@
     phaseChartModel={series,domain,x,y,width,height,left,plotW,plotH,top};
     const coordinate=point=>x(point).toFixed(2)+' '+y(point.value).toFixed(2);
     const path=points=>points.map((point,index)=>(index?'L':'M')+coordinate(point)).join(' ');
-    const grid=domain.ticks.map(tick=>'<line x1="'+left+'" x2="'+(width-right)+'" y1="'+y(tick)+'" y2="'+y(tick)+'" stroke="#32392e" stroke-dasharray="3 4"/><text x="'+(left-6)+'" y="'+y(tick)+'" dominant-baseline="middle" text-anchor="end">'+escapeHtml(tick>=1000?phaseFormat(tick/1000,'k'):phaseFormat(tick))+'</text>').join('');
+    const grid=domain.ticks.map(tick=>{
+      // The weight axis must distinguish small configured steps without
+      // abbreviating 1000+ kg into duplicate "1k" labels. Keep the existing
+      // graph gutter; only fit longer precise labels into that space.
+      const label=weightMetric?phaseFormat(tick,'',true).replace(/\s/g,''):tick>=1000?phaseFormat(tick/1000,'k'):phaseFormat(tick);
+      const fit=weightMetric&&label.length>5?' textLength="32" lengthAdjust="spacingAndGlyphs"':'';
+      return '<line x1="'+left+'" x2="'+(width-right)+'" y1="'+y(tick)+'" y2="'+y(tick)+'" stroke="#32392e" stroke-dasharray="3 4"/><text x="'+(left-6)+'" y="'+y(tick)+'" dominant-baseline="middle" text-anchor="end"'+fit+'>'+escapeHtml(label)+'</text>';
+    }).join('');
     const dates=domain.minT===domain.maxT?[domain.minT]:[domain.minT,Math.round((domain.minT+domain.maxT)/2),domain.maxT];
     const labelDate=time=>{const d=new Date(time);return UI_LOCALE.startsWith('sv')?d.getUTCDate()+'/'+(d.getUTCMonth()+1)+(domain.maxT-domain.minT>330*86400000?'/'+String(d.getUTCFullYear()).slice(-2):''):new Intl.DateTimeFormat(UI_LOCALE,{day:'numeric',month:'numeric',...(domain.maxT-domain.minT>330*86400000?{year:'2-digit'}:{}),timeZone:'UTC'}).format(d);};
     const labels=dates.map((day,i)=>'<text x="'+(dates.length===1?left+plotW/2:left+i*plotW/2)+'" y="'+(height-8)+'" text-anchor="'+(dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle')+'">'+labelDate(day)+'</text>').join('');
@@ -2820,7 +2883,7 @@
     if(key==='repsAtWeight') return phaseFormat(point.reps??point.value,' reps');
     if(key==='volume') return phaseFormat(point.value,' kg × reps');
     if(key==='e1rm') return phaseFormat(point.value,' kg (est.)');
-    if(key.startsWith('rep:') || key==='weight') return phaseFormat(point.weight??point.value,' kg');
+    if(key.startsWith('rep:') || key==='weight') return phaseFormat(point.weight??point.value,' kg',true);
     return phaseFormat(point.value);
   }
 
@@ -2960,7 +3023,7 @@
     const weights=new Set();let setCount=0;
     for(const workout of workouts)for(const [i,set] of workout.sets.entries()){if(Number.isFinite(set.weight))weights.add(set.weight);setCount=Math.max(setCount,i+1);}
     const selectedWeight=$('phaseWeight').value, selectedSet=$('phaseSet').value;
-    const options=[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg')])];
+    const options=[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg',true)])];
     phaseSelect($('phaseWeight'),options,options.some(([value])=>String(value)===selectedWeight)?selectedWeight:'');
     phaseSelect($('phaseSet'),phaseSetOptions({options:{setCount}},selectedSet,$('phaseMetric').value),selectedSet);
     phaseMetricCompat();
@@ -3076,7 +3139,7 @@
     els.historyList.innerHTML = visible.map(workout => {
       const best = bestSetByOneRm(workout);
       const type = analysisLoadType(workout);
-      const volumeText = type==='external'||type==='unknown' ? `<span>${t("Loggad volym","Logged volume")}: ${escapeHtml(formatKg(workoutVolume(workout)))}${type==='unknown'?t(" (belastningstyp ej angiven)"," (load type not specified)"):''}</span>` : '';
+      const volumeText = type==='external'||type==='unknown' ? `<span>${t("Loggad volym","Logged volume")}: ${escapeHtml(formatKg(workoutVolume(workout),false))}${type==='unknown'?t(" (belastningstyp ej angiven)"," (load type not specified)"):''}</span>` : '';
       return `<details class="exercise-history-entry" data-history-workout-id="${escapeHtml(workout.id)}"${expandedDates.has(workout.id)?' open':''}>
         <summary class="exercise-history-row"><span class="exercise-history-date">${escapeHtml(formatDate(workout.date))}<small>${escapeHtml(workout.templateName || '')}</small></span><strong>${escapeHtml(formatWeightReps(best))}</strong><span class="exercise-history-count">${workout.sets.length} ${t("set",workout.sets.length===1?"set":"sets")}</span><span class="exercise-history-chevron" aria-hidden="true">⌄</span></summary>
         <div class="exercise-history-detail">
@@ -3369,7 +3432,7 @@
       if(p.loadType==='assisted')return `${formatKg(p.weight)} ${t('assistans','assistance')} × ${p.reps}`;
       return `${formatKg(p.weight)} × ${p.reps}`;
     };
-    const signed=(n,suffix='')=>Number.isFinite(n)?`${n>0?'+':''}${numberFormat.format(n)}${suffix}`:'–';
+    const signed=(n,suffix='')=>Number.isFinite(n)?`${n>0?'+':''}${(suffix===' kg'?weightFormat:numberFormat).format(n)}${suffix}`:'–';
     const progression=result?.progression?.items?.[0];
     if(progression){
       cards.progress.push(progression.exerciseName+' · '+formatShortDate(progression.latest.date));
@@ -3525,7 +3588,7 @@
     actions.innerHTML = templateIds.map(id=>`<button class="ghost" type="button" data-view-logged-template="${escapeHtml(id)}">${templateIds.length===1?t("Visa mall", "View template"):escapeHtml(t("Visa mall: ", "View template: ")+templateById(id).name)}</button>`).join('');
     actions.hidden = !templateIds.length;
     const templateNames=[...new Set(workouts.map(w=>w.templateName).filter(Boolean))];
-    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${setTotal}${t(" arbetsset", setTotal===1?" working set":" working sets")} · ${formatKg(volume)}${templateNames.length===1?' · '+templateNames[0]:''}`;
+    $('trainingDetailMeta').textContent = `${workouts.length} ${workouts.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${setTotal}${t(" arbetsset", setTotal===1?" working set":" working sets")} · ${formatKg(volume,false)}${templateNames.length===1?' · '+templateNames[0]:''}`;
     $('trainingDetailList').innerHTML = workouts.map(workout => {
       const exercise = byId.get(workout.exerciseId);
       const note = normalizeNote(workout.note), rir = formatRir(workout.rir);
@@ -3746,7 +3809,7 @@
           <span class="analysis-pass-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>
           <span class="analysis-pass-main">
             <strong class="analysis-pass-name">${escapeHtml(formatDate(date))}</strong>
-            <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${workingSets}${t(" arbetsset", workingSets===1?" working set":" working sets")} · ${escapeHtml(formatKg(volume))}</span>
+            <span class="analysis-pass-meta muted">${names.length} ${names.length === 1 ? t("övning", "exercise") : t("övningar", "exercises")} · ${workingSets}${t(" arbetsset", workingSets===1?" working set":" working sets")} · ${escapeHtml(formatKg(volume,false))}</span>
           </span>
           ${circleChevron('training-detail-chevron')}
           </button>
@@ -4121,8 +4184,20 @@
     return '<option value="">–</option>'+options.map(rir=>`<option value="${rir}" ${rir===current?'selected':''}>${numberFormat.format(rir)}</option>`).join('');
   }
 
+  function exerciseForSetContainer(container) {
+    if (container === els.quickLogSets) return sessionExercises().find(e => e.id===quickLogExerciseId);
+    if (container === els.editWorkoutSets) {
+      const exerciseId = data.workouts.find(w => w.id===editWorkoutId)?.exerciseId;
+      return data.exercises.find(e => e.id===exerciseId);
+    }
+    if (container === els.setsContainer) return selectedExercise();
+    if (exerciseLogPanel && container === exerciseLogRefs().sets) return data.exercises.find(e => e.id===openExerciseLogId);
+    return null;
+  }
+
   function renumberSets(container = els.setsContainer) {
     if (!container) return;
+    const weightStep = exerciseWeightStep(exerciseForSetContainer(container));
     [...container.querySelectorAll('.set-row')].forEach((row, index) => {
       const number = index + 1;
       row.querySelector('.set-number').textContent = `Set ${number}`;
@@ -4141,8 +4216,11 @@
         .setAttribute('aria-label', `${t("Vikt i kilogram för set ", "Weight in kilograms for set ")}${number}`);
       row.querySelectorAll('.stepper-btn').forEach((button) => {
         const fieldLabel = button.dataset.field === 'weight' ? t("vikt", "weight") : 'reps';
-        const direction = Number(button.dataset.step) < 0 ? t("Minska", "Decrease") : t("Öka", "Increase");
-        button.setAttribute('aria-label', `${direction} ${fieldLabel}${t(" för set ", " for set ")}${number}`);
+        const isWeight = button.dataset.field === 'weight';
+        const negative = Number(button.dataset.step) < 0;
+        const direction = negative ? t("Minska", "Decrease") : t("Öka", "Increase");
+        if (isWeight) button.dataset.step = String(negative ? -weightStep : weightStep);
+        button.setAttribute('aria-label', `${direction} ${fieldLabel}${t(" för set ", " for set ")}${number}${isWeight?' ('+formatKg(weightStep)+')':''}`);
       });
     });
     if (container === els.quickLogSets) updateQuickLogCount();
@@ -4667,7 +4745,7 @@
     ) || null;
   }
 
-  async function addOrSelectExercise(name, muscle, muscleRegion = '', rawLoadType = null, rawSecondaryMuscles = []) {
+  async function addOrSelectExercise(name, muscle, muscleRegion = '', rawLoadType = null, rawSecondaryMuscles = [], weightStep = null) {
     const loadType = normalizeLoadType(rawLoadType);
     const resolvedMuscle = muscle
       ? normalizeMuscle(muscle, name)
@@ -4678,6 +4756,7 @@
       const previousRegion = existing.muscleRegion;
       const previousLoadType = existing.loadType;
       const previousSecondary = existing.secondaryMuscles;
+      const previousWeightStep = existing.weightStepKg;
       const previousOrder = existing.order;
       const previousSelected = data.selectedExerciseId;
       if (existing.muscle === 'Övrigt' && resolvedMuscle !== 'Övrigt') {
@@ -4693,6 +4772,7 @@
         existing.secondaryMuscles = normalizeSecondaryMuscles(rawSecondaryMuscles, existing.muscle);
       else if (Array.isArray(previousSecondary))
         existing.secondaryMuscles = normalizeSecondaryMuscles(previousSecondary, existing.muscle);
+      if (previousWeightStep === undefined && weightStep !== null) existing.weightStepKg = weightStep;
       data.selectedExerciseId = existing.id;
       openCategoryGroup = normalizeMuscle(existing.muscle, existing.name);
       if (!await saveData()) {
@@ -4700,6 +4780,7 @@
         if (previousRegion) existing.muscleRegion = previousRegion; else delete existing.muscleRegion;
         if (previousLoadType) existing.loadType = previousLoadType; else delete existing.loadType;
         if (previousSecondary !== undefined) existing.secondaryMuscles = previousSecondary; else delete existing.secondaryMuscles;
+        if (previousWeightStep !== undefined) existing.weightStepKg = previousWeightStep; else delete existing.weightStepKg;
         existing.order = previousOrder;
         data.selectedExerciseId = previousSelected;
         render();
@@ -4711,7 +4792,7 @@
     }
     const region = normalizeMuscleRegion(muscleRegion, resolvedMuscle);
     const exercise = { id: uid(), name, muscle: resolvedMuscle, ...(region ? { muscleRegion: region } : {}),
-      ...(loadType ? { loadType } : {}), secondaryMuscles: normalizeSecondaryMuscles(rawSecondaryMuscles, resolvedMuscle), favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
+      ...(loadType ? { loadType } : {}), ...(weightStep!==null?{weightStepKg:weightStep}:{}), secondaryMuscles: normalizeSecondaryMuscles(rawSecondaryMuscles, resolvedMuscle), favorite: false, order: nextExerciseOrder(resolvedMuscle), createdAt: new Date().toISOString() };
     const previousSelected = data.selectedExerciseId;
     data.exercises.push(exercise);
     data.selectedExerciseId = exercise.id;
@@ -4754,7 +4835,9 @@
       return;
     }
     els.exerciseName.removeAttribute('aria-invalid');
-    await addOrSelectExercise(name, muscle, $('exerciseMuscleRegion')?.value, $('exerciseLoadType')?.value, readSecondaryMuscles('exerciseSecondaryMuscles'));
+    const step = readWeightStep($('exerciseWeightStep'));
+    if (!step.ok) return;
+    await addOrSelectExercise(name, muscle, $('exerciseMuscleRegion')?.value, $('exerciseLoadType')?.value, readSecondaryMuscles('exerciseSecondaryMuscles'), step.value);
     els.exerciseForm.reset();
     refreshSecondaryMuscles('exerciseSecondaryMuscles', els.exerciseMuscle, els.exerciseName, [], true);
     refreshMuscleRegionSelect($('exerciseMuscleRegion'), els.exerciseMuscle, els.exerciseName, '');
@@ -5159,9 +5242,8 @@
       const step = Number(stepper.dataset.step);
       input.removeAttribute('aria-invalid');
       if (stepper.dataset.field === 'weight') {
-        const current = parseDecimal(input.value);
-        const next = Math.max(0, Math.round(((Number.isFinite(current) ? current : 0) + step) * 10) / 10);
-        input.value = formatWeightInput(next);
+        const weightStep = exerciseWeightStep(exerciseForSetContainer(container));
+        input.value = steppedWeight(input.value, step < 0 ? -weightStep : weightStep);
       } else {
         const current = Number(input.value);
         const base = Number.isInteger(current) && current > 0 ? current : 0;
@@ -5737,6 +5819,11 @@
               </select>
               <small class="muted" id="templateSessionLoadTypeHelp">${t("Vid kroppsvikt är loggad vikt extra belastning; vid assistans är det hjälpvikt.", "For bodyweight exercises, log the added weight; for assisted exercises, log the assistance weight.")}</small>
             </div>
+            <div class="field" style="margin-top:12px">
+              <label for="templateSessionNewWeightStep">${t("Viktsteg (kg, valfritt)", "Weight step (kg, optional)")}</label>
+              <input id="templateSessionNewWeightStep" type="text" inputmode="decimal" autocomplete="off" placeholder="${t('2,5','2.5')}" aria-describedby="templateSessionNewWeightStepHelp">
+              <small class="muted" id="templateSessionNewWeightStepHelp">${t("Tomt = 2,5 kg per tryck på +/−.", "Blank = 2.5 kg per +/− press.")}</small>
+            </div>
           </div>
           <p class="template-session-note" id="templateSessionHint" aria-live="polite"></p>
           <div class="template-session-actions">
@@ -5858,6 +5945,8 @@
     const nameInput = $('templateSessionNewName');
     if (nameInput) { nameInput.value = ''; nameInput.removeAttribute('aria-invalid'); }
     const backdrop = ensureTemplateSessionEditor();
+    const weightStepInput = $('templateSessionNewWeightStep');
+    if (weightStepInput) { weightStepInput.value = ''; weightStepInput.removeAttribute('aria-invalid'); }
     const muscleSelect = $('templateSessionNewMuscle');
     if (muscleSelect) muscleSelect.value = '';
     if ($('templateSessionNewLoadType')) $('templateSessionNewLoadType').value = 'unknown';
@@ -5906,6 +5995,8 @@
         markInvalid(nameInput, `${exercise.name}${t(" finns redan i passet.", " is already in this workout.")}`);
         return;
       }
+      const step = readWeightStep($('templateSessionNewWeightStep'));
+      if (!step.ok) return;
       if (!exercise) {
         const muscleValue = $('templateSessionNewMuscle')?.value || '';
         const muscle = muscleValue
@@ -5914,7 +6005,7 @@
         const muscleRegion = normalizeMuscleRegion($('templateSessionNewMuscleRegion')?.value, muscle);
         const loadType = normalizeLoadType($('templateSessionNewLoadType')?.value);
         exercise = {
-          id: uid(), name, muscle, ...(muscleRegion ? { muscleRegion } : {}), ...(loadType ? { loadType } : {}), secondaryMuscles: normalizeSecondaryMuscles(readSecondaryMuscles('templateSessionSecondaryMuscles'), muscle), favorite: false,
+          id: uid(), name, muscle, ...(muscleRegion ? { muscleRegion } : {}), ...(loadType ? { loadType } : {}), ...(step.value!==null?{weightStepKg:step.value}:{}), secondaryMuscles: normalizeSecondaryMuscles(readSecondaryMuscles('templateSessionSecondaryMuscles'), muscle), favorite: false,
           order: nextExerciseOrder(muscle), createdAt: new Date().toISOString(),
         };
         session.draftExercises = [...(session.draftExercises || []), exercise];
@@ -6302,6 +6393,11 @@
     }
     refreshMuscleRegionSelect($('editExerciseMuscleRegion'), els.editExerciseMuscle, els.editExerciseName, exercise.muscleRegion || '');
     if ($('editExerciseLoadType')) $('editExerciseLoadType').value = normalizeLoadType(exercise.loadType) || 'unknown';
+    const weightStepInput = $('editExerciseWeightStep');
+    if (weightStepInput) {
+      weightStepInput.value = formatWeightInput(normalizeWeightStep(exercise.weightStepKg) ?? '');
+      weightStepInput.removeAttribute('aria-invalid');
+    }
     refreshSecondaryMuscles('editExerciseSecondaryMuscles', els.editExerciseMuscle, els.editExerciseName, exercise.secondaryMuscles || [], true);
     openModal(els.editExerciseBackdrop, els.editExerciseDialog);
     window.requestAnimationFrame(() => {
@@ -6344,7 +6440,9 @@
       if (els.editExerciseName) markInvalid(els.editExerciseName, t("En annan övning har redan det namnet.", "Another exercise already has that name."));
       return;
     }
-    const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, loadType: exercise.loadType, secondaryMuscles: exercise.secondaryMuscles, order: exercise.order };
+    const step = readWeightStep($('editExerciseWeightStep'));
+    if (!step.ok) return;
+    const previous = { name: exercise.name, muscle: exercise.muscle, muscleRegion: exercise.muscleRegion, loadType: exercise.loadType, secondaryMuscles: exercise.secondaryMuscles, order: exercise.order, weightStepKg: exercise.weightStepKg };
     const previousGroup = normalizeMuscle(previous.muscle, previous.name);
     exercise.name = name;
     exercise.muscle = normalizeMuscle(els.editExerciseMuscle?.value || exercise.muscle, name);
@@ -6353,6 +6451,7 @@
     const loadType = normalizeLoadType($('editExerciseLoadType')?.value);
     if (loadType) exercise.loadType = loadType; else delete exercise.loadType;
     exercise.secondaryMuscles = normalizeSecondaryMuscles(readSecondaryMuscles('editExerciseSecondaryMuscles'), exercise.muscle);
+    if (step.value !== null || previous.weightStepKg !== undefined) exercise.weightStepKg = step.value;
     if (exercise.muscle !== previousGroup) exercise.order = nextExerciseOrder(exercise.muscle);
     if (!await saveData()) {
       exercise.name = previous.name;
@@ -6360,11 +6459,14 @@
       if (previous.muscleRegion) exercise.muscleRegion = previous.muscleRegion; else delete exercise.muscleRegion;
       if (previous.loadType) exercise.loadType = previous.loadType; else delete exercise.loadType;
       if (previous.secondaryMuscles !== undefined) exercise.secondaryMuscles = previous.secondaryMuscles; else delete exercise.secondaryMuscles;
+      if (previous.weightStepKg !== undefined) exercise.weightStepKg = previous.weightStepKg; else delete exercise.weightStepKg;
       exercise.order = previous.order;
       render();
       return;
     }
     render();
+    renumberSets(els.setsContainer);
+    if (exerciseLogPanel) renumberSets(exerciseLogRefs().sets);
     closeEditExercise();
     showToast(`${name}${t(" uppdaterades.", " updated.")}`);
   });
@@ -8632,7 +8734,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 7 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 8 },
         session,
       });
       let { revision } = parseServerSync(payload);
@@ -8654,6 +8756,55 @@
     }
   }
 
+  // A v154-or-earlier client does not know the preference and may rewrite
+  // its local DB without it. Absence is not a deliberate reset: the server
+  // retains the field. Rehydrate only missing fields for stable exercise IDs,
+  // never replace an explicit number/null or any other local data.
+  function missingWeightSteps(local, cloud) {
+    const cloudById = new Map((cloud.exercises||[]).map(exercise=>[exercise.id,exercise]));
+    const missing = new Map();
+    for (const exercise of local.exercises||[]) {
+      const expected = normalizeWeightStep(cloudById.get(exercise.id)?.weightStepKg);
+      if (exercise.weightStepKg === undefined && expected !== undefined) missing.set(exercise.id,expected);
+    }
+    return missing;
+  }
+
+  function equalWithMissingWeightSteps(local, cloud) {
+    const missing = missingWeightSteps(local,cloud);
+    if (!missing.size) return false;
+    const hydrated = {...local,exercises:local.exercises.map(exercise=>
+      missing.has(exercise.id)?{...exercise,weightStepKg:missing.get(exercise.id)}:exercise)};
+    return canonicalSync(hydrated)===canonicalSync(cloud);
+  }
+
+  async function hydrateMissingWeightSteps(cloud, session) {
+    assertSessionCurrent(session);
+    if (pendingBackupRestores(session).length) throw new Error(backupPendingMessage());
+    if (localDataOwnerMismatch(session)) throw new Error(ownerMismatchMessage(session));
+    const missing = missingWeightSteps(data,cloud);
+    if (!missing.size) return;
+    if (pendingLocalWrites) throw new Error(t('Vänta tills lokal sparning är klar och synka igen.', 'Wait for local saving to finish and sync again.'));
+    const model = data;
+    const changed = model.exercises.filter(exercise=>missing.has(exercise.id));
+    for (const exercise of changed) exercise.weightStepKg = missing.get(exercise.id);
+    // Persist the narrow change without scheduling an upload. A failed
+    // transaction must not upload the rest of the snapshot or advance revision.
+    if (!await saveData({sync:false})) {
+      if (data===model) for (const exercise of changed) {
+        if (exercise.weightStepKg===missing.get(exercise.id)) delete exercise.weightStepKg;
+      }
+      throw new Error(t('Viktstegen kunde inte sparas lokalt. Synka igen.', 'Weight steps could not be saved locally. Sync again.'));
+    }
+    assertSessionCurrent(session);
+    if (model!==data) throw new Error(t('Lokal data ändrades under synkningen. Synka igen.', 'Local data changed during sync. Sync again.'));
+    // Re-label existing controls without replacing in-progress set inputs.
+    renumberSets(els.setsContainer);
+    renumberSets(els.quickLogSets);
+    renumberSets(els.editWorkoutSets);
+    if (exerciseLogPanel) renumberSets(exerciseLogRefs().sets);
+  }
+
   // 409 / olika data: användaren väljer alltid själv, inget skrivs över tyst.
   async function resolveSyncConflict(session = accountSession) {
     const server = parseServerSync(await accountFetch('/sync', { session }));
@@ -8663,6 +8814,9 @@
       return putLocalData(server.revision ?? 0, false, session);
     }
     const serverSanitized = sanitizeData(server.data);
+    if (equalWithMissingWeightSteps(syncPayload(),serverSanitized)) {
+      await hydrateMissingWeightSteps(serverSanitized,session);
+    }
     if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
       setAccountRevision(server.revision, session);
@@ -8675,6 +8829,7 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
+      await hydrateMissingWeightSteps(serverSanitized,session);
       await putLocalData(server.revision ?? 0, false, session);
       setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
@@ -8755,14 +8910,18 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
       return;
     }
-    if (canonicalSync(serverSanitized) === canonicalSync(local)) {
+    const sameRevision = Number.isFinite(session.revision) && server.revision === session.revision;
+    if (sameRevision || equalWithMissingWeightSteps(local,serverSanitized)) {
+      await hydrateMissingWeightSteps(serverSanitized,session);
+    }
+    if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
       setAccountRevision(server.revision, session);
       setAccountStatus(t('Synkad med molnet.', "Synced with the cloud."));
       return;
     }
     // Känd revision och molnet oförändrat sedan senast: lokala ändringar laddas upp.
-    if (Number.isFinite(session.revision) && server.revision === session.revision) {
+    if (sameRevision) {
       await putLocalData(server.revision, true, session);
       return;
     }
@@ -8773,6 +8932,7 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
+      await hydrateMissingWeightSteps(serverSanitized,session);
       await putLocalData(server.revision ?? 0, false, session);
       setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
