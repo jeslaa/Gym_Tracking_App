@@ -118,7 +118,7 @@
     const index=Number(set),raw=array(workout.sets)[index-1];
     if(!validSet(raw)||(weight!==null&&raw.weight!==weight))return null;
     const loadType=A.effectiveLoadType(workout,exercise),value=A.rawPerformance(raw,loadType);
-    return {date:workout.date,exerciseId:workout.exerciseId,weight:raw.weight,reps:raw.reps,rir:validRir(raw.rir),restSeconds:validRest(raw.restSeconds),setIndex:index,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,value,score:value};
+    return {date:workout.date,exerciseId:workout.exerciseId,weight:raw.weight,reps:raw.reps,rir:validRir(raw.rir),restSeconds:validRest(raw.restSeconds),setIndex:index,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,executionSegment:A.executionSegment(exercise,workout.date),value,score:value};
   }
   function progressionRows({data={},from,to,templateId='all',group='all',query='',sort='progress',set='best',sameTemplate=false}={}){
     const d=dataArrays(data),{byExercise}=indexed(d), rows=[];
@@ -134,8 +134,9 @@
       let latest=null;
       for(let i=scoped.length-1;i>=0&&!latest;i--)latest=selectedPoint(scoped[i],exercise,set);
       const loadType=latest?.loadType||'unknown';
+      const executionPending=!!latest&&A.executionSegment(exercise,to||localToday())!==latest.executionSegment;
       const ordinalSelected=set!=='best'&&Number.isInteger(Number(set))&&Number(set)>0;
-      const comparisonOptions={sameTemplate:true,sameOrdinal:ordinalSelected};
+      const comparisonOptions={sameTemplate:true,sameOrdinal:ordinalSelected,exercise};
       const points=[];
       let previous=null,previousRaw=null,previousRawReason=null;
       const eligible=(workout)=>{
@@ -152,7 +153,7 @@
           previousRaw=selectedPoint(w,exercise,set)||selectedPoint(w,exercise,'best');
           if(previousRaw)previousRawReason=A.comparisonReason(latest,previousRaw,comparisonOptions);
         }
-        if(loadType!=='unknown'){
+        if(loadType!=='unknown'&&!executionPending){
           for(const workout of scoped){const point=eligible(workout);if(point)points.push(point);}
           previous=points.length>1?points[points.length-2]:null;
           if(!previous&&from){
@@ -164,9 +165,9 @@
           }
         }
       }
-      const previousReason=previous?null:latest?.loadType==='unknown'?'unknown-load-type':previousRawReason||'missing';
+      const previousReason=previous?null:executionPending?'different-execution':latest?.loadType==='unknown'?'unknown-load-type':previousRawReason||'missing';
       const first=points[0]||null;
-      rows.push({exerciseId:exercise.id,name:exercise.name,muscle:exercise.muscle,muscleRegion:exercise.muscleRegion||null,loadType,latest,first,previous,previousRaw,previousRawReason,previousReason,
+      rows.push({exerciseId:exercise.id,name:exercise.name,muscle:exercise.muscle,muscleRegion:exercise.muscleRegion||null,loadType,latest,first,previous,previousRaw,previousRawReason,previousReason,executionPending,
         previousInRange:!!previous&&dateIn(previous.date,from,to),loggedCount:scoped.length,
         changePct:points.length>1?pctChange(first,latest):null,trend:downsample(points),observationCount:points.length,metricLabel:metricLabel(loadType)});
     }
@@ -196,18 +197,18 @@
       changePct:i>0&&loadType!=='unknown'&&set.weight===latest.sets[0].weight?(set.reps-latest.sets[0].reps)/latest.sets[0].reps*100:null,
     }:null).filter(Boolean):[];
     // All historical comparisons use the same recorded first-set load and ordinal, never imputed rest or RIR.
-    const candidates=loadType==='unknown'||!latest?[]:filtered.filter(w=>A.effectiveLoadType(w,exercise)===loadType&&(w.templateId||null)===(latest.templateId||null)&&w.sets[0].weight===resolvedWeight);
+    const candidates=loadType==='unknown'||!latest?[]:filtered.filter(w=>A.effectiveLoadType(w,exercise)===loadType&&(w.templateId||null)===(latest.templateId||null)&&w.sets[0].weight===resolvedWeight&&A.executionSegment(exercise,w.date)===A.executionSegment(exercise,latest.date));
     const points=[];let restCount=0,rirCount=0;
     for(const workout of candidates){
       const first=workout.sets[0],set=workout.sets[index-1];
       if(!validSet(set)||set.weight!==first.weight)continue;
       const percentage=(set.reps-first.reps)/first.reps*100, restSeconds=validRest(set.restSeconds),rir=validRir(set.rir);
       if(restSeconds!==null)restCount++;if(rir!==null)rirCount++;
-      points.push({date:workout.date,value:percentage,changePct:percentage,weight:set.weight,reps:set.reps,firstReps:first.reps,rir,restSeconds,setIndex:index,loadType,exerciseId:workout.exerciseId,templateId:workout.templateId||null,templateName:workout.templateName||null,workoutId:workout.id||null});
+      points.push({date:workout.date,value:percentage,changePct:percentage,weight:set.weight,reps:set.reps,firstReps:first.reps,rir,restSeconds,setIndex:index,loadType,executionSegment:A.executionSegment(exercise,workout.date),exerciseId:workout.exerciseId,templateId:workout.templateId||null,templateName:workout.templateName||null,workoutId:workout.id||null});
     }
     return {exerciseId:exercise?.id||null,exerciseName:exercise?.name||null,
       workout:latest?{id:latest.id,date:latest.date,templateId:latest.templateId||null,templateName:latest.templateName||null,loadType}:null,sets,options,
-      history:{setIndex:index,weight:resolvedWeight,loadType,templateId:latest?.templateId||null,reason:loadType==='unknown'?'unknown-load-type':null,avgChangePct:average(points.map(point=>point.value)),comparisonCount:points.length,totalWorkouts:candidates.length,filteredWorkouts:filtered.length,
+      history:{setIndex:index,weight:resolvedWeight,loadType,executionSegment:latest?A.executionSegment(exercise,latest.date):'',templateId:latest?.templateId||null,reason:loadType==='unknown'?'unknown-load-type':null,avgChangePct:average(points.map(point=>point.value)),comparisonCount:points.length,totalWorkouts:candidates.length,filteredWorkouts:filtered.length,
         coverage:candidates.length?points.length/candidates.length:null,points,rirCount,restCount}};
   }
   function periodCompare({data={},a={},b={},exerciseId,templateId='all',set='best',now}={}){
@@ -218,10 +219,11 @@
       const representative=points.at(-1)||null;
       return {...counts,representative,first:points[0]||null,representativeCount:points.length};
     }
-    const left=summarize(a),right=summarize(b),l=left.representative,r=right.representative,reasonCode=A.comparisonReason(l,r,{sameOrdinal:set!=='best'}),comp=reasonCode===null;
+    const left=summarize(a),right=summarize(b),l=left.representative,r=right.representative,reasonCode=A.comparisonReason(l,r,{sameOrdinal:set!=='best',exercise}),comp=reasonCode===null;
     let reason=null;
     if(!l||!r)reason=t('Saknar jämförbar träningsdata i en period.','Comparable training data is missing from one period.');
     else if(reasonCode==='unknown-load-type')reason=t('Belastningstyp saknas.','Load type not specified.');
+    else if(reasonCode==='different-execution')reason=t('Utförandet har ändrats.','Execution changed.');
     else if(reasonCode==='different-template')reason=t('Passmallarna skiljer sig.','The workout templates differ.');
     else if(reasonCode==='different-set')reason=t('Setnumren skiljer sig.','Set ordinals differ.');
     else if(l.loadType!==r.loadType)reason=t('Belastningstyperna skiljer sig.','The load types differ.');

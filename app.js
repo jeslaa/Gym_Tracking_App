@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='158';
+  const APP_VERSION='159';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -62,6 +62,34 @@
   function sessionWriteConflict() { const error = new Error('Active workout changed in another tab'); error.sessionConflict = true; return error; }
   function rememberDurableSession(session, revision) { durableSessionFingerprint = sessionFingerprint(session); durableSessionRevision = Number.isSafeInteger(revision) ? revision : 0; }
   function assertDurableSession(session, revision) { if (sessionFingerprint(session) !== durableSessionFingerprint || (Number.isSafeInteger(revision) ? revision : 0) !== durableSessionRevision) throw sessionWriteConflict(); }
+  // Marker writes must not replace another tab's newer local snapshot;
+  // other saves must not erase a marker just saved in another tab. The
+  // counters are local meta records, not cloud data or an IndexedDB upgrade.
+  let durableMarkerGuard={writeRevision:0,markerRevision:0}, durableMarkerFingerprint='[]';
+  function markerGuard(value) {
+    return {writeRevision:Number.isSafeInteger(value?.writeRevision)&&value.writeRevision>=0?value.writeRevision:0,
+      markerRevision:Number.isSafeInteger(value?.markerRevision)&&value.markerRevision>=0?value.markerRevision:0};
+  }
+  function markerModelFingerprint(exercises,compact=false) {
+    return JSON.stringify((exercises||[]).flatMap(exercise=>{
+      const markers=normalizeExecutionMarkers(compact?exercise.em:exercise.executionMarkers);
+      return markers===undefined?[]:[[String(compact?exercise.i:exercise.id),markers]];
+    }).sort(([a],[b])=>a<b?-1:a>b?1:0));
+  }
+  function rememberMarkerGuard(value,exercises,compact=false) {
+    durableMarkerGuard=markerGuard(value);
+    durableMarkerFingerprint=markerModelFingerprint(exercises,compact);
+  }
+  function assertMarkerGuard(raw,requireWriteRevision=false) {
+    const value=markerGuard(raw);
+    if(value.markerRevision!==durableMarkerGuard.markerRevision || (requireWriteRevision && value.writeRevision!==durableMarkerGuard.writeRevision)) {
+      const error=new Error('Execution marker data changed in another tab');error.markerConflict=true;throw error;
+    }
+  }
+  function nextMarkerGuard(fingerprint,observedGuard) {
+    return {writeRevision:markerGuard(observedGuard).writeRevision+1,
+      markerRevision:durableMarkerGuard.markerRevision+Number(fingerprint!==durableMarkerFingerprint)};
+  }
   const DATA_OWNER_KEY = profileKey(PRIMARY_OWNER_KEY);
   const HISTORY_BATCH_SIZE = 20;
   const EXERCISE_HISTORY_PAGE_SIZE = 15;
@@ -893,6 +921,55 @@
     return value !== undefined ? {weightStepKg:value} : {};
   }
 
+  const EXECUTION_MARKER_TYPES = Object.freeze(['machine','technique','rom','grip','seat','foot','break','custom']);
+  const MAX_EXECUTION_MARKERS = 200;
+  // Undefined is not a deletion: older clients may not know this field.
+  // Empty arrays are explicit; reject the whole malformed array rather than
+  // accidentally dropping a valid historical marker or sending partial data.
+  function normalizeExecutionMarkers(value) {
+    if (!Array.isArray(value) || value.length > MAX_EXECUTION_MARKERS) return undefined;
+    const ids = new Set(), markers = [];
+    for (const item of value) {
+      if (!isPlainObject(item) || !Object.keys(item).every(key=>['id','date','type','note'].includes(key))
+          || !validRecordId(item.id) || ids.has(item.id)
+          || !validRecordDate(item.date) || !EXECUTION_MARKER_TYPES.includes(item.type)
+          || !validOptionalRecordText(item.note,500)) return undefined;
+      ids.add(item.id);
+      const note=item.note?.trim();
+      markers.push({id:item.id,date:item.date,type:item.type,...(note ? {note} : {})});
+    }
+    const compare=(a,b)=>a<b?-1:a>b?1:0;
+    return markers.sort((a,b)=>compare(a.date,b.date)||compare(a.id,b.id));
+  }
+  function executionMarkerContext(exercise) {
+    const markers=normalizeExecutionMarkers(exercise?.executionMarkers);
+    return markers!==undefined?{executionMarkers:markers}:{};
+  }
+  const executionMarkersFingerprint=value=>JSON.stringify(normalizeExecutionMarkers(value)??null);
+
+  // The dialog supplies its original array to reject a stale edit. Another
+  // profile or a replacement of the exercise must never receive this edit.
+  async function commitExerciseMarkers(exerciseId, markers, expectedMarkers=undefined) {
+    const next=normalizeExecutionMarkers(markers);
+    if (next===undefined) return false;
+    const model=data, exercise=model.exercises.find(item=>item.id===exerciseId);
+    if (!exercise || pendingLocalWrites || accountSyncing || accountMaintenance
+        || (arguments.length>=3 && executionMarkersFingerprint(exercise.executionMarkers)!==executionMarkersFingerprint(expectedMarkers))) {
+      showToast(t('Övningens data har ändrats eller sparas. Kontrollera förändringarna igen.', 'Exercise data changed or is being saved. Check the changes again.'));
+      return false;
+    }
+    if (executionMarkersFingerprint(exercise.executionMarkers)===executionMarkersFingerprint(next)) return true;
+    const previous=exercise.executionMarkers;
+    exercise.executionMarkers=next;
+    const saved=await saveData({requireMarkerSnapshot:true,expectedMarker:{exerciseId,prior:executionMarkersFingerprint(previous)}});
+    const current=data===model && model.exercises.find(item=>item.id===exerciseId)===exercise && exercise.executionMarkers===next;
+    if (!saved && current) {
+      if(previous===undefined) delete exercise.executionMarkers;
+      else exercise.executionMarkers=previous;
+    }
+    return saved && current;
+  }
+
   function readWeightStep(input) {
     const raw = input?.value.trim() || '';
     if (!raw) { input?.removeAttribute('aria-invalid'); return {ok:true,value:null}; }
@@ -953,6 +1030,7 @@
         ...(muscleRegion ? { muscleRegion } : {}),
         ...workoutLoadContext(item),
         ...weightStepContext(item),
+        ...executionMarkerContext(item),
         ...(Array.isArray(item.secondaryMuscles) ? {secondaryMuscles: normalizeSecondaryMuscles(item.secondaryMuscles, muscle)} : {}),
         favorite: item.favorite === true,
         order: item.order === null || item.order === undefined || item.order === ''
@@ -1121,6 +1199,8 @@
     if (loadType) record.l = loadType;
     const weightStep = normalizeWeightStep(exercise.weightStepKg);
     if (weightStep !== undefined) record.ws = weightStep;
+    const markers = normalizeExecutionMarkers(exercise.executionMarkers);
+    if (markers !== undefined) record.em = markers;
     if (Array.isArray(exercise.secondaryMuscles)) record.h = normalizeSecondaryMuscles(exercise.secondaryMuscles, record.m);
     if (exercise.favorite) record.f = 1;
     if (Number.isFinite(exercise.order)) record.o = exercise.order;
@@ -1177,7 +1257,7 @@
         name: item.n,
         muscle: item.m || '',
         muscleRegion: item.g,
-        loadType: item.l, secondaryMuscles: item.h, weightStepKg: item.ws,
+        loadType: item.l, secondaryMuscles: item.h, weightStepKg: item.ws, executionMarkers: item.em,
         favorite: item.f === 1,
         order: item.o,
         note: item.p,
@@ -1499,24 +1579,25 @@
     return new Promise((resolve,reject) => {
       const tx = db.transaction(['exercises','workouts','meta'],'readwrite');
       const meta=tx.objectStore('meta');
-      const active=meta.get('activeTemplateSession'), revision=meta.get('activeSessionRevision');
+      const active=meta.get('activeTemplateSession'), revision=meta.get('activeSessionRevision'), guard=meta.get('executionMarkerGuard');
       let failed;
-      revision.onsuccess=()=>{
+      guard.onsuccess=()=>{
         try {
           assertDurableSession(active.result?.v, revision.result?.v);
+          assertMarkerGuard(guard.result?.v,true);
           ['exercises','workouts','meta'].forEach((name,index)=>{
             const store=tx.objectStore(name); store.clear(); records[index].forEach(row=>store.put(row));
           });
         } catch(error) { failed=error; try{tx.abort();}catch{} }
       };
-      tx.oncomplete=()=>{rememberDurableSession(records[2].find(row=>row.k==='activeTemplateSession')?.v,records[2].find(row=>row.k==='activeSessionRevision')?.v);resolve();};
+      tx.oncomplete=()=>{rememberDurableSession(records[2].find(row=>row.k==='activeTemplateSession')?.v,records[2].find(row=>row.k==='activeSessionRevision')?.v);rememberMarkerGuard(records[2].find(row=>row.k==='executionMarkerGuard')?.v,records[0],true);resolve();};
       tx.onerror=tx.onabort=()=>reject(failed || tx.error || new Error('Local rollback failed'));
     });
   }
 
   async function readDatabase() {
     const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readonly');
-    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision, cardioPlans, planningRevision, daysRevision, activeSessionRevision] = await Promise.all([
+    const [exercises, workouts, selected, templates, activeTemplateSession, bodyWeights, trainingPhases, cardioEntries, metadataRevision, cardioPlans, planningRevision, daysRevision, activeSessionRevision, executionMarkerGuard] = await Promise.all([
       idbRequest(tx.objectStore('exercises').getAll()),
       idbRequest(tx.objectStore('workouts').getAll()),
       idbRequest(tx.objectStore('meta').get('selected')),
@@ -1530,17 +1611,18 @@
       idbRequest(tx.objectStore('meta').get('planningRevision')),
       idbRequest(tx.objectStore('meta').get('daysRevision')),
       idbRequest(tx.objectStore('meta').get('activeSessionRevision')),
+      idbRequest(tx.objectStore('meta').get('executionMarkerGuard')),
     ]);
     return {
       exercises, workouts, selectedExerciseId: selected?.v ?? null,
-      templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null, activeSessionRevision:activeSessionRevision?.v ?? 0, bodyWeights: bodyWeights?.v ?? [],
+      executionMarkerGuard:executionMarkerGuard?.v, templates: templates?.v ?? [], activeTemplateSession: activeTemplateSession?.v ?? null, activeSessionRevision:activeSessionRevision?.v ?? 0, bodyWeights: bodyWeights?.v ?? [],
       trainingPhases: trainingPhases?.v ?? [], cardioEntries: cardioEntries?.v ?? [],
       cardioPlans:cardioPlans?.v ?? [], planningRevision:planningRevision?.v ?? 0, daysRevision:daysRevision?.v ?? 0,
       metadataPresent: Boolean(trainingPhases || cardioEntries || metadataRevision || cardioPlans || planningRevision || daysRevision), metadataRevision:metadataRevision?.v ?? 0,
     };
   }
 
-  function writeDatabase(metadata = metadataState || metadataRecord(data), expectedDraftRaw=undefined) {
+  function writeDatabase(metadata = metadataState || metadataRecord(data), expectedDraftRaw=undefined, requireMarkerSnapshot=false,expectedMarker=null) {
     const exercisesSnapshot = data.exercises.map(compactExercise);
     const workoutsSnapshot = data.workouts.map(compactWorkout);
     const sessionSnapshot = JSON.parse(sessionFingerprint(data.activeTemplateSession));
@@ -1554,11 +1636,17 @@
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['exercises', 'workouts', 'meta'], 'readwrite');
       const exercises = tx.objectStore('exercises'), workouts = tx.objectStore('workouts'), meta = tx.objectStore('meta');
-      let failed, revision;
-      const active = meta.get('activeTemplateSession'), revisionRequest = meta.get('activeSessionRevision');
-      revisionRequest.onsuccess = () => {
+      let failed, revision, markerGuardNext;
+      const active = meta.get('activeTemplateSession'), revisionRequest = meta.get('activeSessionRevision'), guardRequest=meta.get('executionMarkerGuard');
+      const priorRequest=expectedMarker?exercises.get(expectedMarker.exerciseId):null;
+      (priorRequest||guardRequest).onsuccess = () => {
         try {
           assertDurableSession(active.result?.v, revisionRequest.result?.v);
+          assertMarkerGuard(guardRequest.result?.v,requireMarkerSnapshot);
+          if (expectedMarker && (!priorRequest.result || executionMarkersFingerprint(priorRequest.result.em)!==expectedMarker.prior)) {
+            const error=new Error('Execution marker snapshot changed');error.markerConflict=true;throw error;
+          }
+          markerGuardNext=nextMarkerGuard(markerModelFingerprint(exercisesSnapshot,true),guardRequest.result?.v);
           assertQuickDraftRaw(expectedDraftRaw);
           revision = durableSessionRevision + Number(sessionFingerprint(sessionSnapshot) !== durableSessionFingerprint);
           exercises.clear(); workouts.clear(); meta.clear();
@@ -1566,9 +1654,10 @@
           workoutsSnapshot.forEach(row=>workouts.put(row));
           metaSnapshot.forEach(row=>meta.put(row));
           meta.put({k:'activeSessionRevision',v:revision});
+          meta.put({k:'executionMarkerGuard',v:markerGuardNext});
         } catch (error) { failed=error; try { tx.abort(); } catch { /* already aborted */ } }
       };
-      tx.oncomplete = () => { rememberDurableSession(sessionSnapshot, revision); resolve(true); };
+      tx.oncomplete = () => { rememberDurableSession(sessionSnapshot, revision); rememberMarkerGuard(markerGuardNext,exercisesSnapshot,true); resolve(true); };
       tx.onerror = () => reject(failed || tx.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
       tx.onabort = () => reject(failed || tx.error || new Error(t('IndexedDB avbruten', 'IndexedDB aborted')));
     });
@@ -1598,7 +1687,7 @@
   }
 
   let localWriteEpoch = 0, pendingLocalWrites = 0;
-  async function saveData({ sync = true, expectedDraftRaw = undefined } = {}) {
+  async function saveData({ sync = true, expectedDraftRaw = undefined, requireMarkerSnapshot = false, expectedMarker = null } = {}) {
     localWriteEpoch++; pendingLocalWrites++;
     try {
       if (metadataUnavailable) throw new Error('Metadata unavailable');
@@ -1618,15 +1707,24 @@
       // restore the previous main transaction and do not schedule sync.
       let backup = null;
       if (changed) backup = usingIndexedDb && db ? await backupMainDatabase() : localStorage.getItem(STORAGE_KEY);
-      if (usingIndexedDb && db) await writeDatabase(next,expectedDraftRaw);
+      if (usingIndexedDb && db) await writeDatabase(next,expectedDraftRaw,requireMarkerSnapshot,expectedMarker);
       else {
         const previous = JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
         assertDurableSession(previous?.activeTemplateSession,previous?.activeSessionRevision);
+        assertMarkerGuard(previous?.executionMarkerGuard,requireMarkerSnapshot);
+        if(expectedMarker) {
+          const prior=previous?.exercises?.find(exercise=>exercise.id===expectedMarker.exerciseId);
+          if(!prior||executionMarkersFingerprint(prior.executionMarkers)!==expectedMarker.prior){
+            const error=new Error('Execution marker snapshot changed');error.markerConflict=true;throw error;
+          }
+        }
         assertQuickDraftRaw(expectedDraftRaw);
         const normalized = sanitizeData(data);
         const revision = durableSessionRevision + Number(sessionFingerprint(normalized.activeTemplateSession)!==durableSessionFingerprint);
-        localStorage.setItem(STORAGE_KEY,JSON.stringify({...normalized,activeSessionRevision:revision,metadataRevision:next.revision,planningRevision:next.planningRevision,daysRevision:next.daysRevision}));
+        const guard=nextMarkerGuard(markerModelFingerprint(normalized.exercises),previous?.executionMarkerGuard);
+        localStorage.setItem(STORAGE_KEY,JSON.stringify({...normalized,executionMarkerGuard:guard,activeSessionRevision:revision,metadataRevision:next.revision,planningRevision:next.planningRevision,daysRevision:next.daysRevision}));
         rememberDurableSession(normalized.activeTemplateSession,revision);
+        rememberMarkerGuard(guard,normalized.exercises);
       }
       if (changed) {
         try { await writeMetadataRecord(next); }
@@ -1636,6 +1734,7 @@
             const previous=JSON.parse(backup||'null');
             if (backup===null) localStorage.removeItem(STORAGE_KEY); else localStorage.setItem(STORAGE_KEY,backup);
             rememberDurableSession(previous?.activeTemplateSession,previous?.activeSessionRevision);
+            rememberMarkerGuard(previous?.executionMarkerGuard,previous?.exercises);
           }
           throw error;
         }
@@ -1647,7 +1746,8 @@
       try { if (sync) scheduleAccountSync(); } catch { /* synk får aldrig blockera lokal sparning */ }
       return true;
     } catch(error) {
-      if (error?.sessionConflict) showToast(t('Passet har ändrats i en annan flik. Ladda om innan du sparar.', 'The workout changed in another tab. Reload before saving.'));
+      if (error?.markerConflict) showToast(t('Data har ändrats i en annan flik. Ladda om innan du sparar.', 'Data changed in another tab. Reload before saving.'));
+      else if (error?.sessionConflict) showToast(t('Passet har ändrats i en annan flik. Ladda om innan du sparar.', 'The workout changed in another tab. Reload before saving.'));
       else showLocalSaveError();
       return false;
     } finally { pendingLocalWrites--; }
@@ -1661,6 +1761,7 @@
       usingIndexedDb = true;
       const stored = await readDatabase();
       rememberDurableSession(stored.activeTemplateSession, stored.activeSessionRevision);
+      rememberMarkerGuard(stored.executionMarkerGuard,stored.exercises,true);
       if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId
           || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length || stored.metadataPresent) {
         data = expandData(stored.exercises,stored.workouts,stored.selectedExerciseId,
@@ -1698,8 +1799,8 @@
       }
     }
     if (!usingIndexedDb) {
-      try { const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'); rememberDurableSession(raw?.activeTemplateSession,raw?.activeSessionRevision); }
-      catch { rememberDurableSession(null,0); }
+      try { const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'); rememberDurableSession(raw?.activeTemplateSession,raw?.activeSessionRevision); rememberMarkerGuard(raw?.executionMarkerGuard,raw?.exercises); }
+      catch { rememberDurableSession(null,0); rememberMarkerGuard(null,[]); }
     }
     updateStorageInfo();
   }
@@ -1892,6 +1993,7 @@
       'different-exercise':t('Annan övning','Different exercise'),
       'different-load-type':t('Annan belastningstyp','Different load type'),
       'different-template':t('Annan passmall','Different template'),
+      'different-execution':t('Ändrat utförande','Changed execution'),
       'different-set':t('Setnumret saknas','Set number missing'),
       'different-load':t('Annan belastning','Different load'),
       'missing':t('Ingen tidigare loggning','No earlier log'),
@@ -1905,9 +2007,9 @@
     const candidates=exerciseWorkouts(exerciseId).filter(w=>!beforeDate||w.date<beforeDate);
     const exercise=renderExerciseIndex?.get(exerciseId)||data.exercises.find(item=>item.id===exerciseId);
     const type=knownLoadType(currentType===null?exercise?.loadType:currentType)||'unknown';
-    const target={exerciseId,templateId:templateId||null,loadType:type};
+    const target={exerciseId,templateId:templateId||null,loadType:type,date:beforeDate||localDateString()};
     // A prefill has no confirmed new set load yet; compare only the saved context.
-    const reason=w=>globalThis.GymloggAnalysis.comparisonReason({...target,weight:w.sets?.[0]?.weight},{exerciseId:w.exerciseId,templateId:w.templateId||null,loadType:analysisLoadType(w),weight:w.sets?.[0]?.weight},{sameTemplate:true});
+    const reason=w=>globalThis.GymloggAnalysis.comparisonReason({...target,weight:w.sets?.[0]?.weight},{exerciseId:w.exerciseId,templateId:w.templateId||null,loadType:analysisLoadType(w),weight:w.sets?.[0]?.weight,date:w.date},{sameTemplate:true,exercise});
     const match=candidates.find(w=>!reason(w));
     // Keep useful numeric prefill even if no safe match. Mark the raw
     // fallback explicitly and never attach comparative semantics to it.
@@ -2478,8 +2580,9 @@
 
     if (els.previousResult) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
+      const changed=latest&&globalThis.GymloggAnalysis.executionSegment(exercise,latest.date)!==globalThis.GymloggAnalysis.executionSegment(exercise,els.workoutDate?.value||localDateString());
       els.previousResult.textContent = latest
-        ? `${t("Förra","Previous")}: ${formatDate(latest.date)} · ${formatSets(latest)}${normalizeRir(latest.rir) !== null ? ` · ${formatRir(latest.rir)}` : ''}`
+        ? `${changed?t("Tidigare loggat","Previously logged"):t("Förra","Previous")}: ${formatDate(latest.date)} · ${formatSets(latest)}${normalizeRir(latest.rir) !== null ? ` · ${formatRir(latest.rir)}` : ''}${changed?' · '+comparisonReasonText('different-execution'):''}`
         : '';
       els.previousResult.hidden = !latest;
     }
@@ -2490,9 +2593,11 @@
   function progressionPoints(exerciseId, currentMetric) {
     const byDate = new Map();
     const latest=latestWorkout(exerciseId), type=analysisLoadType(latest), anchor=bestSetByOneRm(latest);
-    if(type==='unknown'||!anchor)return [];
+    const exercise=renderExerciseIndex?.get(exerciseId)||data.exercises.find(item=>item.id===exerciseId),api=globalThis.GymloggAnalysis;
+    const segment=api.executionSegment(exercise,localDateString());
+    if(type==='unknown'||!anchor||api.executionSegment(exercise,latest.date)!==segment)return [];
     for (const workout of chronologicalWorkouts(exerciseId)) {
-      if((workout.templateId||null)!==(latest.templateId||null)||analysisLoadType(workout)!==type)continue;
+      if((workout.templateId||null)!==(latest.templateId||null)||analysisLoadType(workout)!==type||api.executionSegment(exercise,workout.date)!==segment)continue;
       const best = bestSetByOneRm(workout,['assisted','bodyweight'].includes(type)?anchor.weight:null);
       if (!best||!Number.isFinite(best.estimate)) continue;
       let point;
@@ -2579,11 +2684,16 @@
     // Never silently substitute a different template or load type. The
     // graph's date filter is independent: these are the latest two logs in
     // this actual context, even when they lie outside the chart period.
-    const history=type==='unknown'?[latest]:all.filter(w=>(w.templateId||null)===templateId&&analysisLoadType(w)===type);
+    const execution=globalThis.GymloggAnalysis;
+    const latestSegment=execution.executionSegment(exercise,latest.date);
+    const currentSegment=execution.executionSegment(exercise,localDateString());
+    const changedSinceLast=latestSegment!==currentSegment;
+    const history=type==='unknown'||changedSinceLast?[latest]:all.filter(w=>(w.templateId||null)===templateId&&analysisLoadType(w)===type&&execution.executionSegment(exercise,w.date)===latestSegment);
     const previous=history[1]||null;
     const skipped=previous?all.slice(1,all.indexOf(previous)):all.slice(1);
     const unknownSkipped=skipped.filter(w=>analysisLoadType(w)==='unknown');
-    const otherSkipped=skipped.length-unknownSkipped.length;
+    const executionSkipped=skipped.filter(w=>analysisLoadType(w)!=='unknown'&&execution.executionSegment(exercise,w.date)!==latestSegment);
+    const otherSkipped=skipped.length-unknownSkipped.length-executionSkipped.length;
     const templateName=templateId?(latest.templateName||data.templates.find(x=>x.id===templateId)?.name||t('Tidigare passmall','Historical template')):t('Utan mall','No template');
     const count=Math.max(latest.sets.length,previous?.sets.length||0);
     const historyCount=history.reduce((n,w)=>Math.max(n,w.sets.length),count);
@@ -2608,6 +2718,8 @@
     const typeLabel=({external:t('Extern vikt','External weight'),bodyweight:t('Kroppsvikt','Bodyweight'),assisted:t('Assistans','Assistance'),unknown:t('Belastningstyp saknas','Unspecified load type')})[type];
     const context=templateName+' · '+typeLabel+' · '+t('Samma setnummer','Same set number');
     const explanation= [
+      changedSinceLast?t('Inget pass sedan senaste förändringen. Senaste tidigare loggning visas utan jämförelse.','No workout since the latest change. Showing the most recent earlier log without comparison.'):'',
+      executionSkipped.length?executionSkipped.length+' '+t('pass med annat utförande har hoppats över.','workouts with a different execution were skipped.'):'',
       previous?t('Jämför ','Comparing ')+formatShortDate(previous.date)+' → '+formatShortDate(latest.date)+'.':'',
       unknownSkipped.length===1?formatShortDate(unknownSkipped[0].date)+' '+t('saknar belastningstyp och har hoppats över.','has no load type and was skipped.'):unknownSkipped.length?unknownSkipped.length+' '+t('pass utan belastningstyp har hoppats över.','workouts without a load type were skipped.'):'',
       otherSkipped?otherSkipped+' '+t('pass med annan jämförelsekontext har hoppats över.','workouts with a different comparison context were skipped.'):'',
@@ -2617,7 +2729,7 @@
       '<p class="set-progress-help set-comparison-explanation">'+escapeHtml(explanation)+'</p>'+
       '<div class="set-progress-row set-progress-head"><span>Set</span><span>'+t('Förra','Previous')+(previous?'<small>'+escapeHtml(formatDayMonth(previous.date))+'</small>':'')+'</span><span>'+t('Senast','Latest')+'<small>'+escapeHtml(formatDayMonth(latest.date))+'</small></span><span>'+t('Skillnad','Change')+'</span><span></span></div>'+
       Array.from({length:count},(_,i)=>row(i)).join('')+
-      (!previous?'<p class="set-progress-help">'+t('Inget tidigare pass med samma mall och belastningstyp.','No earlier workout with the same template and load type.')+'</p>':'')+
+      (!previous?'<p class="set-progress-help">'+t('Inget tidigare pass med samma mall, belastningstyp och utförande.','No earlier workout with the same template, load type and execution.')+'</p>':'')+
       (type==='unknown'?'<p class="set-progress-help">'+t('Ingen automatisk jämförelse utan angiven belastningstyp.','No automatic comparison without a specified load type.')+'</p>':'')+
       legacyNote+
       (historyCount>count?'<details class="set-older-history"'+(olderOpen?' open':'')+'><summary class="exercise-analysis-more">'+t('Äldre set','Older sets')+' ('+(historyCount-count)+')'+analysisDisclosureChevron+'</summary>'+Array.from({length:historyCount-count},(_,i)=>row(count+i,true)).join('')+'</details>':'')+
@@ -2646,6 +2758,133 @@
   let phaseExerciseId = null, phaseResult = null, phaseChartModel = null, phaseRepPage = 0;
   let phaseChartSelection = null, phasePointer = null;
   let phaseRecordPages = new Map();
+  let phaseSinceChange=false, exerciseMarkerPage=0, exerciseMarkerDialogContext=null, exerciseMarkerBusy=false;
+  const markerTypeLabels={
+    machine:t('Ny maskin','New machine'),technique:t('Ändrad teknik','Changed technique'),rom:t('Ändrad ROM','Changed ROM'),grip:t('Ändrat grepp','Changed grip'),seat:t('Ändrad sitsinställning','Changed seat setting'),foot:t('Ändrad fotplacering','Changed foot position'),break:t('Träningsuppehåll','Training break'),custom:t('Egen kommentar','Custom note')
+  };
+  function exerciseMarkers(exercise) {
+    return normalizeExecutionMarkers(exercise?.executionMarkers)||[];
+  }
+  function newestExecutionMarker(exercise, now=localDateString()) {
+    return globalThis.GymloggAnalysis.executionMarker(exercise,now);
+  }
+  function renderExecutionMarkers(exercise, hasData) {
+    const disclosure=$('exerciseMarkersDisclosure'),list=$('exerciseMarkerList');
+    if (!exercise) return;
+    const host=hasData?$('progressContent').querySelector('.phase-chart-panel'):$('progressSection');
+    if(disclosure.parentElement!==host) {
+      if(hasData)host.append(disclosure);
+      else $('progressContent').after(disclosure);
+    }
+    const rows=[...exerciseMarkers(exercise)].reverse();
+    $('exerciseMarkerCount').textContent=rows.length+' '+t(rows.length===1?'markering':'markeringar',rows.length===1?'marker':'markers');
+    const pageSize=15,pages=Math.max(1,Math.ceil(rows.length/pageSize));
+    exerciseMarkerPage=Math.min(exerciseMarkerPage,pages-1);
+    $('exerciseMarkerPager').hidden=pages===1;
+    $('exerciseMarkerPage').textContent=(exerciseMarkerPage+1)+' / '+pages;
+    $('exerciseMarkerPrev').disabled=exerciseMarkerPage===0;
+    $('exerciseMarkerNext').disabled=exerciseMarkerPage>=pages-1;
+    $('exerciseMarkerAdd').disabled=rows.length>=MAX_EXECUTION_MARKERS;
+    list.innerHTML=rows.length?rows.slice(exerciseMarkerPage*pageSize,(exerciseMarkerPage+1)*pageSize).map(marker=>'<div class="phase-marker-entry"><div><strong>'+escapeHtml(formatDate(marker.date)+' · '+markerTypeLabels[marker.type])+'</strong>'+(marker.note?'<p>'+escapeHtml(marker.note)+'</p>':'')+'</div><button class="btn-edit" type="button" data-edit-execution-marker="'+escapeHtml(marker.id)+'">'+t('Redigera','Edit')+'</button></div>').join(''):'';
+  }
+  function phaseRenderMarkerControls(exercise) {
+    const marker=newestExecutionMarker(exercise);
+    if(!marker)phaseSinceChange=false;
+    $('phaseMarkerControl').hidden=!marker;
+    $('phaseMarkerToggle').setAttribute('aria-pressed',String(phaseSinceChange));
+    if(!marker)return;
+    $('phaseMarkerLatest').textContent=markerTypeLabels[marker.type]+' · '+formatShortDate(marker.date);
+    $('phaseMarkerHint').textContent=phaseSinceChange?t('Visar från ','Showing from ')+formatShortDate(marker.date):t('Jämförelse inom samma utförande','Comparison within the same execution');
+    $('phaseMarkerToggle').textContent=phaseSinceChange?t('Visa hela','Show all'):t('Sedan ändring','Since change');
+  }
+  function exerciseMarkerOpen(id=null) {
+    const exercise=selectedExercise(),dialog=$('exerciseMarkerDialog');
+    if(!exercise||dialog.open||exerciseMarkerBusy||document.body.classList.contains('account-required'))return;
+    const prior=normalizeExecutionMarkers(exercise.executionMarkers);
+    const marker=id?(prior||[]).find(m=>m.id===id):null;
+    if(id&&!marker)return;
+    if(!marker&&(prior||[]).length>=MAX_EXECUTION_MARKERS){showToast(t('Högst 200 markeringar per övning.','Maximum 200 markers per exercise.'));return;}
+    exerciseMarkerDialogContext={exerciseId:exercise.id,prior,markerId:marker?.id||null,model:data};
+    $('exerciseMarkerDialogTitle').textContent=marker?t('Redigera förändring','Edit change'):t('Markera förändring','Mark a change');
+    $('exerciseMarkerContext').textContent=exercise.name+' · '+t('en markering påverkar jämförelsen, inte dina sparade pass.','a marker affects comparisons, not your saved workouts.');
+    $('exerciseMarkerDate').max=localDateString();
+    $('exerciseMarkerDate').value=marker?.date||localDateString();
+    $('exerciseMarkerType').value=marker?.type||'technique';
+    $('exerciseMarkerNote').value=marker?.note||'';
+    $('exerciseMarkerDelete').hidden=!marker;
+    $('exerciseMarkerError').textContent='';
+    dialog.showModal();
+    // Closing or opening a sheet never opens the keyboard.
+    $('exerciseMarkerClose').focus({preventScroll:true});
+  }
+  function exerciseMarkerClose(restoreFocus=true,force=false) {
+    if(exerciseMarkerBusy&&!force)return;
+    const dialog=$('exerciseMarkerDialog'),context=exerciseMarkerDialogContext;
+    exerciseMarkerDialogContext=null;
+    if(dialog?.open) {
+      dialog.close();
+      if(restoreFocus&&currentView==='exercise'&&selectedExercise()?.id===context?.exerciseId&&!document.body.classList.contains('account-required')){
+        const edit=[...$('exerciseMarkerList').querySelectorAll('[data-edit-execution-marker]')].find(btn=>btn.dataset.editExecutionMarker===context?.markerId);
+        (edit||$('exerciseMarkerAdd')).focus({preventScroll:true});
+      }
+    }
+  }
+  function exerciseMarkerSetBusy(value) {
+    exerciseMarkerBusy=value;
+    for(const id of ['exerciseMarkerClose','exerciseMarkerCancel','exerciseMarkerDelete','exerciseMarkerSave','exerciseMarkerDate','exerciseMarkerType','exerciseMarkerNote'])$(id).disabled=value;
+  }
+  async function exerciseMarkerCommit(remove=false) {
+    const context=exerciseMarkerDialogContext;
+    if(!context||exerciseMarkerBusy)return;
+    const error=$('exerciseMarkerError'),fail=message=>{error.textContent=message;};
+    if(context.model!==data||selectedExercise()?.id!==context.exerciseId||document.body.classList.contains('account-required'))return fail(t('Övningen har ändrats. Stäng och öppna igen.','The exercise has changed. Close and reopen.'));
+    const prior=context.prior||[],existing=prior.find(m=>m.id===context.markerId);
+    if(remove&&(!existing||!window.confirm(t('Ta bort markeringen? Passhistoriken påverkas inte, men jämförelsen ändras.','Remove this marker? Workout history is unaffected, but comparisons will change.'))))return;
+    let next;
+    if(remove)next=prior.filter(m=>m.id!==context.markerId);
+    else {
+      const date=$('exerciseMarkerDate').value,type=$('exerciseMarkerType').value,note=$('exerciseMarkerNote').value.trim();
+      if(!validRecordDate(date)||date>localDateString())return fail(t('Ange ett giltigt datum som inte är i framtiden.','Enter a valid date that is not in the future.'));
+      if(!Object.hasOwn(markerTypeLabels,type))return fail(t('Välj vad som förändrades.','Select what changed.'));
+      if(note.length>500)return fail(t('Anteckningen får innehålla högst 500 tecken.','The note may contain up to 500 characters.'));
+      const marker={id:existing?.id||uid(),date,type,...(note?{note}:{})};
+      next=existing?prior.map(m=>m.id===existing.id?marker:m):[...prior,marker];
+    }
+    next=normalizeExecutionMarkers(next);
+    if(!next)return fail(t('Markeringen kunde inte valideras.','The marker could not be validated.'));
+    error.textContent='';exerciseMarkerSetBusy(true);
+    try {
+      if(!await commitExerciseMarkers(context.exerciseId,next,context.prior))return fail(t('Kunde inte spara. Dina tidigare markeringar är kvar. Stäng och öppna igen om övningen ändrats.','Could not save. Your previous markers remain. Close and reopen if the exercise changed.'));
+      const stillHere=exerciseMarkerDialogContext===context&&currentView==='exercise'&&selectedExercise()?.id===context.exerciseId;
+      if(stillHere)exerciseMarkerClose(false,true);
+      if(!next.length)phaseSinceChange=false;
+      render();
+      if(stillHere) {
+        $('exerciseMarkersDisclosure').open=true;
+        const edit=[...$('exerciseMarkerList').querySelectorAll('[data-edit-execution-marker]')].find(btn=>btn.dataset.editExecutionMarker===context.markerId);
+        (edit||$('exerciseMarkerAdd')).focus({preventScroll:true});
+      }
+      if(remove) {
+        const savedModel=data;
+        showToast(t('Markeringen togs bort.','Marker removed.'),{label:t('Ångra','Undo'),onClick:async()=>{
+          if(data!==savedModel||document.body.classList.contains('account-required')||!await commitExerciseMarkers(context.exerciseId,context.prior,next)){
+            showToast(t('Kunde inte ångra. Markeringarna kan ha ändrats.','Could not undo. The markers may have changed.'));return;
+          }
+          render();showToast(t('Markeringen återställdes.','Marker restored.'));
+        }});
+      } else showToast(t('Markeringen sparades.','Marker saved.'));
+    } finally {exerciseMarkerSetBusy(false);}
+  }
+  $('exerciseMarkerAdd').addEventListener('click',()=>exerciseMarkerOpen());
+  $('exerciseMarkerList').addEventListener('click',e=>{const btn=e.target.closest('[data-edit-execution-marker]');if(btn)exerciseMarkerOpen(btn.dataset.editExecutionMarker);});
+  $('exerciseMarkerPrev').addEventListener('click',()=>{exerciseMarkerPage=Math.max(0,exerciseMarkerPage-1);renderExecutionMarkers(selectedExercise(),!els.progressContent.hidden);});
+  $('exerciseMarkerNext').addEventListener('click',()=>{exerciseMarkerPage++;renderExecutionMarkers(selectedExercise(),!els.progressContent.hidden);});
+  $('exerciseMarkerCancel').addEventListener('click',()=>exerciseMarkerClose());
+  $('exerciseMarkerClose').addEventListener('click',()=>exerciseMarkerClose());
+  $('exerciseMarkerDialog').addEventListener('cancel',e=>{e.preventDefault();exerciseMarkerClose();});
+  $('exerciseMarkerForm').addEventListener('submit',e=>{e.preventDefault();exerciseMarkerCommit();});
+  $('exerciseMarkerDelete').addEventListener('click',()=>exerciseMarkerCommit(true));
+  $('phaseMarkerToggle').addEventListener('click',()=>{phaseSinceChange=!phaseSinceChange;phaseRepPage=0;phaseRecordPages.clear();phaseRenderAnalysis();});
 
   function phaseBounds(settings, now = localDateString()) {
     if (settings.period === 'custom') return { from: settings.from, to: settings.to };
@@ -2823,6 +3062,27 @@
     return low>0 && Math.abs(phaseDateAt(points,low-1)-time)<=Math.abs(phaseDateAt(points,low)-time)?low-1:low;
   }
 
+  function phaseContextPoint(model,lineIndex,index,step) {
+    const line=model.series[lineIndex],group=model.groups[model.groupByLine.get(lineIndex)];
+    const next=index+step;
+    if(next>=0&&next<line.points.length)return {lineIndex,index:next};
+    const neighbor=group.indices[group.indices.indexOf(lineIndex)+Math.sign(step)];
+    if(neighbor===undefined)return null;
+    return {lineIndex:neighbor,index:step<0?model.series[neighbor].points.length-1:0};
+  }
+  function phaseShiftPoint(step) {
+    if(!phaseChartSelection||!phaseChartModel)return;
+    const target=phaseContextPoint(phaseChartModel,phaseChartSelection.lineIndex,phaseChartSelection.index,step);
+    if(target)phasePickPoint(target.lineIndex,target.index);
+  }
+  function phaseGroupPoint(model,groupIndex,time) {
+    const group=model.groups[groupIndex];let best=null;
+    for(const i of group?.indices||[]) {
+      const points=model.series[i].points,index=phaseNearest(points,time),distance=Math.abs(phaseDateAt(points,index)-time);
+      if(!best||distance<best.distance)best={lineIndex:i,index,distance};
+    }
+    return best;
+  }
   function phasePickPoint(lineIndex,index) {
     const model=phaseChartModel;
     if(!model || !model.series[lineIndex]?.points.length) return;
@@ -2834,21 +3094,35 @@
     if(guide){guide.setAttribute('x1',x);guide.setAttribute('x2',x);}
     if(ring){ring.setAttribute('cx',x);ring.setAttribute('cy',y);ring.setAttribute('stroke',line.color);}
     if(dot){dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('fill',line.color);}
-    const label=[phaseChartModel.series.length>1?line.label:null,formatDate(point.date),point.templateName].filter(Boolean).join(' · ');
+    const label=[model.groups.length>1?line.label:null,formatDate(point.date),point.templateName].filter(Boolean).join(' · ');
     const raw=phasePointRaw(point);
     const secondary=Number.isFinite(point.setCount)?t("Summerat över valda arbetsset","Sum across selected working sets"):phaseMetricValue(point)+(Number.isFinite(point.rir)?' · RIR '+phaseFormat(point.rir):'');
     $('phasePointInfo').innerHTML='<small>'+escapeHtml(label)+'</small><strong>'+escapeHtml(raw)+'</strong><span>'+escapeHtml(secondary)+'</span>';
-    $('phasePointPrev').disabled=index===0;
-    $('phasePointNext').disabled=index===line.points.length-1;
+    $('phasePointPrev').disabled=!phaseContextPoint(model,lineIndex,index,-1);
+    $('phasePointNext').disabled=!phaseContextPoint(model,lineIndex,index,1);
     const list=$('phaseLegend');
-    list?.querySelectorAll('[data-phase-line]').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===lineIndex)));
+    list?.querySelectorAll('[data-phase-line]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.phaseLine)===model.groupByLine.get(lineIndex))));
   }
 
   function phaseRenderChart(result) {
     const chart=els.progressionChart, legend=$('phaseLegend');
-    const series=(result.series||[]).filter(line=>line.points?.length).map((line,i)=>({...line,color:PHASE_COLORS[i%PHASE_COLORS.length]}));
+    const groups=[],groupsByKey=new Map(),groupByLine=new Map();
+    const series=(result.series||[]).filter(line=>line.points?.length).map((line,i)=>{
+      const key=line.contextKey||line.key;
+      if(!groupsByKey.has(key)){groupsByKey.set(key,groups.length);groups.push({key,label:line.label,indices:[],color:PHASE_COLORS[groups.length%PHASE_COLORS.length]});}
+      const groupIndex=groupsByKey.get(key),group=groups[groupIndex];group.indices.push(i);groupByLine.set(i,groupIndex);
+      return {...line,color:group.color};
+    });
+    for(const group of groups)group.indices.sort((a,b)=>series[a].points[0].date.localeCompare(series[b].points[0].date));
     const weightMetric=phaseSettings.metric==='weight';
     const domain=phaseChartDomain(series,weightMetric ? 0.01 : 0);
+    // Markers are date boundaries, never invented performance points. When
+    // a selected date has no later log, still show its position in the full
+    // chart within the selected period. The filtered chart needs no boundary.
+    const from=result.filters?.from||'',to=result.filters?.to||localDateString();
+    const markers=phaseSinceChange?[]:(result.execution?.markers||[]).filter(m=>m.date>=from&&m.date<=to&&m.date<=localDateString());
+    const markerByDate=new Map();for(const marker of markers)markerByDate.set(marker.date,marker);
+    if(domain)for(const date of markerByDate.keys()){const time=Date.parse(date+'T00:00:00Z');domain.minT=Math.min(domain.minT,time);domain.maxT=Math.max(domain.maxT,time);}
     $('phasePointControls').hidden=!domain;
     legend.replaceChildren();
     phaseChartModel=null; phaseChartSelection=null;
@@ -2859,7 +3133,7 @@
     const width=330,height=160,left=40,right=12,top=10,bottom=24,baseline=height-bottom,plotW=width-left-right,plotH=baseline-top;
     const x=point=>domain.minT===domain.maxT ? left+plotW/2 : left+(Date.parse(point.date+'T00:00:00Z')-domain.minT)/(domain.maxT-domain.minT)*plotW;
     const y=value=>top+(1-(value-domain.min)/(domain.max-domain.min))*plotH;
-    phaseChartModel={series,domain,x,y,width,height,left,plotW,plotH,top};
+    phaseChartModel={series,groups,groupByLine,domain,x,y,width,height,left,plotW,plotH,top};
     const coordinate=point=>x(point).toFixed(2)+' '+y(point.value).toFixed(2);
     const path=points=>points.map((point,index)=>(index?'L':'M')+coordinate(point)).join(' ');
     const grid=domain.ticks.map(tick=>{
@@ -2874,17 +3148,25 @@
     const labelDate=time=>{const d=new Date(time);return UI_LOCALE.startsWith('sv')?d.getUTCDate()+'/'+(d.getUTCMonth()+1)+(domain.maxT-domain.minT>330*86400000?'/'+String(d.getUTCFullYear()).slice(-2):''):new Intl.DateTimeFormat(UI_LOCALE,{day:'numeric',month:'numeric',...(domain.maxT-domain.minT>330*86400000?{year:'2-digit'}:{}),timeZone:'UTC'}).format(d);};
     const labels=dates.map((day,i)=>'<text x="'+(dates.length===1?left+plotW/2:left+i*plotW/2)+'" y="'+(height-8)+'" text-anchor="'+(dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle')+'">'+labelDate(day)+'</text>').join('');
     const budget=Math.max(4,Math.min(220,Math.floor(460/series.length)));
-    let drawn='';
+    let drawn='',markerInk='',lastMarkerLabelX=-Infinity;
+    for(const [date,marker] of [...markerByDate.entries()].sort((a,b)=>a[0].localeCompare(b[0]))) {
+      const px=x({date}),label=labelDate(Date.parse(date+'T00:00:00Z')),nearRight=px>width-right-42;
+      const labelX=nearRight?px-5:px+5;
+      markerInk+='<line class="phase-execution-marker-line" data-execution-marker-date="'+escapeHtml(date)+'" x1="'+px+'" x2="'+px+'" y1="'+top+'" y2="'+baseline+'"><title>'+escapeHtml(formatDate(date)+' · '+markerTypeLabels[marker.type])+'</title></line>';
+      // Close dates can share one visual line label rather than overlap;
+      // all marker dates and notes remain in the disclosure.
+      if(labelX-lastMarkerLabelX>=44){markerInk+='<text class="phase-execution-marker-date" x="'+labelX+'" y="'+(top+9)+'" text-anchor="'+(nearRight?'end':'start')+'">'+escapeHtml(label)+'</text>';lastMarkerLabelX=labelX;}
+    }
     for(const line of series) {
       const points=phaseDownsample(line.points,budget);
-      if(series.length===1 && points.length>1) drawn+='<path d="'+path(points)+' L'+x(points.at(-1))+' '+baseline+' L'+x(points[0])+' '+baseline+' Z" fill="url(#phaseChartArea)"/>';
-      drawn+='<path d="'+path(points)+'" stroke="'+line.color+'" stroke-width="'+(series.length===1?'2.6':'1.8')+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-      const showDots=points.length<=50 && series.length<=5;
+      if(groups.length===1 && series.length===1 && points.length>1) drawn+='<path d="'+path(points)+' L'+x(points.at(-1))+' '+baseline+' L'+x(points[0])+' '+baseline+' Z" fill="url(#phaseChartArea)"/>';
+      drawn+='<path data-execution-segment="'+escapeHtml(line.executionSegment||'')+'" d="'+path(points)+'" stroke="'+line.color+'" stroke-width="'+(groups.length===1?'2.6':'1.8')+'" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+      const showDots=points.length<=50 && groups.length<=5;
       for(const point of showDots?points:(points.length===1?points:[])) drawn+='<circle cx="'+x(point)+'" cy="'+y(point.value)+'" r="2.8" fill="#141713" stroke="'+line.color+'" stroke-width="1.6"/>';
       if(line.trend?.length) drawn+='<path d="'+path(phaseDownsample(line.trend,budget))+'" stroke="'+line.color+'" stroke-width="1.7" stroke-opacity=".63" stroke-dasharray="5 5" fill="none"/>';
     }
-    chart.innerHTML='<svg id="phaseChartSvg" viewBox="0 0 '+width+' '+height+'" tabindex="0" role="group" aria-label="'+t('Progressionsgraf. Använd piltangenter för att byta mätpunkt eller serie.','Progression chart. Use the arrow keys to navigate points or series.')+'" class="phase-graph"><defs><linearGradient id="phaseChartArea" x2="0" y2="1"><stop stop-color="#b7ef45" stop-opacity=".18"/><stop offset="1" stop-color="#b7ef45" stop-opacity="0"/></linearGradient></defs>'+grid+labels+drawn+'<line id="phaseChartGuide" x1="0" x2="0" y1="'+top+'" y2="'+baseline+'" stroke="#b5bdac" stroke-opacity=".6" stroke-dasharray="3 4"/><circle id="phaseChartRing" r="6" fill="#151713" stroke="#b7ef45" stroke-width="2"/><circle id="phaseChartDot" r="3" fill="#b7ef45"/></svg>';
-    if(series.length>1) for(const [i,line] of series.entries()) {
+    chart.innerHTML='<svg id="phaseChartSvg" viewBox="0 0 '+width+' '+height+'" tabindex="0" role="group" aria-label="'+t('Progressionsgraf. Använd piltangenter för att byta mätpunkt eller serie.','Progression chart. Use the arrow keys to navigate points or series.')+'" class="phase-graph"><defs><linearGradient id="phaseChartArea" x2="0" y2="1"><stop stop-color="#b7ef45" stop-opacity=".18"/><stop offset="1" stop-color="#b7ef45" stop-opacity="0"/></linearGradient></defs>'+grid+labels+markerInk+drawn+'<line id="phaseChartGuide" x1="0" x2="0" y1="'+top+'" y2="'+baseline+'" stroke="#b5bdac" stroke-opacity=".6" stroke-dasharray="3 4"/><circle id="phaseChartRing" r="6" fill="#151713" stroke="#b7ef45" stroke-width="2"/><circle id="phaseChartDot" r="3" fill="#b7ef45"/></svg>';
+    if(groups.length>1) for(const [i,line] of groups.entries()) {
       const button=document.createElement('button');button.type='button';button.className='phase-legend-item';button.dataset.phaseLine=String(i);button.setAttribute('aria-pressed','false');
       const swatch=document.createElement('span');swatch.style.backgroundColor=line.color;swatch.className='phase-line-swatch';button.append(swatch,document.createTextNode(line.label));legend.appendChild(button);
     } else {
@@ -2916,9 +3198,9 @@
     svg.addEventListener('keydown',event=>{
       if(!phaseChartSelection)return;
       const {lineIndex,index}=phaseChartSelection;
-      if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();phasePickPoint(lineIndex,index+(event.key==='ArrowLeft'?-1:1));}
-      if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();const next=(lineIndex+(event.key==='ArrowUp'?-1:1)+series.length)%series.length;phasePickPoint(next,phaseNearest(series[next].points,phaseDateAt(series[lineIndex].points,index)));}
-      if(event.key==='Home'||event.key==='End'){event.preventDefault();phasePickPoint(lineIndex,event.key==='Home'?0:series[lineIndex].points.length-1);}
+      if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();phaseShiftPoint(event.key==='ArrowLeft'?-1:1);}
+      if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();const next=(groupByLine.get(lineIndex)+(event.key==='ArrowUp'?-1:1)+groups.length)%groups.length;const target=phaseGroupPoint(phaseChartModel,next,phaseDateAt(series[lineIndex].points,index));if(target)phasePickPoint(target.lineIndex,target.index);}
+      if(event.key==='Home'||event.key==='End'){event.preventDefault();const group=groups[groupByLine.get(lineIndex)],target=event.key==='Home'?group.indices[0]:group.indices.at(-1);phasePickPoint(target,event.key==='Home'?0:series[target].points.length-1);}
     });
     let selected=0;
     for(let i=1;i<series.length;i++) if(series[i].points.at(-1).date>series[selected].points.at(-1).date)selected=i;
@@ -2940,6 +3222,7 @@
     const stats=result.stats||{}, changes=stats.changesBySeries||[];
     const tile=(label,value)=>'<div class="phase-stat-tile"><small>'+label+'</small><strong>'+escapeHtml(String(value))+'</strong></div>';
     const [change,actual]=phaseComparisonText(stats.first,stats.last);
+    const scopeNote=result.execution?.activeSegment?'<p class="phase-muted">'+escapeHtml(t('Jämförelser, snitt och rekord avser samma utförande från ','Comparisons, averages and records use the same execution from ')+formatDate(result.execution.activeSegment)+'.')+'</p>':'';
     const summary='<div class="phase-stat-grid">'+tile(t("Träningstillfällen","Workouts"),stats.periodWorkouts??0)+tile(t("Arbetsset i perioden","Working sets in period"),stats.periodSets??0)+tile(t("Set i analysen","Sets in analysis"),stats.analysisSets??0)+tile(t("Snittvikt · urval","Avg. weight · selection"),phaseFormat(stats.avgWeight,' kg'))+tile(t("Snittreps · urval","Avg. reps · selection"),phaseFormat(stats.avgReps))+tile(t("Snitt-RIR","Avg. RIR"),phaseFormat(stats.avgRir))+'</div>';
     const setRows=t("<label class=\"phase-inline-select\"><span>Set att analysera</span><select id=\"phaseStatsSet\" aria-label=\"Set att analysera\"></select></label><p class=\"phase-muted phase-set-explainer\">Period, passmall och belastningstyp styr vilka pass som ingår. Set 1 väljer första setet i varje pass; Samtliga visar alla set. Urvalet ändrar inte sparade pass.</p>","<label class=\"phase-inline-select\"><span>Sets to analyse</span><select id=\"phaseStatsSet\" aria-label=\"Sets to analyse\"></select></label><p class=\"phase-muted phase-set-explainer\">Period, template and load type determine which workouts are included. Set 1 selects the first set of each workout; All sets shows every set. Selection does not change saved workouts.</p>");
     let comparisons=phaseStatRow(t("Förändring vikt och reps","Change in weight and reps"),change,actual)+phaseStatRow(t("Förändring uppskattat 1RM","Change in estimated 1RM")+(stats.e1rmAdjusted?' · RIR':''),phaseSigned(stats.e1rmChangePct,' %'));
@@ -2948,7 +3231,7 @@
     }
     const pr=stats.pr||{}, categories=result.records?.categories||[];
     const prRows=t("<label class=\"phase-inline-select\"><span>Rekordtyp</span><select id=\"phasePrCategory\" aria-label=\"Rekordtyp\"></select></label>","<label class=\"phase-inline-select\"><span>Record type</span><select id=\"phasePrCategory\" aria-label=\"Record type\"></select></label>")+phaseStatRow(t("Senaste PR","Latest PR"),pr.daysSince==null?'–':pr.daysSince+(pr.daysSince===1?t(" dag sedan"," day ago"):t(" dagar sedan"," days ago")),pr.lastDate?formatDate(pr.lastDate):'')+phaseStatRow(t("Snittid mellan PR","Avg. time between PRs"),phaseFormat(pr.avgDays,t(" dagar"," days")))+phaseStatRow(t("Antal nya PR i perioden","New PRs in period"),String(pr.count??0));
-    $('phaseStatsBody').innerHTML=summary+'<p class="phase-muted phase-stats-count">'+(stats.analysisWorkouts??0)+t(' pass i analysen · RIR angiven för ',' workouts in analysis · RIR recorded for ')+(stats.rirCount??0)+t(' analyserade set.</p>',' analysed sets.</p>')+setRows+comparisons+prRows;
+    $('phaseStatsBody').innerHTML=scopeNote+summary+'<p class="phase-muted phase-stats-count">'+(stats.analysisWorkouts??0)+t(' pass i analysen · RIR angiven för ',' workouts in analysis · RIR recorded for ')+(stats.rirCount??0)+t(' analyserade set.</p>',' analysed sets.</p>')+setRows+comparisons+prRows;
     phaseSelect($('phaseStatsSet'),phaseSetOptions(result,phaseSettings.set),phaseSettings.set);
     phaseSelect($('phasePrCategory'),categories.map(c=>[c.key,c.label]),pr.category||phaseSettings.prCategory);
     if(changes.length>1) {
@@ -3013,7 +3296,7 @@
     const extraOpen=host.querySelector('#phaseExtraRecords')?.open===true;
     const moreOpen=host.dataset.moreReps==='true';
     const valueLabel=record.loadType==='assisted'?t('Lägsta assistans','Lowest assistance'):record.loadType==='bodyweight'?t('Extra vikt','Added weight'):t('Vikt','Weight');
-    host.innerHTML='<p class="phase-muted">'+t('Rekord fram till vald periods slut, med aktiva filter.','Records through the selected period end, using active filters.')+'</p>'+
+    host.innerHTML='<p class="phase-muted">'+escapeHtml(result.execution?.activeSegment?t('Rekord för utförandet från ','Records for the execution from ')+formatDate(result.execution.activeSegment)+t(' till vald periods slut.',' through the selected period end.'):t('Rekord fram till vald periods slut, med aktiva filter.','Records through the selected period end, using active filters.'))+'</p>'+
       (actual.length?'<div class="phase-record-actual">'+actual.map(phaseRecordRow).join('')+'</div>':t("<p class=\"phase-muted\">Inga jämförbara rekord i urvalet.</p>","<p class=\"phase-muted\">No comparable records in this selection.</p>"))+
       (primary.length?'<h4>'+t('Rekord per repsantal','Records by rep count')+'</h4><div class="phase-rep-table"><div class="phase-rep-head"><span>Reps</span><span>'+escapeHtml(valueLabel)+'</span><span></span></div>'+primary.map(phaseRecordRow).join('')+'</div>':'')+
       (remaining.length?'<details id="phaseMoreRepRecords"'+(moreOpen?' open':'')+'><summary class="exercise-analysis-more">'+t('Fler repsantal','More rep counts')+' ('+remaining.length+')'+analysisDisclosureChevron+'</summary><div id="phaseRepPage" class="phase-rep-table">'+remaining.slice(phaseRepPage*15,phaseRepPage*15+15).map(phaseRecordRow).join('')+'</div>'+(pages>1?'<div class="phase-record-nav"><button type="button" class="ghost" id="phaseRepPrev" '+(!phaseRepPage?'disabled':'')+'>'+t('Förra','Previous')+'</button><small>'+(phaseRepPage+1)+' / '+pages+'</small><button type="button" class="ghost" id="phaseRepNext" '+(phaseRepPage+1>=pages?'disabled':'')+'>'+t('Nästa','Next')+'</button></div>':'')+'</details>':'')+
@@ -3033,12 +3316,12 @@
   function phaseRenderCoverage(result,lines) {
     const coverage=result.coverage||{}, excluded=coverage.excludedWorkouts||[];
     const total=coverage.totalWorkouts??0, comparable=coverage.comparableWorkouts??0;
-    $('phaseCoverage').textContent=t(comparable+' av '+total+' pass jämförbara',comparable+' of '+total+' workouts comparable');
+    $('phaseCoverage').textContent=result.execution?.segmentCount>1?t(total+' pass · '+result.execution.segmentCount+' utföranden',total+' workouts · '+result.execution.segmentCount+' executions'):t(comparable+' av '+total+' pass jämförbara',comparable+' of '+total+' workouts comparable');
     $('phaseCoverageContext').textContent=PHASE_TYPES[phaseSettings.loadType]||PHASE_TYPES.unknown;
     const host=$('phaseCoverageBody');
     const count=excluded.length, limit=15;
     const renderRows=(visible=limit)=>{
-      host.innerHTML=(count?'<p class="phase-coverage-heading">'+escapeHtml(t(count+' loggning'+(count===1?'':'ar')+' utanför jämförelsen',count+' log'+(count===1?'':'s')+' excluded from comparison'))+'</p>':'')+
+      host.innerHTML=(result.execution?.segmentCount>1?'<p class="phase-coverage-note">'+escapeHtml(t(comparable+' av '+total+' pass ingår i separata jämförelseserier. Jämförelse sker inte över utförandeförändringar.',comparable+' of '+total+' workouts are included in separate comparison series. Comparisons do not cross execution changes.'))+'</p>':'')+(count?'<p class="phase-coverage-heading">'+escapeHtml(t(count+' loggning'+(count===1?'':'ar')+' utanför jämförelsen',count+' log'+(count===1?'':'s')+' excluded from comparison'))+'</p>':'')+
         excluded.slice(0,visible).map(w=>{
           const sets=(w.sets||[]).map((set,index)=>{
             const context=['Set '+(set.setIndex??index+1),normalizeRir(set.rir)!==null?formatRir(set.rir):'',normalizeRestSeconds(set.restSeconds)!==null?t('Vila ','Rest ')+set.restSeconds+' s':''].filter(Boolean).join(' · ');
@@ -3063,7 +3346,9 @@
     if(!exercise||!globalThis.GymloggAnalysis)return;
     const workouts=exerciseWorkouts(exercise.id);
     const now=localDateString(), bounds=phaseBounds(phaseSettings,now);
-    const calculate=()=>globalThis.GymloggAnalysis.buildAnalysis({exercise,workouts,filters:{...bounds,templateId:phaseSettings.templateId,set:phaseSettings.set,metric:phaseSettings.metric,weight:phaseSettings.weight,trend:phaseSettings.trend,rirAdjusted:phaseSettings.rirAdjusted,loadType:phaseSettings.loadType,prCategory:phaseSettings.prCategory},now});
+    phaseRenderMarkerControls(exercise);
+    const executionSince=phaseSinceChange?newestExecutionMarker(exercise,now)?.date||null:null;
+    const calculate=()=>globalThis.GymloggAnalysis.buildAnalysis({exercise,workouts,filters:{...bounds,executionSince,templateId:phaseSettings.templateId,set:phaseSettings.set,metric:phaseSettings.metric,weight:phaseSettings.weight,trend:phaseSettings.trend,rirAdjusted:phaseSettings.rirAdjusted,loadType:phaseSettings.loadType,prCategory:phaseSettings.prCategory},now});
     let result=calculate();
     if (!result.options?.loadTypes?.includes(result.filters.loadType)) {
       phaseSettings.loadType='all';
@@ -3081,10 +3366,11 @@
     $('phaseAxisLabel').textContent=result.axisLabel||t("Prestationsindex","Performance index");
     $('phaseFormula').textContent=phaseInfo(result);
     const lines=(result.series||[]).filter(s=>s.points?.length);
-    const primary=lines.reduce((a,b)=>!a||b.points.at(-1).date>a.points.at(-1).date?b:a,null);
+    const activeLines=lines.filter(line=>(line.executionSegment||'')===(result.execution?.activeSegment||''));
+    const primary=activeLines.reduce((a,b)=>!a||b.points.at(-1).date>a.points.at(-1).date?b:a,null);
     const first=primary?.points[0],last=primary?.points.at(-1);
     $('phaseLatest').textContent=last?(phaseSettings.metric==='performance'?phasePointRaw(last):phaseMetricValue(last)):'–';
-    $('phaseCompare').textContent=first&&last ? (primary.points.length>1?t("Från ","From ")+phasePointRaw(first)+' · '+formatShortDate(first.date):formatShortDate(last.date))+(lines.length>1?' · '+primary.label:'') : t("Inga resultat i perioden","No results in the period");
+    $('phaseCompare').textContent=first&&last ? (primary.points.length>1?t("Från ","From ")+phasePointRaw(first)+' · '+formatShortDate(first.date):formatShortDate(last.date))+(new Set(activeLines.map(line=>line.contextKey||line.key)).size>1?' · '+primary.label:'') : result.execution?.activeSegment?t('Inga jämförbara resultat sedan förändringen','No comparable results since the change'):t("Inga resultat i perioden","No results in the period");
     const change=first&&last&&primary.points.length>1?last.value-first.value:null;
     const isIndex=phaseSettings.metric==='performance' || phaseSettings.metric==='e1rm';
     $('phaseChange').textContent=change===null?'':isIndex && first.value>0 ? phaseSigned(change/first.value*100,' %') : phaseSigned(change,phaseSettings.metric==='weight'?' kg':phaseSettings.metric==='reps'?' reps':phaseSettings.metric==='volume'?' kg × reps':phaseSettings.metric==='rir'?' RIR':'');
@@ -3103,6 +3389,7 @@
     if(currentView!=='exercise' && !window.location.hash.startsWith('#/exercise/'))return;
     const exercise=selectedExercise(), hasData=!!(exercise&&latestWorkout(exercise.id));
     if(phaseExerciseId!==exercise?.id) {
+      exerciseMarkerClose(false,true);phaseSinceChange=false;exerciseMarkerPage=0;$('exerciseMarkersDisclosure').open=false;
       phaseExerciseId=exercise?.id||null;
       phaseSettings={...PHASE_DEFAULTS}; phaseResult=null;phaseRepPage=0;phaseRecordPages=new Map();
       $('phaseStats').open=false;$('phaseRecords').open=false;$('phaseFormula').hidden=true;$('phaseFormulaButton').setAttribute('aria-expanded','false');
@@ -3111,6 +3398,7 @@
     }
     els.progressEmpty.hidden=hasData;
     els.progressContent.hidden=!hasData;
+    renderExecutionMarkers(exercise,hasData);
     renderIndividualSetProgress(exercise);
     if(hasData) phaseRenderAnalysis();
     else phaseResult=null;
@@ -3157,12 +3445,13 @@
   $('phaseLegend')?.addEventListener('click',event=>{
     const button=event.target.closest('[data-phase-line]');
     if(!button||!phaseChartModel)return;
-    const line=Number(button.dataset.phaseLine),selected=phaseChartSelection;
+    const group=Number(button.dataset.phaseLine),selected=phaseChartSelection;
     const time=selected?phaseDateAt(phaseChartModel.series[selected.lineIndex].points,selected.index):phaseChartModel.domain.maxT;
-    phasePickPoint(line,phaseNearest(phaseChartModel.series[line].points,time));
+    const target=phaseGroupPoint(phaseChartModel,group,time);
+    if(target)phasePickPoint(target.lineIndex,target.index);
   });
-  $('phasePointPrev')?.addEventListener('click',()=>{if(phaseChartSelection)phasePickPoint(phaseChartSelection.lineIndex,phaseChartSelection.index-1);});
-  $('phasePointNext')?.addEventListener('click',()=>{if(phaseChartSelection)phasePickPoint(phaseChartSelection.lineIndex,phaseChartSelection.index+1);});
+  $('phasePointPrev')?.addEventListener('click',()=>phaseShiftPoint(-1));
+  $('phasePointNext')?.addEventListener('click',()=>phaseShiftPoint(1));
   $('phaseStats')?.addEventListener('toggle',()=>{if(phaseResult && $('phaseStats').open)phaseRenderStats(phaseResult);});
   $('phaseRecords')?.addEventListener('toggle',()=>{if(phaseResult && $('phaseRecords').open)phaseRenderRecords(phaseResult);});
   $('phaseStatsBody')?.addEventListener('change',event=>{
@@ -4541,7 +4830,7 @@
       invalidateSetUndo();
       if (!$('templateEditorBackdrop').hidden && !templateEditorSaving) { weekTemplateEditorResume = null; closeTemplateEditor(); }
     }
-    if (view !== 'exercise') phaseCloseFilter(false);
+    if (view !== 'exercise') {phaseCloseFilter(false);exerciseMarkerClose(false,true);}
     if (view !== 'templates' && $('trainingDeleteDialog')?.open) closeTrainingDeleteDialog();
     if (currentView === 'week' && view !== 'week') {
       if (weekTemplateEditorResume) {
@@ -5771,11 +6060,12 @@
     const today = localDateString();
     const sameDateWorkout = workoutForDate(exercise.id, today);
     const latest = latestWorkout(exercise.id);
+    const changed=latest&&globalThis.GymloggAnalysis.executionSegment(exercise,latest.date)!==globalThis.GymloggAnalysis.executionSegment(exercise,today);
     if (refs.meta) {
       refs.meta.textContent = sameDateWorkout
         ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Redigerar passet ", " · Editing workout ")}${formatDate(today)}`
         : latest
-          ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Förra: ", " · Previous: ")}${formatDate(latest.date)} · ${formatSets(latest)}`
+          ? `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${changed?t(" · Tidigare loggat: ", " · Previously logged: "):t(" · Förra: ", " · Previous: ")}${formatDate(latest.date)} · ${formatSets(latest)}${changed?' · '+comparisonReasonText('different-execution'):''}`
           : `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Inga pass ännu", " · No workouts yet")}`;
     }
     if (refs.date) { refs.date.value = today; refs.date.removeAttribute('aria-invalid'); }
@@ -8521,7 +8811,7 @@
       accountSyncResult(session).confirmed=false;updateAccountSyncState();
       status.textContent=t('Återställer molndata…','Restoring cloud data…');
       attempted=true;
-      const result=await accountFetch('/sync/restore',{method:'POST',body:{sourceRevision:state.sourceRevision,baseRevision:state.baseRevision,currentPassword,confirm:true},session});
+      const result=await accountFetch('/sync/restore',{method:'POST',body:{sourceRevision:state.sourceRevision,baseRevision:state.baseRevision,currentPassword,confirm:true,dataSchemaVersion:9},session});
       currentPassword='';
       assertSessionCurrent(session);
       if(result?.ok!==true||!Number.isSafeInteger(result.revision)||result.revision<=state.baseRevision)throw new Error('Unconfirmed restore response');
@@ -8696,7 +8986,7 @@
       globalThis.GymloggCardioPlans?.leave($('cardioPlansScreen'));
       globalThis.GymloggTrainingPhases?.leave($('trainingPhasesContent'));
       invalidateSetUndo();
-      phaseCloseFilter(false);
+      phaseCloseFilter(false);exerciseMarkerClose(false,true);
       weekTemplateEditorResume = null;
       closeTrainingDetail();
       closeTrainingDeleteDialog();
@@ -9269,7 +9559,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 8 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 9 },
         session,
       });
       let { revision } = parseServerSync(payload);
@@ -9291,45 +9581,55 @@
     }
   }
 
-  // A v154-or-earlier client does not know the preference and may rewrite
-  // its local DB without it. Absence is not a deliberate reset: the server
-  // retains the field. Rehydrate only missing fields for stable exercise IDs,
-  // never replace an explicit number/null or any other local data.
-  function missingWeightSteps(local, cloud) {
+  // Older clients may omit weight steps or execution markers when rewriting
+  // their local DB. Rehydrate only absent fields for stable exercise IDs,
+  // never replace an explicit number/null, an explicit [] or other local data.
+  function missingExerciseMetadata(local, cloud) {
     const cloudById = new Map((cloud.exercises||[]).map(exercise=>[exercise.id,exercise]));
     const missing = new Map();
     for (const exercise of local.exercises||[]) {
-      const expected = normalizeWeightStep(cloudById.get(exercise.id)?.weightStepKg);
-      if (exercise.weightStepKg === undefined && expected !== undefined) missing.set(exercise.id,expected);
+      const remote=cloudById.get(exercise.id);
+      if (!remote) continue;
+      const expected=normalizeWeightStep(remote.weightStepKg), markers=normalizeExecutionMarkers(remote.executionMarkers);
+      const patch={};
+      if (exercise.weightStepKg===undefined && expected!==undefined) patch.weightStepKg=expected;
+      if (exercise.executionMarkers===undefined && markers!==undefined) patch.executionMarkers=markers;
+      if (Object.keys(patch).length) missing.set(exercise.id,patch);
     }
     return missing;
   }
 
-  function equalWithMissingWeightSteps(local, cloud) {
-    const missing = missingWeightSteps(local,cloud);
+  function equalWithMissingExerciseMetadata(local, cloud) {
+    const missing=missingExerciseMetadata(local,cloud);
     if (!missing.size) return false;
-    const hydrated = {...local,exercises:local.exercises.map(exercise=>
-      missing.has(exercise.id)?{...exercise,weightStepKg:missing.get(exercise.id)}:exercise)};
+    const hydrated={...local,exercises:local.exercises.map(exercise=>
+      missing.has(exercise.id)?{...exercise,...missing.get(exercise.id)}:exercise)};
     return canonicalSync(hydrated)===canonicalSync(cloud);
   }
 
-  async function hydrateMissingWeightSteps(cloud, session) {
+  async function hydrateMissingExerciseMetadata(cloud, session) {
     assertSessionCurrent(session);
     if (pendingBackupRestores(session).length) throw new Error(backupPendingMessage());
     if (localDataOwnerMismatch(session)) throw new Error(ownerMismatchMessage(session));
-    const missing = missingWeightSteps(data,cloud);
+    const missing=missingExerciseMetadata(data,cloud);
     if (!missing.size) return;
     if (pendingLocalWrites) throw new Error(t('Vänta tills lokal sparning är klar och synka igen.', 'Wait for local saving to finish and sync again.'));
-    const model = data;
-    const changed = model.exercises.filter(exercise=>missing.has(exercise.id));
-    for (const exercise of changed) exercise.weightStepKg = missing.get(exercise.id);
+    const model=data;
+    const changed=model.exercises.filter(exercise=>missing.has(exercise.id));
+    const markerRepair=Array.from(missing.values()).some(patch=>Object.hasOwn(patch,'executionMarkers'));
+    for (const exercise of changed) Object.assign(exercise,missing.get(exercise.id));
     // Persist the narrow change without scheduling an upload. A failed
     // transaction must not upload the rest of the snapshot or advance revision.
-    if (!await saveData({sync:false})) {
+    if (!await saveData({sync:false,requireMarkerSnapshot:markerRepair})) {
       if (data===model) for (const exercise of changed) {
-        if (exercise.weightStepKg===missing.get(exercise.id)) delete exercise.weightStepKg;
+        if (!model.exercises.includes(exercise)) continue;
+        for(const [key,value] of Object.entries(missing.get(exercise.id))) {
+          if (exercise[key]===value) delete exercise[key];
+        }
       }
-      throw new Error(t('Viktstegen kunde inte sparas lokalt. Synka igen.', 'Weight steps could not be saved locally. Sync again.'));
+      throw new Error(markerRepair
+        ? t('Förändringarna kunde inte sparas lokalt. Synka igen.', 'Execution changes could not be saved locally. Sync again.')
+        : t('Viktstegen kunde inte sparas lokalt. Synka igen.', 'Weight steps could not be saved locally. Sync again.'));
     }
     assertSessionCurrent(session);
     if (model!==data) throw new Error(t('Lokal data ändrades under synkningen. Synka igen.', 'Local data changed during sync. Sync again.'));
@@ -9338,6 +9638,15 @@
     renumberSets(els.quickLogSets);
     renumberSets(els.editWorkoutSets);
     if (exerciseLogPanel) renumberSets(exerciseLogRefs().sets);
+    if (markerRepair) {
+      // Only analysis output is affected. Refresh the active analysis
+      // surface without reinitializing logging forms, dialogs or drafts.
+      if (currentView==='exercise') renderProgression();
+      else if (currentView==='overview') renderHomeLatestProgress();
+      else if (currentView==='analysis') renderPhase2Dashboard();
+      else if (currentView==='analysisDetail') renderAnalysisDetailPage();
+      else if (currentView==='periodCompare') renderPeriodComparePage();
+    }
   }
 
   // 409 / olika data: användaren väljer alltid själv, inget skrivs över tyst.
@@ -9349,8 +9658,8 @@
       return putLocalData(server.revision ?? 0, false, session);
     }
     const serverSanitized = sanitizeData(server.data);
-    if (equalWithMissingWeightSteps(syncPayload(),serverSanitized)) {
-      await hydrateMissingWeightSteps(serverSanitized,session);
+    if (equalWithMissingExerciseMetadata(syncPayload(),serverSanitized)) {
+      await hydrateMissingExerciseMetadata(serverSanitized,session);
     }
     if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
@@ -9364,7 +9673,7 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
-      await hydrateMissingWeightSteps(serverSanitized,session);
+      await hydrateMissingExerciseMetadata(serverSanitized,session);
       await putLocalData(server.revision ?? 0, false, session);
       setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
@@ -9446,8 +9755,8 @@
       return;
     }
     const sameRevision = Number.isFinite(session.revision) && server.revision === session.revision;
-    if (sameRevision || equalWithMissingWeightSteps(local,serverSanitized)) {
-      await hydrateMissingWeightSteps(serverSanitized,session);
+    if (sameRevision || equalWithMissingExerciseMetadata(local,serverSanitized)) {
+      await hydrateMissingExerciseMetadata(serverSanitized,session);
     }
     if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
@@ -9467,7 +9776,7 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
-      await hydrateMissingWeightSteps(serverSanitized,session);
+      await hydrateMissingExerciseMetadata(serverSanitized,session);
       await putLocalData(server.revision ?? 0, false, session);
       setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
@@ -10210,7 +10519,15 @@
     const file = els.importInput.files?.[0];
     if (!file) return;
     try {
-      const imported = sanitizeData(JSON.parse(await file.text()));
+      const raw=JSON.parse(await file.text());
+      // A malformed known marker field is not equivalent to a legacy file
+      // without that field. Reject the import before asking to replace data
+      // rather than silently losing a partial execution history.
+      if(Array.isArray(raw?.exercises)&&raw.exercises.some(exercise=>isPlainObject(exercise)
+          && Object.hasOwn(exercise,'executionMarkers')&&normalizeExecutionMarkers(exercise.executionMarkers)===undefined)){
+        throw new Error('Invalid execution markers');
+      }
+      const imported = sanitizeData(raw);
       if (!window.confirm(t('Ersätta all nuvarande Gymlogg-data med den importerade filen?', "Replace all current Gymlogg data with the imported file?"))) return;
       const previousData = data;
       const previousHistoryExpanded = historyExpanded, previousHistoryVisibleCount = historyVisibleCount;

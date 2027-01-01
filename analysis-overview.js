@@ -44,7 +44,7 @@
   }
   function rawPoint(workout,set,index,exercise){
     return {exerciseId:workout.exerciseId,date:workout.date,workoutId:workout.id||null,templateId:workout.templateId||null,templateName:workout.templateName||null,
-      setIndex:index+1,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:validRest(set.restSeconds),loadType:A.effectiveLoadType(workout,exercise)};
+      setIndex:index+1,weight:set.weight,reps:set.reps,rir:validRir(set.rir),restSeconds:validRest(set.restSeconds),loadType:A.effectiveLoadType(workout,exercise),executionSegment:A.executionSegment(exercise,workout.date)};
   }
   function selectedWorkoutIndex(data,today,scope){
     const exercises=new Map(array(data.exercises).filter(e=>e?.id).map(e=>[e.id,e])),history=new Map(),selected=[];
@@ -60,6 +60,7 @@
     return {exercises,history,selected};
   }
   function nearestComparison(latest,history,exercise,scope){
+    if(A.executionSegment(exercise,scope.to)!==latest.executionSegment)return {previous:null,previousInRange:false,changeWeight:null,changeReps:null,change:null,unit:null,changePct:null,metricLabel:null,executionPending:true};
     for(const row of history){
       const w=row.workout;if(w.date>=latest.date||latest.loadType==='unknown'||A.effectiveLoadType(w,exercise)!==latest.loadType||(w.templateId||null)!==latest.templateId)continue;
       const sets=array(w.sets).map((set,index)=>({set,index})).filter(item=>validSet(item.set));
@@ -72,7 +73,7 @@
       if(!choice){choice=sets.filter(x=>x.set.weight===latest.weight).reduce((a,b)=>!a||b.set.reps>a.set.reps?b:a,null);if(choice)unit='reps';}
       if(!choice)continue;
       const previous=rawPoint(w,choice.set,choice.index,exercise);
-      if(!A.areComparable(latest,previous,{sameTemplate:true}))continue;
+      if(!A.areComparable(latest,previous,{sameTemplate:true,exercise}))continue;
       const changeWeight=unit==='kg'?latest.weight-previous.weight:null,changeReps=unit==='reps'?latest.reps-previous.reps:null;
       const baseline=unit==='kg'?previous.weight:previous.reps,change=unit==='kg'?changeWeight:changeReps;
       return {previous,previousInRange:inRange(previous.date,scope),changeWeight,changeReps,change,unit,changePct:baseline>0?change/baseline*100:null,
