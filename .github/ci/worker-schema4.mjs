@@ -8,7 +8,7 @@ const email=randomUUID()+'@example.invalid',password=randomPassword();
 assert.equal((await post('/auth/register',{email,password})).status,202);
 assert.equal((await post('/auth/verify/confirm',{token:messages[0].textContent.match(/token=([\w-]+)/)[1]})).status,200);
 const reg=await post('/auth/login',{email,password});const token=reg.data.token;
-assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'9');
+assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'10');
 const value={exercises:[{id:'a',name:'Bench',muscle:'Bröst',muscleRegion:'Övre bröst',loadType:'external',secondaryMuscles:['Axlar','Triceps']},{id:'b',name:'Row',muscle:'Rygg',secondaryMuscles:['Biceps']}],
 workouts:[{id:'w',exerciseId:'a',date:'2026-12-30',sets:[{reps:8,weight:75,rir:0,restSeconds:0},{reps:6,weight:75,rir:1.5,restSeconds:240},{reps:5,weight:75,restSeconds:86400}],templateId:'upper-a',templateName:'Upper A',exerciseIndex:0,loadType:'external',primaryMuscle:'Bröst',primaryMuscleRegion:'Övre bröst',secondaryMuscles:['Axlar','Triceps']},{id:'old',exerciseId:'b',date:'2026-12-30',sets:[{reps:8,weight:60}],primaryMuscle:'Rygg',secondaryMuscles:[]}],templates:[],activeTemplateSession:null,selectedExerciseId:'a',bodyWeights:[]};
 const sync=(data,baseRevision,version=4)=>send('/sync',{method:'PUT',body:{data,baseRevision,...(version===null?{}:{dataSchemaVersion:version})},token});
