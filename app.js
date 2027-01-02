@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='163';
+  const APP_VERSION='164';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -331,7 +331,8 @@
   let templateEditorReturnFocus = null;
   let templatesScrollY = 0;
   let templateSessionEditorReturnFocus = null;
-  let templateSessionEditorMode = 'add'; // 'add' | 'swap' (bara pågående pass)
+  let templateSessionEditorMode = 'add'; // 'add' | 'swap' | 'remove' (bara pågående pass)
+  let templateSessionRemoveBusy = false;
   let templateSessionEditorSource = 'existing'; // 'existing' | 'new'
   let editExerciseReturnFocus = null;
   let editExerciseCopySource = null, editExerciseCopySaving = false;
@@ -339,7 +340,6 @@
   let editWorkoutReturnFocus = null;
   let stopwatchTimer = null;
   let stopwatch = loadStopwatch();
-  let restStartedAt = null;
   const REST_CLOCK_KEY = profileKey('gymlogg-rest-clock-v1');
   let restClock = loadRestClock();
   let restCountdownInterval = null;
@@ -1111,7 +1111,10 @@
       const sessionExerciseIds = (Array.isArray(raw.activeTemplateSession.exerciseIds)
         ? raw.activeTemplateSession.exerciseIds : []).map(String)
         .filter((id) => draftIds.has(id) && !sessionSeen.has(id) && sessionSeen.add(id));
-      const exerciseIdsForSession = sessionExerciseIds.length
+      // An explicitly empty snapshot is authoritative: removing the last
+      // exercise must not resurrect the template on import/reload. Only
+      // pre-snapshot legacy sessions fall back to the template.
+      const exerciseIdsForSession = Array.isArray(rawDraft.exerciseIds)
         ? sessionExerciseIds : [...template.exerciseIds];
       activeTemplateSession = {
         templateId: template.id,
@@ -2213,7 +2216,7 @@
     const seen = new Set();
     const ids = (Array.isArray(session?.exerciseIds) ? session.exerciseIds : [])
       .map(String).filter((id) => known.has(id) && !seen.has(id) && seen.add(id));
-    return ids.length ? ids : [...(template?.exerciseIds || [])];
+    return Array.isArray(session?.exerciseIds) ? ids : [...(template?.exerciseIds || [])];
   }
 
   function renderTemplates() {
@@ -2274,7 +2277,7 @@
     }
     const pending = new Set(pendingQuickDrafts(session).map(item=>item.exerciseId));
     const byId = new Map(sessionExercises(session).map((exercise) => [exercise.id, exercise]));
-    list.innerHTML = exerciseIds.map((id) => {
+    list.innerHTML = exerciseIds.length ? exerciseIds.map((id) => {
       const exercise = byId.get(id);
       if (!exercise) return '';
       const done = completed.has(id);
@@ -2290,7 +2293,7 @@
         </span>
         <button type="button" class="primary ${draft ? 'btn-edit' : 'btn-primary'}" data-template-log-id="${escapeHtml(id)}">${pending.has(id) ? t('Fortsätt','Resume') : draft ? t("Redigera","Edit") : t("Logga","Log")}</button>
       </article>`;
-    }).join('');
+    }).join('') : t('<p class="empty">Inga övningar kvar. Lägg till en övning eller avsluta passet.</p>','<p class="empty">No exercises left. Add an exercise or finish the workout.</p>');
   }
 
   function renderTemplateSelected() {
@@ -4874,7 +4877,6 @@
       const prior=setReferenceByContainer.get(container);
       if(reference) reference.textContent=prior?.sets[index]?`${prior.referenceReason?t('Tidigare loggat: ','Previously logged: '):t("Förra: ", "Previous: ")}${setResultText(prior.sets[index],prior).replace(/RIR /g,"RIR\u00a0")}${prior.referenceReason?' · '+comparisonReasonText(prior.referenceReason):''}`:t("Förra: –", "Previous: –");
       row.querySelector('.set-options-toggle')?.setAttribute('aria-label',t('Alternativ för set ','Options for set ')+number);
-      row.querySelector('.set-check')?.setAttribute('aria-label', t("Markera set ", "Mark set ") + number + t(" klart och starta vilan", " complete and start rest timer"));
       row.querySelector('.remove-set-btn')
         .setAttribute('aria-label', `${t("Ta bort set ", "Remove set ")}${number}`);
       row.querySelector('.reps')
@@ -4890,22 +4892,6 @@
         button.setAttribute('aria-label', `${direction} ${fieldLabel}${t(" för set ", " for set ")}${number}${isWeight?' ('+formatKg(weightStep)+')':''}`);
       });
     });
-    if (container === els.quickLogSets) updateQuickLogCount();
-  }
-
-  function updateQuickLogCount() {
-    const count = $('quickLogSetCount');
-    if (!count) return;
-    const rows = [...els.quickLogSets.querySelectorAll('.set-row')];
-    const done = rows.filter(row => row.querySelector('.set-check')?.getAttribute('aria-pressed') === 'true').length;
-    rows.forEach((row,index)=>{
-      const check=row.querySelector('.set-check');
-      const checked=check?.getAttribute('aria-pressed')==='true';
-      if(check)check.setAttribute('aria-label',checked
-        ? t('Avmarkera set ', 'Uncheck set ')+(index+1)
-        : t('Markera set ', 'Mark set ')+(index+1)+t(' klart och starta vilan',' complete and start rest timer'));
-    });
-    count.textContent = quickLogOnSaved ? t(`${done} av ${rows.length} klara`, `${done} of ${rows.length} complete`) : '';
   }
 
   function createSetRow(values = {}, container = els.setsContainer) {
@@ -4936,21 +4922,6 @@
       </div>`;
     const fields = row.querySelector('.set-fields');
     fields.prepend(fields.lastElementChild);
-    if (container === els.quickLogSets) {
-      const check = document.createElement('button');
-      check.type = 'button';
-      check.className = 'set-check';
-      check.textContent = '✓';
-      check.setAttribute('aria-pressed','false');
-      check.addEventListener('click', () => {
-        const done = check.getAttribute('aria-pressed') !== 'true';
-        if (done && quickLogOnSaved && !parseSetRow(row, [...container.children].indexOf(row), true)) return;
-        check.setAttribute('aria-pressed', String(done));
-        updateQuickLogCount();
-        if (done) startSetRestClock();
-      });
-      row.append(check);
-    }
     const extra=document.createElement('div');
     extra.className='set-extra';
     extra.innerHTML=`<span class="set-reference"></span><label class="set-rir-label">RIR <select class="set-rir">${setRirOptions(values.rir)}</select></label>`;
@@ -5026,27 +4997,36 @@
 
   function rawRestNumber(input) { return input?.type === 'text' ? (/^\d+$/.test(input.value.trim()) ? Number(input.value) : NaN) : input?.valueAsNumber; }
 
-  function parseSetRow(row, index, required = false) {
+  function parseSetRow(row, index, strictSession = false) {
     const repsInput = row.querySelector('.reps');
     const weightInput = row.querySelector('.weight');
     const repsValue = repsInput.value.trim();
     const weightValue = weightInput.value.trim();
-    if (!required && !repsValue && !weightValue) return undefined;
+    const rirInput = row.querySelector('.set-rir');
+    const restInput = row.querySelector('.set-rest-seconds');
+    const rawRest = restInput?.value ?? '';
+    // A genuinely empty planned placeholder is not a set. Any entered
+    // value requires a complete valid set; do not silently drop partial data.
+    if (!repsInput.validity.badInput && !restInput?.validity.badInput &&
+        !repsValue && !weightValue && !rirInput?.value && !rawRest) {
+      repsInput.removeAttribute('aria-invalid');
+      weightInput.removeAttribute('aria-invalid');
+      restInput?.removeAttribute('aria-invalid');
+      return undefined;
+    }
     const reps = /^\d+$/.test(repsValue) ? Number(repsValue) : NaN;
-    if (repsInput.validity.badInput || !Number.isInteger(reps) || reps <= 0 || (required && reps > 1000)) {
-      markInvalid(repsInput, `${t("Kontrollera reps i set ", "Check reps in set ")}${index + 1}${required?t(": 1–1000 reps.", ": 1–1000 reps."):t(": minst 1 rep.", ": at least 1 rep.")}`);
+    if (repsInput.validity.badInput || !Number.isInteger(reps) || reps <= 0 || (strictSession && reps > 1000)) {
+      markInvalid(repsInput, `${t("Kontrollera reps i set ", "Check reps in set ")}${index + 1}${strictSession?t(": 1–1000 reps.", ": 1–1000 reps."):t(": minst 1 rep.", ": at least 1 rep.")}`);
       return null;
     }
     const weight = parseDecimal(weightValue);
-    if (!Number.isFinite(weight) || weight < 0 || (required && weight > 2000)) {
-      markInvalid(weightInput, `${t("Kontrollera vikt i set ", "Check weight in set ")}${index + 1}${(required?t(": 0–2000 kg.", ": 0–2000 kg."):t(": minst 0 kg, decimalkomma går bra.", ": at least 0 kg; a decimal point or comma is accepted."))}`);
+    if (!Number.isFinite(weight) || weight < 0 || (strictSession && weight > 2000)) {
+      markInvalid(weightInput, `${t("Kontrollera vikt i set ", "Check weight in set ")}${index + 1}${(strictSession?t(": 0–2000 kg.", ": 0–2000 kg."):t(": minst 0 kg, decimalkomma går bra.", ": at least 0 kg; a decimal point or comma is accepted."))}`);
       return null;
     }
     repsInput.removeAttribute('aria-invalid');
     weightInput.removeAttribute('aria-invalid');
-    const rir=normalizeRir(row.querySelector('.set-rir')?.value);
-    const restInput = row.querySelector('.set-rest-seconds');
-    const rawRest = restInput?.value ?? '';
+    const rir=normalizeRir(rirInput?.value);
     const restSeconds = normalizeRestSeconds(rawRestNumber(restInput));
     if (restInput && (restInput.validity.badInput || (rawRest!=='' && restSeconds===null))) {
       const panel = restInput.closest('.set-options-panel');
@@ -5063,17 +5043,12 @@
 
   function parseSets(container) {
     const sets = [];
-    const checkedOnly = container === els.quickLogSets && Boolean(quickLogOnSaved);
+    const strictSession = container === els.quickLogSets && Boolean(quickLogOnSaved);
     const rows = container ? [...container.querySelectorAll('.set-row')] : [];
     for (const [index,row] of rows.entries()) {
-      if (checkedOnly && row.querySelector('.set-check')?.getAttribute('aria-pressed') !== 'true') continue;
-      const set = parseSetRow(row,index,checkedOnly);
+      const set = parseSetRow(row,index,strictSession);
       if (set === null) return null;
       if (set !== undefined) sets.push(set);
-    }
-    if (!sets.length && checkedOnly) {
-      showSetFormToast(container, t("Markera minst ett utfört set med bocken.", "Mark at least one completed set with the checkmark."));
-      return null;
     }
     if (!sets.length) {
       const firstReps = container?.querySelector('.reps');
@@ -5873,7 +5848,7 @@
     }
     const next = rows[position+1] || null;
     // Detach, do not reconstruct: typed values (even unfinished/invalid), the
-    // checkmark, per-set RIR, actual rest, and the details state remain on this
+    // per-set RIR, actual rest, and the details state remain on this
     // exact DOM node. Rest timers are neither restarted nor rewound by Undo.
     row.remove();
     renumberSets(container);
@@ -6105,7 +6080,7 @@
   function quickDraftForm() {
     return {rows:[...els.quickLogSets.querySelectorAll('.set-row')].map(row=>({
       reps:row.querySelector('.reps').value, weight:row.querySelector('.weight').value, rir:row.querySelector('.set-rir').value,
-      rest:row.querySelector('.set-rest-seconds').value, checked:row.querySelector('.set-check').getAttribute('aria-pressed')==='true',
+      rest:row.querySelector('.set-rest-seconds').value,
       options:!row.querySelector('.set-options-panel').hidden, restOpen:row.querySelector('.set-rest-details').open
     })),rir:els.quickLogRir.value,note:els.quickLogNote.value,exerciseNote:els.quickLogExerciseNote.value,advanced:$('quickLogAdvanced').open};
   }
@@ -6119,7 +6094,7 @@
       row.querySelector('.reps').value=value.reps; row.querySelector('.weight').value=value.weight;
       row.querySelector('.set-rir').value=value.rir; const rest=row.querySelector('.set-rest-seconds');rest.value=value.rest;
       rest.dispatchEvent(new Event('input'));
-      row.querySelector('.set-check').setAttribute('aria-pressed',String(Boolean(value.checked)));
+      // Legacy draft check flags are intentionally ignored; all entered values survive.
       row.querySelector('.set-options-panel').hidden=!value.options;
       row.querySelector('.set-options-toggle').setAttribute('aria-expanded',String(Boolean(value.options)));
       row.querySelector('.set-rest-details').open=Boolean(value.restOpen);
@@ -6127,7 +6102,6 @@
     els.quickLogRir.value=form.rir;els.quickLogNote.value=form.note;els.quickLogExerciseNote.value=form.exerciseNote;
     $('quickLogAdvanced').open=Boolean(form.advanced);
     els.quickLogExerciseNote.oninput?.();
-    updateQuickLogCount();
   }
   function quickDraftStatus(kind) {
     const status=$('quickLogDraftStatus');
@@ -6190,10 +6164,14 @@
       if(store.scope===quickDraftScope(session))localStorage.setItem(QUICKLOG_DRAFT_KEY,JSON.stringify({scope:'',drafts:[]}));
     } catch { /* durable session identity prevents obsolete draft restoration */ }
   }
-  function retireQuickDraftExercise(session,id) {
+  function retireQuickDraftExercise(session,id,priorBasis=undefined) {
     try {
       const store=readQuickDrafts();
-      if(store.scope===quickDraftScope(session))localStorage.setItem(QUICKLOG_DRAFT_KEY,JSON.stringify({scope:store.scope,drafts:store.drafts.filter(item=>item.exerciseId!==id)}));
+      if(store.scope!==quickDraftScope(session))return;
+      // Targeted removal may race with re-adding this exercise in another
+      // tab. Never delete a newly created raw draft with a different basis.
+      const drafts=store.drafts.filter(item=>item.exerciseId!==id||(priorBasis!==undefined&&item.basis!==priorBasis));
+      if(drafts.length!==store.drafts.length)localStorage.setItem(QUICKLOG_DRAFT_KEY,JSON.stringify({scope:store.scope,drafts}));
     } catch { /* removed exercise cannot be resumed */ }
   }
 
@@ -6241,8 +6219,8 @@
     $('quickLogFixedDate').textContent = onSaved ? formatDate(logDate) : '';
     els.quickLogDate.closest('.date-field').hidden = Boolean(onSaved);
     $('quickLogSetHint').textContent = onSaved
-      ? t('Bocka av utförda set. Endast bockade set sparas.', 'Check off completed sets. Only checked sets are saved.')
-      : t('Bocken startar vilan. Ifyllda set sparas.', 'The checkmark starts rest. Filled sets are saved.');
+      ? t('Alla ifyllda set sparas i passutkastet.', 'All filled sets are saved in the workout draft.')
+      : t('Alla ifyllda set sparas.', 'All filled sets are saved.');
     const advanced = $('quickLogAdvanced');
     advanced.open = Boolean(sameDateWorkout?.note || normalizeRir(sameDateWorkout?.rir)!==null);
     const notePreview = $('quickLogNotePreview');
@@ -6263,8 +6241,6 @@
     } else if (prefillWorkout && prefillWorkout!==latest) {
       resetSets(prefillWorkout.sets.map(set=>({reps:set.reps,weight:set.weight})),els.quickLogSets,latest);
     } else prefillSetsFromLatest(exercise, els.quickLogSets, latest);
-    if (sessionDraft) for (const check of els.quickLogSets.querySelectorAll('.set-check')) check.setAttribute('aria-pressed','true');
-    updateQuickLogCount();
     initQuickDraft(session,exercise.id,latest);
     const context = $('sessionContext');
     context.textContent = '';
@@ -6503,7 +6479,7 @@
 
   for(const event of ['input','change'])els.quickLogForm.addEventListener(event,()=>{if(!quickLogSaving)persistQuickLogDraft();});
   els.quickLogForm.addEventListener('click',event=>{
-    if(!quickLogSaving&&event.target.closest('.stepper-btn,.set-check,.remove-set-btn,#quickAddSetBtn,#toastActionBtn'))persistQuickLogDraft();
+    if(!quickLogSaving&&event.target.closest('.stepper-btn,.remove-set-btn,#quickAddSetBtn,#toastActionBtn'))persistQuickLogDraft();
   });
   els.quickLogForm.addEventListener('toggle',event=>{if(event.target.matches('details')&&!quickLogSaving&&quickLogDraftContext&&quickDraftContent(quickDraftForm())!==quickLogDraftContext.baseline)persistQuickLogDraft();},true);
   window.addEventListener('beforeunload',event=>{if(quickLogDraftContext?.failed&&quickDraftContent(quickDraftForm())!==quickLogDraftContext.baseline){event.preventDefault();event.returnValue='';}});
@@ -6572,9 +6548,8 @@
   });
   els.categorySearchClear?.addEventListener('click', clearCategorySearch);
 
-  // --- Ny / byt övning i pågående mallpass ---------------------------------
-  // Ändringen gäller bara det pågående passet (sessionens egen övningslista):
-  // mallen, redan loggade set och klara övningar lämnas orörda.
+  // --- Ändra övningar i pågående mallpass -----------------------------------
+  // Ändringar gäller bara det pågående passets övningar och utkast.
   function ensureTemplateAddSwapButton() {
     let btn = els.templateAddSwapExerciseBtn || $('templateAddSwapExerciseBtn')
       || document.querySelector('[data-template-add-swap-exercise]');
@@ -6584,10 +6559,10 @@
       btn = document.createElement('button');
       btn.id = 'templateAddSwapExerciseBtn';
       btn.type = 'button';
-      btn.className = 'template-add-swap-btn';
+      btn.className = 'template-add-swap-btn btn-edit';
       btn.dataset.templateAddSwapExercise = '';
       btn.setAttribute('aria-haspopup', 'dialog');
-      btn.innerHTML = t("<span class=\"template-add-swap-icon\" aria-hidden=\"true\">+</span><span>Ny / byt övning</span>", "<span class=\"template-add-swap-icon\" aria-hidden=\"true\">+</span><span>New / swap exercise</span>");
+      btn.innerHTML = `<span class="template-add-swap-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></span><span>${t("Ändra pass", "Edit workout")}</span>`;
       list.parentNode.insertBefore(btn, list.nextSibling);
     }
     els.templateAddSwapExerciseBtn = btn;
@@ -6622,7 +6597,14 @@
         #templateSessionExerciseForm{display:grid;gap:14px;min-width:0}
         #templateSessionExerciseForm [hidden]{display:none!important}
         .template-session-actions{display:flex;gap:8px;min-width:0}
-        .template-session-actions>*{flex:1;min-width:0;min-height:50px;white-space:nowrap}`;
+        .template-session-actions>*{flex:1;min-width:0;min-height:50px;white-space:nowrap}
+        #templateSessionExerciseForm[data-mode="remove"] .template-session-actions{
+          display:grid;grid-template-columns:1fr 1.35fr}
+        #templateSessionExerciseForm[data-mode="remove"] .template-session-actions>*{
+          white-space:normal;overflow-wrap:anywhere;padding-inline:8px}
+        #templateSessionExerciseForm[data-mode="remove"] #templateSessionHint{
+          padding:9px 10px;background:var(--panel-2,#191b17);border-radius:11px;font-size:13px}
+        #templateSessionExerciseForm [data-template-session-mode]:disabled{opacity:.42;cursor:not-allowed}`;
       document.head?.appendChild(style);
     }
     backdrop = document.createElement('div');
@@ -6632,18 +6614,23 @@
     backdrop.innerHTML = `
       <div id="templateSessionExerciseDialog" class="modal-dialog template-session-dialog"
            role="dialog" aria-modal="true" aria-labelledby="templateSessionExerciseTitle">
-        <h2 id="templateSessionExerciseTitle">${t("Ny / byt övning", "New / swap exercise")}</h2>
-        <p class="template-session-note">${t("Gäller bara det här passet. Mallen och redan loggade set ändras inte.", "Applies only to this workout. The template and already logged sets are unchanged.")}</p>
+        <h2 id="templateSessionExerciseTitle">${t("Ändra pass", "Edit workout")}</h2>
+        <p class="template-session-note">${t("Gäller bara det här passet. Passmallen ändras inte.", "Applies only to this workout. The template is unchanged.")}</p>
         <form id="templateSessionExerciseForm">
-          <div class="segmented" role="group" aria-label="${t("Lägg till eller byt ut", "Add or swap")}">
+          <div class="segmented" role="group" aria-label="${t("Välj åtgärd", "Choose action")}">
             <button type="button" data-template-session-mode="add" aria-pressed="true">${t("Lägg till", "Add")}</button>
             <button type="button" data-template-session-mode="swap" aria-pressed="false">${t("Byt ut", "Swap")}</button>
+            <button type="button" data-template-session-mode="remove" aria-pressed="false">${t("Ta bort", "Remove")}</button>
           </div>
           <div class="field" id="templateSessionSwapTargetWrap" hidden>
             <label for="templateSessionSwapTarget">${t("Byt ut den här övningen", "Swap this exercise")}</label>
             <select id="templateSessionSwapTarget"></select>
           </div>
-          <div class="segmented" role="group" aria-label="${t("Befintlig eller helt ny övning", "Existing or new exercise")}">
+          <div class="field" id="templateSessionRemoveTargetWrap" hidden>
+            <label for="templateSessionRemoveTarget">${t("Välj övning att hoppa över", "Select exercise to skip")}</label>
+            <select id="templateSessionRemoveTarget"></select>
+          </div>
+          <div class="segmented" id="templateSessionSourceWrap" role="group" aria-label="${t("Befintlig eller helt ny övning", "Existing or new exercise")}">
             <button type="button" data-template-session-source="existing" aria-pressed="true">${t("Befintlig", "Existing")}</button>
             <button type="button" data-template-session-source="new" aria-pressed="false">${t("Helt ny", "New")}</button>
           </div>
@@ -6698,6 +6685,7 @@
     $('templateSessionCancel')?.addEventListener('click', closeTemplateSessionEditor);
     backdrop.querySelectorAll('[data-template-session-mode]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (button.disabled || templateSessionRemoveBusy) return;
         templateSessionEditorMode = button.dataset.templateSessionMode;
         refreshTemplateSessionEditor();
       });
@@ -6710,10 +6698,33 @@
         // ska bara öppnas när användaren själv trycker i fältet.
       });
     });
+    $('templateSessionRemoveTarget')?.addEventListener('change', refreshTemplateSessionRemoveHint);
     bindMuscleRegionSelect($('templateSessionNewMuscleRegion'), $('templateSessionNewMuscle'), $('templateSessionNewName'));
     bindSecondaryMuscles('templateSessionSecondaryMuscles', $('templateSessionNewLoadType'), $('templateSessionNewMuscle'), $('templateSessionNewName'));
     $('templateSessionExerciseForm')?.addEventListener('submit', applyTemplateSessionExercise);
     return backdrop;
+  }
+
+  function refreshTemplateSessionRemoveHint() {
+    const session = data.activeTemplateSession;
+    const hint = $('templateSessionHint');
+    if (!session || !hint || templateSessionEditorMode !== 'remove') return;
+    const targetId = $('templateSessionRemoveTarget')?.value || '';
+    const draft = draftWorkout(targetId, session);
+    const raw = pendingQuickDrafts(session).some(item => item.exerciseId === targetId);
+    if (draft || raw) {
+      hint.textContent = t(
+        "Övningens sparade set och osparade ändringar tas bort ur det här utkastet. Du får bekräfta först.",
+        "The exercise’s saved sets and unsaved edits will be removed from this draft. You will be asked to confirm first."
+      );
+    } else {
+      hint.textContent = t(
+        "Inga set loggade. Övningen tas bara bort från det påbörjade passet.",
+        "No sets logged. The exercise is removed only from this workout."
+      );
+    }
+    const saveBtn = $('templateSessionSave');
+    if (saveBtn) saveBtn.disabled = templateSessionRemoveBusy || !sessionExerciseIds(session).includes(targetId);
   }
 
   function refreshTemplateSessionEditor() {
@@ -6725,7 +6736,11 @@
     const completed = new Set(session.completedExerciseIds || []);
     const byId = new Map(sessionExercises(session).map((exercise) => [exercise.id, exercise]));
 
+    if (!ids.length && templateSessionEditorMode !== 'add') templateSessionEditorMode = 'add';
+    const removing = templateSessionEditorMode === 'remove';
+    $('templateSessionExerciseForm').dataset.mode = templateSessionEditorMode;
     document.querySelectorAll('[data-template-session-mode]').forEach((button) => {
+      button.disabled = button.dataset.templateSessionMode !== 'add' && !ids.length;
       button.setAttribute('aria-pressed', String(button.dataset.templateSessionMode === templateSessionEditorMode));
     });
     document.querySelectorAll('[data-template-session-source]').forEach((button) => {
@@ -6745,6 +6760,33 @@
         return `<option value="${escapeHtml(id)}">${escapeHtml(exercise.name)}${completed.has(id) ? t(" · klar", " · done") : ''}</option>`;
       }).join('');
       swapSelect.value = ids.includes(previous) ? previous : nextId;
+    }
+
+    const removeWrap = $('templateSessionRemoveTargetWrap');
+    removeWrap.hidden = !removing;
+    const removeSelect = $('templateSessionRemoveTarget');
+    if (removing) {
+      const previous = removeSelect.value;
+      const nextId = ids.find((id) => !completed.has(id)) || ids[0] || '';
+      const pending = new Set(pendingQuickDrafts(session).map(item => item.exerciseId));
+      removeSelect.replaceChildren(...ids.map((id) => {
+        const name = byId.get(id)?.name || id;
+        const suffix = draftWorkout(id, session) || pending.has(id) ? t(' (utkast)', ' (draft)') : '';
+        return new Option(name + suffix, id);
+      }));
+      removeSelect.value = ids.includes(previous) ? previous : nextId;
+    }
+    $('templateSessionSourceWrap').hidden = removing;
+    const saveBtn = $('templateSessionSave');
+    saveBtn.classList.toggle('danger', removing);
+    saveBtn.classList.toggle('primary', !removing);
+    saveBtn.disabled = templateSessionRemoveBusy;
+    if (removing) {
+      $('templateSessionExistingWrap').hidden = true;
+      $('templateSessionNewWrap').hidden = true;
+      saveBtn.textContent = t('Ta bort från passet', 'Remove from workout');
+      refreshTemplateSessionRemoveHint();
+      return;
     }
 
     const candidates = sortedExercises().filter((exercise) => !inSession.has(exercise.id));
@@ -6784,7 +6826,6 @@
         ? t("Den nya övningen tar samma plats i passet. Den gamla övningens loggade set ligger kvar i utkastet.", "The new exercise takes the same place in the workout. The old exercise’s logged sets remain in the draft.")
         : t("Övningen läggs till sist i det här passet.", "The exercise is added to the end of this workout.");
     }
-    const saveBtn = $('templateSessionSave');
     if (saveBtn) {
       saveBtn.textContent = templateSessionEditorSource === 'new'
         ? (templateSessionEditorMode === 'swap' ? t("Skapa och byt ut", "Create and swap") : t("Skapa och lägg till", "Create and add"))
@@ -6793,6 +6834,7 @@
   }
 
   function openTemplateSessionEditor(trigger = null) {
+    if (templateSessionRemoveBusy) return;
     const session = data.activeTemplateSession;
     if (!session || !templateById(session.templateId)) {
       showToast(t("Starta ett mallpass först.", "Start a template workout first."));
@@ -6801,9 +6843,10 @@
     templateSessionEditorReturnFocus = trigger;
     templateSessionEditorMode = 'add';
     templateSessionEditorSource = 'existing';
+    const backdrop = ensureTemplateSessionEditor();
     const nameInput = $('templateSessionNewName');
     if (nameInput) { nameInput.value = ''; nameInput.removeAttribute('aria-invalid'); }
-    const backdrop = ensureTemplateSessionEditor();
+    $('templateSessionRemoveTarget')?.replaceChildren();
     const weightStepInput = $('templateSessionNewWeightStep');
     if (weightStepInput) { weightStepInput.value = ''; weightStepInput.removeAttribute('aria-invalid'); }
     const muscleSelect = $('templateSessionNewMuscle');
@@ -6813,16 +6856,11 @@
     refreshMuscleRegionSelect($('templateSessionNewMuscleRegion'), muscleSelect, $('templateSessionNewName'), '');
     refreshTemplateSessionEditor();
     openModal(backdrop, $('templateSessionExerciseDialog'));
-    // Autofokusera aldrig namn-fältet för helt ny övning (t.ex. när inga
-    // befintliga övningar finns) — det drar upp tangentbordet automatiskt.
-    if (templateSessionEditorSource !== 'new') {
-      window.requestAnimationFrame(() => {
-        $('templateSessionExisting')?.focus({ preventScroll: true });
-      });
-    }
+    // Öppna utan autofokus: tangentbord och listväljare visas först vid tryck.
   }
 
   function closeTemplateSessionEditor() {
+    if (templateSessionRemoveBusy) return;
     const backdrop = $('templateSessionExerciseBackdrop');
     if (!backdrop || backdrop.hidden) return;
     closeModal(backdrop, $('templateSessionExerciseDialog'));
@@ -6831,8 +6869,113 @@
     focusReturn(trigger, '#templateAddSwapExerciseBtn');
   }
 
+  // Remove only the chosen exercise from the in-progress workout. A
+  // completed workout, the template and exercise library are never touched;
+  // earlier swap-outs intentionally retain their already staged sets.
+  async function removeTemplateSessionExercise(targetId) {
+    const session=data.activeTemplateSession;
+    if(!session||templateSessionSaving||quickLogSaving||quickLogDraftContext||pendingLocalWrites)return false;
+    const ids=sessionExerciseIds(session),index=ids.indexOf(targetId);
+    if(index<0)return false;
+    const exercise=sessionExercises(session).find(item=>item.id===targetId);
+    if(!exercise)return false;
+    const expected=expectedQuickDraftRaw();
+    if(!expected.ok)return false;
+    const oldBasis=quickDraftBasis(session,targetId);
+    const raw=expected.raw?JSON.parse(expected.raw):null;
+    // Even a malformed stored form for this exact basis warrants explicit
+    // discard confirmation; do not throw while trying to validate its rows.
+    const dirty=raw?.scope===quickDraftScope(session)&&Array.isArray(raw.drafts)
+      && raw.drafts.some(item=>item?.exerciseId===targetId&&item.basis===oldBasis);
+    const draft=draftWorkout(targetId,session);
+    const hasData=Boolean(draft||dirty);
+    if(hasData&&!window.confirm(t(
+      `Ta bort ${exercise.name} från det här passet? Övningens loggade set i utkastet och eventuella osparade ändringar tas bort. Mallen och tidigare sparad historik påverkas inte.`,
+      `Remove ${exercise.name} from this workout? Its logged sets in the draft and any unsaved edits will be discarded. The template and previously saved history are unaffected.`
+    )))return false;
+
+    const count=plannedSets(session,targetId),wasDone=(session.completedExerciseIds||[]).includes(targetId);
+    const removedNewExercise=(session.draftExercises||[]).find(item=>item.id===targetId);
+    const remaining=ids.filter(id=>id!==targetId);
+    const model=data;
+    const next={...session,exerciseIds:remaining,setCounts:templateSetCounts(session.setCounts,remaining),
+      completedExerciseIds:(session.completedExerciseIds||[]).filter(id=>id!==targetId),
+      draftWorkouts:(session.draftWorkouts||[]).filter(item=>item.exerciseId!==targetId),
+      draftExercises:(session.draftExercises||[]).filter(item=>item.id!==targetId)};
+    // Tombstone invalidates stale forms even if their best-effort cleanup
+    // fails. Re-adding an existing exercise starts from fresh values.
+    advanceQuickDraftBasis(next,targetId);
+    templateSessionSaving=true;
+    model.activeTemplateSession=next;
+    try {
+      if(!await saveData({sync:false,expectedDraftRaw:expected.raw})){
+        if(data===model&&model.activeTemplateSession===next)model.activeTemplateSession=session;
+        render();return false;
+      }
+    } finally {templateSessionSaving=false;}
+    retireQuickDraftExercise(session,targetId,oldBasis);
+    render();
+
+    // Only undo an unlogged removal. Undo is scoped to the exact deletion
+    // and may not override even a newer local write attempt or raw editor
+    // change. It restores only this item, with a new editor basis.
+    const epoch=localWriteEpoch,fingerprint=sessionFingerprint(next);
+    const undo=!hasData?async()=>{
+      const current=data.activeTemplateSession;
+      if(data!==model||!current||templateSessionSaving||quickLogSaving||quickLogDraftContext||pendingLocalWrites
+          ||localWriteEpoch!==epoch||sessionFingerprint(current)!==fingerprint
+          ||document.body.classList.contains('account-required')){
+        showToast(t('Kan inte ångra: passet har ändrats.','Cannot undo: the workout has changed.'));return;
+      }
+      const rawExpected=expectedQuickDraftRaw();if(!rawExpected.ok)return;
+      const restoredIds=sessionExerciseIds(current);
+      if(restoredIds.includes(targetId))return;
+      restoredIds.splice(Math.min(index,restoredIds.length),0,targetId);
+      const restored={...current,exerciseIds:restoredIds,setCounts:templateSetCounts(current.setCounts,restoredIds),
+        completedExerciseIds:[...(current.completedExerciseIds||[])]};
+      if(count!==null)restored.setCounts={...restored.setCounts,[targetId]:count};
+      if(wasDone)restored.completedExerciseIds.push(targetId);
+      if(removedNewExercise)restored.draftExercises=[...(current.draftExercises||[]),removedNewExercise];
+      advanceQuickDraftBasis(restored,targetId);
+      templateSessionSaving=true;model.activeTemplateSession=restored;
+      try {
+        if(!await saveData({sync:false,expectedDraftRaw:rawExpected.raw})){
+          if(data===model&&model.activeTemplateSession===restored)model.activeTemplateSession=current;
+          render();return;
+        }
+      } finally {templateSessionSaving=false;}
+      render();showToast(t('Övningen återställdes i passet.','Exercise restored to this workout.'));
+    }:null;
+    showToast(`${exercise.name}${t(' togs bort från det här passet.',' removed from this workout.')}`,
+      undo?{label:t('Ångra','Undo'),onClick:undo}:null);
+    return true;
+  }
+
   async function applyTemplateSessionExercise(event) {
     event.preventDefault();
+    if (templateSessionRemoveBusy) return;
+    if (templateSessionEditorMode === 'remove') {
+      const form = $('templateSessionExerciseForm');
+      const targetId = $('templateSessionRemoveTarget')?.value || '';
+      if (!sessionExerciseIds().includes(targetId)) {
+        showToast(t('Välj en övning först.', 'Select an exercise first.'));
+        return;
+      }
+      templateSessionRemoveBusy = true;
+      form.inert = true;
+      $('templateSessionSave').disabled = true;
+      let saved = false;
+      try {
+        saved = await removeTemplateSessionExercise(targetId);
+      } finally {
+        templateSessionRemoveBusy = false;
+        form.inert = false;
+        $('templateSessionSave').disabled = false;
+      }
+      if (saved) closeTemplateSessionEditor();
+      else refreshTemplateSessionEditor();
+      return;
+    }
     const session = data.activeTemplateSession;
     const template = session ? templateById(session.templateId) : null;
     if (!template) { closeTemplateSessionEditor(); return; }
@@ -7840,19 +7983,6 @@
   function setRestMinutes(minutes) {
     if (![1,2,3].includes(minutes) || minutes===restClock.minutes) return;
     restClock.minutes=minutes;resetRestCountdown();
-  }
-
-  function startSetRestClock() {
-    if (restClock.mode==='timer') {
-      restClock.remainingMs=restClock.minutes*60000;restClock.completed=false;
-      restClock.deadline=Date.now()+restClock.remainingMs;
-      saveRestClock();syncRestCountdown();return;
-    }
-    // Keep the existing stopwatch behavior: never reset an unrelated lap.
-    const resting=stopwatch.running && stopwatch.startedAt===restStartedAt;
-    if (!stopwatch.laps.length && (resting || (!stopwatch.running && !stopwatchElapsed()))) {
-      resetStopwatch();toggleStopwatch();restStartedAt=stopwatch.startedAt;
-    }
   }
 
   function formatStopwatch(ms) {

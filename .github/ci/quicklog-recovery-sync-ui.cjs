@@ -71,7 +71,7 @@ async function waitFor(fn,desc,timeout=16000){
    if(!await dlg.locator('#quickLogAdvanced').evaluate(el=>el.open))await dlg.locator('#quickLogAdvanced summary').click();
    await dlg.locator('#quickLogNote').fill(comment);
    await dlg.locator('#quickLogExerciseNote').fill('Seat 7 · session-only');
-   await row.locator('.set-check').click();
+   assert.equal(await dlg.locator('.set-check,#quickLogSetCount').count(),0);
    return dlg;
  }
  async function exportData(p){await nav(p,'#/account','#accountView');const dl=p.waitForEvent('download');await p.locator('#exportBtn').click();return JSON.parse(readFileSync(await(await dl).path(),'utf8'));}
@@ -86,7 +86,7 @@ async function waitFor(fn,desc,timeout=16000){
  await a.reload();await a.locator('#templateRunView').waitFor();
  let dlg=await openBench(a);
  assert.equal(await dlg.locator('.set-row').first().locator('.reps').inputValue(),'11');
- assert.equal(await dlg.locator('.set-row').first().locator('.set-check').getAttribute('aria-pressed'),'true');
+ assert.equal(await dlg.locator('.set-check,#quickLogSetCount').count(),0);
  assert.equal(await dlg.locator('#quickLogNote').inputValue(),'Abandoned session');
  await a.waitForTimeout(1700);assert.deepEqual(await get(),initial);assert.equal(writes.length,pendingWrites);
  await dlg.locator('#quickLogCancel').click();await dlg.waitFor({state:'hidden'});
@@ -96,11 +96,15 @@ async function waitFor(fn,desc,timeout=16000){
  assert.ok(!JSON.stringify(afterCancel).includes('Abandoned session'));
  await start(a);dlg=await edit(a,'12','Completed real session');
  await dlg.locator('.set-row').nth(1).locator('.reps').fill('15');
+ await dlg.locator('.set-row').nth(1).locator('.weight').fill('60,25');
  await a.reload();await a.locator('#templateRunView').waitFor();
  dlg=await openBench(a);
  assert.equal(await dlg.locator('.set-row').first().locator('.reps').inputValue(),'12');
  assert.equal(await dlg.locator('.set-row').nth(1).locator('.reps').inputValue(),'15');
- assert.equal(await dlg.locator('.set-row').nth(1).locator('.set-check').getAttribute('aria-pressed'),'false');
+ assert.equal(Number((await dlg.locator('.set-row').nth(1).locator('.weight').inputValue()).replace(',','.')),60.25);
+ assert.equal(await dlg.locator('.set-row').nth(2).locator('.reps').inputValue(),'');
+ assert.equal(await dlg.locator('.set-row').nth(2).locator('.weight').inputValue(),'');
+ assert.equal(await dlg.locator('.set-check,#quickLogSetCount').count(),0);
  assert.equal(await dlg.locator('.set-row').first().locator('.set-rir').inputValue(),'0');
  assert.equal(await dlg.locator('.set-row').first().locator('.set-rest-seconds').inputValue(),'125');
  await dlg.locator('#quickLogSave').click();
@@ -112,14 +116,14 @@ async function waitFor(fn,desc,timeout=16000){
  const stagedExport=await exportData(a);
  assert.deepEqual(stagedExport.workouts,initialExport.workouts);assert.deepEqual(stagedExport.exercises,initialExport.exercises);
  assert.equal(stagedExport.activeTemplateSession.draftWorkouts[0].note,'Completed real session');
- assert.deepEqual(stagedExport.activeTemplateSession.draftWorkouts[0].sets,[{reps:12,weight:62.5,rir:0,restSeconds:125}]);
+ assert.deepEqual(stagedExport.activeTemplateSession.draftWorkouts[0].sets,[{reps:12,weight:62.5,rir:0,restSeconds:125},{reps:15,weight:60.25}]);
  assert.ok(!JSON.stringify(stagedExport).includes('quicklog-drafts'));
  await nav(a,'#/templates/upper/run','#templateRunView');
  await a.locator('#templateFinishBtn').click();await a.locator('#templatesView').waitFor();
  await waitFor(async()=> (await get()).data.workouts.length===2,'final explicit workout synced');
  const cloud=await get();
  const saved=cloud.data.workouts.find(w=>w.id!=='w');assert.ok(saved);assert.equal(saved.exerciseId,'bench');
- assert.deepEqual(saved.sets,[{reps:12,weight:62.5,rir:0,restSeconds:125}]);
+ assert.deepEqual(saved.sets,[{reps:12,weight:62.5,rir:0,restSeconds:125},{reps:15,weight:60.25}]);
  assert.equal(saved.note,'Completed real session');assert.equal(saved.templateId,'upper');
  assert.equal(cloud.data.exercises.find(e=>e.id==='bench').note,'Seat 7 · session-only');
  assert.deepEqual(cloud.data.workouts.find(w=>w.id==='w'),initial.data.workouts[0]);
@@ -130,6 +134,6 @@ async function waitFor(fn,desc,timeout=16000){
  assert.ok(!JSON.stringify(ex).includes(sessionB.token),'session leaked to export');
  assert.equal(h.sqlite.prepare("SELECT COUNT(*) AS n FROM sync_versions WHERE typeof(data)!='blob' OR hex(substr(data,1,4))!='474C4731'").get().n,0);
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
- await ca.close();await cb.close();console.log('PASS real Worker + two browser devices: local autosave survives reload, cancellation and staging never sync or enter exported history, final actual checked set syncs and restores from encrypted cloud without draft leakage');
+ await ca.close();await cb.close();console.log('PASS real Worker + two browser devices: local autosave survives reload, cancellation and staging never sync or enter exported history, all explicitly saved populated sets sync and restores from encrypted cloud without draft leakage');
  }finally{await browser?.close();server.close();h.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

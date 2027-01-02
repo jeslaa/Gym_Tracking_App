@@ -116,7 +116,7 @@ const fixture={exercises,workouts:[...exercises.map(e=>({id:'old-'+e.id,exercise
   const draft=(await db()).session.draftExercises.find(e=>e.name==='New session exercise');assert.equal(draft.weightStepKg,1.25);
   await page.reload();await page.locator('#templateRunView').waitFor();await click('[data-template-log-id="'+draft.id+'"]');
   await rows.first().waitFor();await assertWeight(rows.first(),'');await inc(rows.first());await assertWeight(rows.first(),1.25);
-  await rows.first().locator('.reps').fill('8');await rows.first().locator('.set-check').click();await click('#quickLogSave');
+  await rows.first().locator('.reps').fill('8');await click('#quickLogSave');
   await page.waitForFunction(()=>document.querySelector('#quickLogTitle')?.textContent.includes('Incline bench'));await click('#quickLogCancel');
   const staged=await db();assert.deepEqual(staged.workouts,initial.workouts);assert.deepEqual(staged.session.draftWorkouts.find(w=>w.exerciseId===draft.id).sets,[{weight:1.25,reps:8}]);
   await click('#templateFinishBtn');await page.locator('#templatesView').waitFor();

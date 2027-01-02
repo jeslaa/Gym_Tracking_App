@@ -27,7 +27,7 @@
      aliases also make the existing primary markup inherit the same palette. */
   :is(button,a,summary):is(.btn-primary,.primary,.primary-btn,.cta,
     #landingCreate,#landingChange,#addExerciseToggle,#addSetBtn,#quickAddSetBtn,#editWorkoutAddSetBtn,
-    [data-exercise-log-add-set],[data-exercise-log-save],.template-add-swap-btn,
+    [data-exercise-log-add-set],[data-exercise-log-save],
     .log-workout-btn,[data-cardio-suggest-plan],.cardio-home-add,.cardio-planned-log,
     [data-cp-action="log"],[data-template-cardio-action="new"],[data-template-cardio-action="stage"],
     [data-start-template-id],[data-home-start-template-id],
@@ -84,8 +84,16 @@
 
   /* Semantic colors also apply to icons with older explicit color rules. */
   .template-add-swap-btn .template-add-swap-icon {
-    color: var(--btn-primary-text) !important;
-    background: rgb(24 33 11 / 10%) !important;
+    color: var(--btn-edit) !important;
+    background: transparent !important;
+  }
+  #templateSessionExerciseDialog [data-template-session-mode="remove"] {
+    color: var(--btn-danger) !important;
+  }
+  #templateSessionExerciseDialog [data-template-session-mode="remove"][aria-pressed="true"] {
+    color: var(--btn-danger) !important;
+    background: var(--btn-danger-bg) !important;
+    border: 1px solid var(--btn-danger-border) !important;
   }
   :is([data-edit-template-id],#accountPasswordDetails > summary,[data-cardio-edit],[data-cp-action="edit"]) svg,
   #accountPasswordDetails > summary .account-row-label {
@@ -125,13 +133,15 @@
   body :is(#templateRunView,#quickLogDialog) [data-log-clock-toggle]:not([aria-pressed=true]),
   body #quickLogDialog #quickAddSetBtn,
   body #templateEditorDialog #templateNewExerciseBtn,
-  body #templateRunView #templateAddSwapExerciseBtn,
   body #templateRunView .template-run-item:not(.next) [data-template-log-id]:not(.btn-edit) {
     background:var(--btn-support-bg)!important;
     color:var(--gl-primary)!important;
     border-color:var(--btn-support-border)!important;
   }
+  body #templateRunView .template-add-swap-icon svg {
+    display:block;width:18px;height:18px;margin:auto;
+  }
   body #templateRunView .template-add-swap-btn .template-add-swap-icon {
-    color:var(--gl-primary)!important;background:transparent!important;
+    color:var(--btn-edit)!important;background:transparent!important;
   }
 }
