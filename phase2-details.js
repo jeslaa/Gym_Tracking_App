@@ -43,14 +43,12 @@
     const line=visible.map((p,i)=>x(p,i).toFixed(2)+','+y(p).toFixed(2)).join(' ');
     return '<svg class="p2d-chart '+(mini?'p2d-mini':'')+'" viewBox="0 0 '+W+' '+H+'" '+(mini?'aria-hidden="true"':'role="img" aria-label="'+label(c,'Registrerade värden över tid','Recorded values over time')+'"')+'><polyline fill="none" stroke="currentColor" stroke-width="'+(mini?1.7:2)+'" vector-effect="non-scaling-stroke" points="'+line+'"/>'+visible.map((p,i)=>'<circle cx="'+x(p,i).toFixed(2)+'" cy="'+y(p).toFixed(2)+'" r="'+(mini?1.7:3)+'" fill="currentColor" '+(!mini?'data-p2-point="'+inds[i]+'"':'')+'/>').join('')+'</svg>';
   }
-  const rawChartLabel=c=>c.t('Loggad vikt (rådata)','Logged weight (raw data)');
-  function rawChart(c,display){
+  function progressionPlot(c,display){
     const series=(display?.series||[]).map(line=>({...line,points:line.points.filter(p=>finite(p.value)&&p.date)})).filter(line=>line.points.length);
     if(!series.length)return '';
-    // One shared unit/scale, but never a line between different recorded
-    // templates, load types or executions. Keep the compact sparkline bounded
-    // even for many years of historical contexts; the full analysis shows
-    // the complete source data.
+    // A compact preview of the same performance chart: one scale, no
+    // implicit template/optional-metadata partitions, explicit technique
+    // breaks and distinct fixed assistance/added-load traces preserved.
     const W=92,H=30,pad=3;
     let lo=Infinity,hi=-Infinity,ta=Infinity,tb=-Infinity;
     for(const line of series)for(const p of line.points){
@@ -65,12 +63,12 @@
     let ordinal=0;
     const x=(p,i)=>pad+(W-pad*2)*(tb>ta?(Date.parse(p.date)-ta)/(tb-ta):total===1?.5:i/Math.max(1,total-1));
     const y=p=>H-pad-(H-pad*2)*(hi>lo?(p.value-lo)/(hi-lo):.5);
-    const title=rawChartLabel(c)+(truncated?' · '+c.t('Minigrafen visar ett urval','Mini chart shows a sample'):'');
-    return '<svg class="p2d-chart p2d-mini p2d-raw-chart" data-p2-raw-chart viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><title>'+esc(title)+'</title>'+visible.map(line=>{
+    const title=display.metricLabel+(truncated?' · '+c.t('Minigrafen visar ett urval','Mini chart shows a sample'):'');
+    return '<svg class="p2d-chart p2d-mini p2d-performance-chart" data-p2-performance-chart viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><title>'+esc(title)+'</title>'+visible.map(line=>{
       const coords=line.points.map(p=>[x(p,ordinal++).toFixed(2),y(p).toFixed(2)]);
-      return '<g data-p2-raw-series data-load-type="'+esc(line.loadType)+'" data-template-id="'+esc(line.templateId||'')+'" data-execution-segment="'+esc(line.executionSegment||'')+'">'+
-        (coords.length>1?'<polyline fill="none" stroke="#a3a99b" stroke-dasharray="3 3" stroke-width="1.7" vector-effect="non-scaling-stroke" points="'+coords.map(xy=>xy.join(',')).join(' ')+'"/>':'')+
-        coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="1.7" fill="#a3a99b"/>').join('')+'</g>';
+      return '<g data-p2-performance-series data-load-type="'+esc(line.loadType)+'" data-execution-segment="'+esc(line.executionSegment||'')+'">'+
+        (coords.length>1?'<polyline fill="none" stroke="currentColor" stroke-width="1.7" vector-effect="non-scaling-stroke" points="'+coords.map(xy=>xy.join(',')).join(' ')+'"/>':'')+
+        coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="1.7" fill="currentColor"/>').join('')+'</g>';
     }).join('')+'</svg>';
   }
   const progressArrow='<svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9 12 15 18 9"/></svg>';
@@ -89,38 +87,33 @@
     if(!p?.templateId)return c.t('Utan mall','No template');
     return p.templateName||c.data.templates?.find(x=>x.id===p.templateId)?.name||c.t('Tidigare passmall','Historical template');
   }
-  function comparisonReason(c,reason) {
-    return ({
-      'unknown-load-type':c.t('belastningstyp saknas','load type missing'),
-      'different-exercise':c.t('annan övning','different exercise'),
-      'different-load-type':c.t('annan belastningstyp','different load type'),
-      'different-template':c.t('annan passmall','different template'),
-      'different-execution':c.t('utförandet har ändrats','execution changed'),
-      'different-set':c.t('setnumret saknas','set number missing'),
-      'different-load':c.t('annan belastning','different load')
-    })[reason]||c.t('ingen säker match','no safe match');
-  }
+  const samePoint=(a,b)=>!!a&&!!b&&a.workoutId===b.workoutId&&a.date===b.date&&a.setIndex===b.setIndex;
   function progressDetail(c,r){
-    const l=r.latest,p=r.previous,rawPrior=r.previousRaw;
+    const l=r.displayLatest||r.latest,strictMatch=samePoint(l,r.latest),p=strictMatch?r.previous:null,rawPrior=p?null:r.displayPrevious;
     const fullLink='<button type="button" class="ghost p2d-full-analysis" data-p2-ex="'+esc(r.exerciseId)+'">'+label(c,'Öppna övningsanalys','Open exercise analysis')+'<svg class="phase2-chevron-svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 6 15 12 9 18"/></svg></button>';
     if(!l)return empty(c,r.loggedCount?'Inget loggat set matchar urvalet.':'Ingen loggning i vald period.',r.loggedCount?'No logged set matches the selection.':'No logs in selected period.')+fullLink;
     const count=r.observationCount;
-    const field=(title,x)=>'<div class="p2d-compare-cell"><small class="p2d-compare-label">'+esc(title)+'</small><strong>'+esc(shortRaw(c,x))+'</strong>'+(x?'<small>'+esc(short(c,x.date))+'</small><small>'+esc('Set '+x.setIndex+(finite(x.rir)?' · RIR '+num(c,x.rir):''))+'</small>':'<small>'+label(c,'Ingen säker match','No safe match')+'</small>')+'</div>';
+    const field=(title,x)=>'<div class="p2d-compare-cell"><small class="p2d-compare-label">'+esc(title)+'</small><strong>'+esc(shortRaw(c,x))+'</strong>'+(x?'<small>'+esc(short(c,x.date))+'</small><small>'+esc('Set '+x.setIndex+(finite(x.rir)?' · RIR '+num(c,x.rir):''))+'</small>':'')+'</div>';
     const d=progressDelta(c,r),rirDiff=p&&finite(l.rir)&&finite(p.rir)&&l.rir!==p.rir;
-    const periodTrend=count>1?'<div class="p2d-trend-detail"><div class="p2d-trend-heading"><strong>'+label(c,'Trend i perioden','Trend in period')+'</strong><span>'+num(c,count,0)+' '+label(c,'jämförbara loggningar','comparable logs')+'</span></div><div class="p2d-trend-content"><div><strong>'+esc(shortRaw(c,r.first))+' → '+esc(shortRaw(c,l))+'</strong><small>'+esc(short(c,r.first.date))+' – '+esc(short(c,l.date))+' · '+esc(pct(c,r.changePct))+' '+label(c,['bodyweight','assisted'].includes(r.loadType)?'reps':'index',['bodyweight','assisted'].includes(r.loadType)?'reps':'index')+'</small></div>'+chart(c,r.trend,true)+'</div></div>':empty(c,r.loadType==='unknown'?'Belastningstyp saknas. Ingen jämförbar trend.':'Endast en jämförbar loggning i perioden. Ingen periodtrend.',r.loadType==='unknown'?'Load type unspecified. No comparable trend.':'Only one comparable log in the period. No period trend.');
-    const fallbackPlot=r.rawDisplay?'<div class="p2d-trend-detail p2d-raw-detail"><div class="p2d-trend-heading"><strong>'+esc(rawChartLabel(c))+'</strong><span>'+num(c,r.rawDisplay.workoutCount,0)+' '+label(c,'loggningar','logs')+'</span></div><div class="p2d-trend-content"><small>'+label(c,'Faktiskt loggade värden, ingen jämförbar trend.','Actually logged values, no comparable trend.')+'</small>'+rawChart(c,r.rawDisplay)+'</div></div>':count===1?'<div class="p2d-trend-detail"><div class="p2d-trend-content"><small>'+label(c,'Endast en jämförbar loggning i perioden. Ingen periodtrend.','Only one comparable log in the period. No period trend.')+'</small>'+chart(c,r.trend,true)+'</div></div>':'';
-    const skipped=!p&&rawPrior&&r.previousRawReason&&r.previousRawReason!=='missing'
-      ? '<p class="p2d-context-note p2d-raw-prior">'+esc(short(c,rawPrior.date)+': '+shortRaw(c,rawPrior)+' · '+comparisonReason(c,r.previousRawReason)+'. '+c.t('Historiken finns kvar men jämförs inte automatiskt.','The log remains in History but is not automatically compared.'))+'</p>':'';
-    return '<p class="p2d-comparison-context">'+esc(progressTemplate(c,l))+' · '+esc(typeLabel(c,r.loadType))+'</p>'+
+    const periodTrend=p&&(count>1?'<div class="p2d-trend-detail"><div class="p2d-trend-heading"><strong>'+label(c,'Jämförbar trend i perioden','Comparable trend in period')+'</strong><span>'+num(c,count,0)+' '+label(c,'loggningar','logs')+'</span></div><div class="p2d-trend-content"><div><strong>'+esc(shortRaw(c,r.first))+' → '+esc(shortRaw(c,l))+'</strong><small>'+esc(short(c,r.first.date))+' – '+esc(short(c,l.date))+' · '+esc(pct(c,r.changePct))+' '+label(c,['bodyweight','assisted'].includes(r.loadType)?'reps':'index',['bodyweight','assisted'].includes(r.loadType)?'reps':'index')+'</small></div></div></div>':empty(c,'Endast en jämförbar loggning i perioden. Ingen periodtrend.','Only one comparable log in the period. No period trend.'));
+    // Only warn for explicit execution changes or incompatible recorded loads.
+    // Missing optional metadata and unlinked templates are not errors.
+    const actualChange=r.executionPending?c.t('Ingen loggning sedan utförandet ändrades.','No log since execution changed.'):
+      !p&&!rawPrior&&r.previousRawReason==='different-execution'?c.t('Utförandet har ändrats.','Execution changed.'):
+      !p&&!rawPrior&&['different-load-type','different-load'].includes(r.previousRawReason)?c.t('Belastningen har ändrats.','Recorded load changed.'):'';
+    const displayCount=r.displayPlot?.workoutCount||0;
+    const scopeNote=!p&&rawPrior?'<small class="p2d-context-note">'+label(c,'Loggade värden i grafen','Logged values in chart')+(displayCount>2?' · '+num(c,displayCount,0)+' '+label(c,'pass','workouts'):'')+'</small>':'';
+    return (l.templateId||l.loadType!=='unknown'?'<p class="p2d-comparison-context">'+esc([l.templateId?progressTemplate(c,l):'',l.loadType!=='unknown'?typeLabel(c,l.loadType):''].filter(Boolean).join(' · '))+'</p>':'')+
       (l.executionSegment?'<p class="p2d-context-note">'+esc(c.t('Samma utförande sedan ','Same execution since ')+date(c,l.executionSegment))+'</p>':'')+
-      '<div class="p2d-compare-grid">'+field(c.t('Senast','Latest'),l)+field(c.t('Förra jämförbara','Previous comparable'),p)+'</div>'+
-      (p?'<div class="p2d-delta '+d.tone+'">'+esc(d.text)+'</div>'+(!r.previousInRange?'<small class="p2d-context-note">'+label(c,'Föregående loggning ligger utanför vald period.','Previous log is outside the selected period.')+'</small>':'')+(rirDiff?'<small class="p2d-context-note">'+label(c,'Olika RIR:','Different RIR:')+' '+num(c,p.rir)+' → '+num(c,l.rir)+'</small>':''):r.executionPending?'<small class="p2d-context-note">'+label(c,'Ingen loggning sedan utförandet ändrades.','No log since execution changed.')+'</small>':skipped?'':'<small class="p2d-context-note">'+label(c,'Ingen tidigare jämförbar loggning.','No earlier comparable log.')+'</small>')+skipped+(fallbackPlot||(p?periodTrend:''))+fullLink;
+      '<div class="p2d-compare-grid">'+field(c.t('Senast','Latest'),l)+(p||rawPrior?field(p?c.t('Förra jämförbara','Previous comparable'):c.t('Föregående logg','Previous log'),p||rawPrior):'')+'</div>'+
+      (p?'<div class="p2d-delta '+d.tone+'">'+esc(d.text)+'</div>'+(!r.previousInRange?'<small class="p2d-context-note">'+label(c,'Föregående loggning ligger utanför vald period.','Previous log is outside the selected period.')+'</small>':'')+(rirDiff?'<small class="p2d-context-note">'+label(c,'Olika RIR:','Different RIR:')+' '+num(c,p.rir)+' → '+num(c,l.rir)+'</small>':''):'')+
+      (actualChange?'<small class="p2d-context-note">'+esc(actualChange)+'</small>':'')+scopeNote+(periodTrend||'')+fullLink;
   }
   function progressionRow(c,s,r){
-    const open=s.expandedProgress===r.exerciseId,d=progressDelta(c,r,true);
-    const latest=r.latest;
-    const plot=r.rawDisplay?'<small class="p2d-raw-label">'+esc(rawChartLabel(c))+'</small>'+rawChart(c,r.rawDisplay):chart(c,r.trend,true);
-    return '<article class="p2d-progress-entry"><button type="button" class="p2d-progress-toggle" data-p2-progress-row="'+esc(r.exerciseId)+'" aria-expanded="'+open+'"><span class="p2d-progress-main"><strong>'+esc(r.name)+'</strong><span>'+esc(latest?shortRaw(c,latest):r.loggedCount?c.t('Inget matchande set','No matching set'):c.t('Inga loggningar','No logs'))+'</span></span><span class="p2d-progress-change '+d.tone+'"><strong>'+esc(latest?d.text:'')+'</strong>'+plot+'</span><span class="p2d-progress-chevron" aria-hidden="true">'+progressArrow+'</span></button><div class="p2d-progress-detail"'+(open?'':' hidden')+'>'+(open?progressDetail(c,r):'')+'</div></article>';
+    const open=s.expandedProgress===r.exerciseId,latest=r.displayLatest||r.latest;
+    const d=samePoint(latest,r.latest)&&r.previous?progressDelta(c,r,true):{text:r.executionPending?c.t('Utförande ändrat','Execution changed'):'',tone:''};
+    const plot=progressionPlot(c,r.displayPlot);
+    return '<article class="p2d-progress-entry"><button type="button" class="p2d-progress-toggle" data-p2-progress-row="'+esc(r.exerciseId)+'" aria-expanded="'+open+'"><span class="p2d-progress-main"><strong>'+esc(r.name)+'</strong><span>'+esc(latest?shortRaw(c,latest):r.loggedCount?c.t('Inget matchande set','No matching set'):c.t('Inga loggningar','No logs'))+'</span></span><span class="p2d-progress-change '+d.tone+'">'+(d.text?'<strong>'+esc(d.text)+'</strong>':'')+plot+'</span><span class="p2d-progress-chevron" aria-hidden="true">'+progressArrow+'</span></button><div class="p2d-progress-detail"'+(open?'':' hidden')+'>'+(open?progressDetail(c,r):'')+'</div></article>';
   }
   const NO_LOGS='__no_matching_logs__';
   function progressionGroup(c,s,key,rows){
@@ -167,7 +160,7 @@
       '<label class="p2d-field"><span>'+label(c,'Sök övning','Search exercise')+'</span><input type="search" data-p2-field="query" value="'+esc(s.query)+'" placeholder="'+label(c,'Sök…','Search…')+'"></label>'+
       select(c,'template',c.t('Passmall','Workout template'),templates(c),s.template)+'</div>'+
       '<div class="p2d-progress-count"><span>'+num(c,available,0)+' / '+num(c,rows.length,0)+' '+label(c,'övningar med data','exercises with data')+'</span><button type="button" class="ghost p2d-progress-info" data-p2-progress-info aria-expanded="'+!!s.progressInfo+'">'+label(c,'Så jämförs set','How sets are compared')+'</button></div>'+
-      '<p class="p2d-help p2d-progress-help"'+(s.progressInfo?'':' hidden')+'>'+label(c,'Raderna visar ändring mot förra jämförbara loggningen; den kan ligga utanför vald period. Trendens start och slut ligger i perioden. Samma passmall (eller utan mall), registrerad belastningstyp och valt seturval jämförs. Historik utan belastningstyp jämförs inte automatiskt. En grå rådatagraf visar loggad vikt när en jämförbar trend saknas. För kroppsvikt/assistans jämförs reps vid samma belastning. Procent för extern vikt är prestationsindex, inte uppmätt styrka. RIR visas när det loggats och justerar inte värdet.','Rows compare with the previous comparable log, which may be outside the selected period. Trend endpoints lie in the period. Comparisons use the same template (or no template), recorded load type and set selection. Logs without a load type are not compared automatically. A gray raw-data chart shows logged weight when no comparable trend is available. For bodyweight/assistance, reps are compared at the same recorded load. External-load percentages refer to the performance index, not measured strength. RIR is shown when recorded and does not adjust the value.')+'</p>'+
+      '<p class="p2d-help p2d-progress-help"'+(s.progressInfo?'':' hidden')+'>'+label(c,'Minigrafen visar loggad vikt och reps som prestationsindex (inte uppmätt styrka), eller reps vid samma kroppsvikts-/assistansbelastning. Passmall avgränsar grafen endast när den väljs. Utförandeförändringar delar grafen. Siffran bredvid grafen avser fortfarande förra säkert jämförbara loggningen, som kan ligga utanför vald period. RIR visas när det loggats och justerar inte värdet.','The mini chart shows recorded weight and reps as a performance index (not measured strength), or reps at the same bodyweight/assistance load. Workout template limits the chart only when selected. Execution changes split the line. The number beside the chart still refers to the previous strictly comparable log, which may be outside the selected period. RIR is shown when recorded and does not adjust the value.')+'</p>'+
       (rows.length?'<div class="p2d-groups">'+groupKeys.map(key=>progressionGroup(c,s,key,byGroup.get(key))).join('')+'</div>':empty(c));
   }
   function ensureExercise(c,s){const e=exercises(c);if(!e.some(([id])=>id===s.exerciseId))s.exerciseId=e[0]?.[0]||'';return e;}

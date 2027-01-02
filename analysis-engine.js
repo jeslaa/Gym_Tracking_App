@@ -458,6 +458,100 @@
     return {series,metric,workoutCount:workoutIds.size,totalPoints,unknownCount:unknownIds.size};
   }
 
+  // Unified display-only progression. Optional context must not hide logged data.
+  // Template filters are exact but do not partition All passes. Strict analyses stay separate.
+  function progressionChart({exercise=null,workouts=[],filters={},now=localToday()}={}) {
+    now=validDate(now)?now:localToday();
+    const f=normalizeFilters(filters),end=f.to&&f.to<now?f.to:now;
+    const all=(Array.isArray(workouts)?workouts:[]).map((w,i)=>normalizeWorkout(w,exercise,i)).filter(Boolean)
+      .sort((a,b)=>a.date.localeCompare(b.date)||a.index-b.index);
+    const normalized=all.filter(w=>w.exerciseId===(exercise?.id||all.at(-1)?.exerciseId));
+    const scoped=normalized.filter(w=>templateMatches(w,f.templateId)&&dateMatches(w.date,f)&&(f.loadType==='all'||w.loadType===f.loadType));
+    const knownLatest=items=>items.slice().reverse().find(w=>KNOWN_TYPES.includes(w.loadType))?.loadType;
+    // One display unit family. Unknown points are display observations only.
+    const displayLoadType=f.loadType!=='all'?f.loadType:knownLatest(scoped)||'unknown';
+    const compatible=w=>w.loadType===displayLoadType||(f.loadType==='all'&&w.loadType==='unknown');
+    const templateLabels=new Map(),weights=new Set();
+    const options={templates:[],weights:[],setCount:0,loadTypes:TYPES.filter(type=>normalized.some(w=>w.loadType===type))};
+    if(!options.loadTypes.length)options.loadTypes=['unknown'];
+    for(const w of normalized){
+      if(w.templateId)templateLabels.set(w.templateId,w.templateName||templateLabels.get(w.templateId)||w.templateId);
+      if(compatible(w))for(const set of w.sets){weights.add(set.weight);options.setCount=Math.max(options.setCount,set.setIndex);}
+    }
+    options.templates=[...templateLabels].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,LOCALE));
+    options.weights=[...weights].sort((a,b)=>a-b);
+    const marker=executionMarker(exercise,end),activeSegment=marker?.date||'';
+    const markers=(Array.isArray(exercise?.executionMarkers)?exercise.executionMarkers:[]).filter(m=>m&&typeof m.id==='string'&&m.id&&validDate(m.date)&&MARKER_TYPES.has(m.type)).slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.id<b.id?-1:a.id>b.id?1:0));
+    const coverage={periodWorkouts:scoped.length,periodSets:scoped.reduce((n,w)=>n+w.sets.length,0),totalWorkouts:scoped.length,displayedWorkouts:0,comparableWorkouts:0,selectedWorkouts:0,selectedSets:0,eligibleSets:0,displayedSets:0,comparableSets:0,excludedWorkouts:[],reasons:{},excludedRir:0,excludedLoad:0,excludedMetric:0,excludedUnknown:0};
+    const exclude=(w,reason)=>{
+      coverage.reasons[reason]=(coverage.reasons[reason]||0)+1;
+      coverage.excludedWorkouts.push({workoutId:w.workoutId,exerciseId:w.exerciseId,date:w.date,templateId:w.templateId,templateName:w.templateName,loadType:w.loadType,reason,
+        sets:w.sets.map(({weight,reps,rir,restSeconds,setIndex})=>({weight,reps,rir,restSeconds,setIndex}))});
+    };
+    const seriesMap=new Map(),workoutIds=new Set(),unknownIds=new Set();
+    let totalPoints=0;
+    for(const workout of scoped){
+      if(!compatible(workout)){exclude(workout,'different-load-type');continue;}
+      const candidates=matchingSets(workout,f);
+      if(candidates.length)coverage.selectedWorkouts++;
+      coverage.selectedSets+=candidates.length;
+      const eligible=[];
+      let missingRir=0,incompatibleMetric=0;
+      for(const set of candidates){
+        if(f.rirAdjusted&&set.rir===null){coverage.excludedRir++;missingRir++;continue;}
+        // Derived volume and estimated 1RM still require explicit external load.
+        if((f.metric==='volume'||f.metric==='e1rm')&&set.loadType!=='external'){coverage.excludedLoad++;incompatibleMetric++;continue;}
+        const value=metricValue({...set,loadType:displayLoadType},f);
+        if(!finite(value)){coverage.excludedMetric++;continue;}
+        eligible.push({...set,value});
+      }
+      coverage.comparableSets+=eligible.length;
+      if(!eligible.length){
+        exclude(workout,!candidates.length?(typeof f.set==='number'&&!workout.sets.some(set=>set.setIndex===f.set)?'different-set':'different-load')
+          :missingRir===candidates.length?'missing-rir':incompatibleMetric===candidates.length?'incompatible-metric':'missing-metric');
+        continue;
+      }
+      let chosen=eligible;
+      const whole=f.metric==='volume'&&f.set==='best';
+      const fixed=isRepType(displayLoadType)&&(f.metric==='performance'||f.metric==='reps');
+      const displayRank=(a,b)=>rankSet({...a,loadType:displayLoadType},f)>rankSet({...b,loadType:displayLoadType},f)?a:b;
+      const best=sets=>sets.reduce((a,b)=>a===null?b:displayRank(b,a),null);
+      if(whole)chosen=[{...eligible[0],value:eligible.reduce((n,set)=>n+set.value,0),weight:null,reps:null,rir:null,setIndex:null,setCount:eligible.length}];
+      else if(f.set==='best'){
+        if(isRepType(displayLoadType)){
+          const byWeight=new Map();
+          for(const set of eligible){if(!byWeight.has(set.weight))byWeight.set(set.weight,[]);byWeight.get(set.weight).push(set);}
+          chosen=[...byWeight.values()].map(best);
+        }else chosen=[best(eligible)];
+      }
+      const fixedSeries=fixed||(f.set==='best'&&isRepType(displayLoadType));
+      for(const set of chosen){
+        const ordinal=whole?'passVolume':f.set==='all'?set.setIndex:f.set;
+        const fixedWeight=fixedSeries?set.weight:null,segment=set.executionSegment||'';
+        const contextKey=JSON.stringify(['progression',set.exerciseId,displayLoadType,ordinal,fixedWeight]);
+        const key=segment?JSON.stringify([contextKey,segment]):contextKey;
+        if(!seriesMap.has(key)){
+          let label=whole?t('Passvolym','Workout volume'):ordinal==='best'?t('Bästa set','Best set'):'Set '+ordinal;
+          if(fixedWeight!==null)label+=' · '+NUMBER_FORMAT.format(fixedWeight)+' kg'+(displayLoadType==='assisted'&&f.loadType!=='all'?t(' assistans',' assistance'):'');
+          seriesMap.set(key,{key,label,contextKey,executionSegment:segment,templateId:f.templateId==='all'||f.templateId==='none'?null:f.templateId,loadType:displayLoadType,points:[],trend:[]});
+        }
+        seriesMap.get(key).points.push(set);
+        workoutIds.add(set.workoutId);
+        if(set.loadType==='unknown')unknownIds.add(set.workoutId);
+        totalPoints++;
+      }
+      coverage.eligibleSets+=whole?eligible.length:chosen.length;
+      coverage.displayedSets+=whole?eligible.length:chosen.length;
+    }
+    coverage.displayedWorkouts=coverage.comparableWorkouts=workoutIds.size;
+    coverage.excludedWorkouts.sort((a,b)=>b.date.localeCompare(a.date));
+    const series=[...seriesMap.values()].sort((a,b)=>a.label.localeCompare(b.label,LOCALE,{numeric:true}));
+    for(const line of series)line.trend=rollingAverage(line.points,f.trend);
+    const execution={markers,activeSegment,latestMarker:marker,segmentCount:new Set(series.map(line=>line.executionSegment)).size,hasDataInActiveSegment:series.some(line=>line.executionSegment===activeSegment)};
+    return {series,filters:f,coverage,execution,options,workoutCount:workoutIds.size,totalPoints,unknownCount:unknownIds.size,displayLoadType,
+      ...labelMetric(f.metric,displayLoadType==='unknown'?'external':displayLoadType,f.rirAdjusted,f)};
+  }
+
   function rawPerformance(set, loadType) {
     if (!KNOWN_TYPES.includes(loadType) || !set || !finite(set.reps) || set.reps<=0 || !finite(set.weight) || set.weight<0) return null;
     return loadType==='assisted'||loadType==='bodyweight' ? set.reps : performanceIndex(set.weight,set.reps);
@@ -495,5 +589,5 @@
     }
     return result;
   }
-  return Object.freeze({buildAnalysis,rawObservationChart,performanceIndex,estimatedOneRm,rollingAverage,effectiveLoadType,comparisonReason,areComparable,executionMarker,executionSegment,rawPerformance,bestSetForWorkout,summaryPoints,recordEventsByWorkout,TYPE_NAMES});
+  return Object.freeze({buildAnalysis,rawObservationChart,progressionChart,performanceIndex,estimatedOneRm,rollingAverage,effectiveLoadType,comparisonReason,areComparable,executionMarker,executionSegment,rawPerformance,bestSetForWorkout,summaryPoints,recordEventsByWorkout,TYPE_NAMES});
 });

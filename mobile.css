@@ -424,6 +424,7 @@ body #exerciseView #progressSection #progressionChart.phase-chart{background:tra
 #progressSection .phase-graph{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;cursor:crosshair;outline:none}
 #progressSection .phase-graph text{font:11px inherit;font-family:inherit;font-size:11px;fill:#a3aa98}
 #progressSection .phase-legend{display:flex;flex-wrap:wrap;gap:5px;max-height:106px;overflow:auto;align-items:center;margin:2px 0 7px}
+#progressSection .phase-legend[hidden]{display:none!important}
 #progressSection .phase-legend-item{display:flex;align-items:center;gap:5px;color:#b0b7a5;font-size:11px;padding:4px 5px}
 #progressSection button.phase-legend-item{background:#1b2017!important;border:1px solid #333c2d!important;border-radius:7px!important;min-height:34px!important;box-shadow:none!important;font-size:11px!important;max-width:100%;overflow-wrap:anywhere}
 #progressSection button.phase-legend-item[aria-pressed=true]{border-color:var(--gl-primary)!important;color:var(--gl-text)!important}
