@@ -958,6 +958,15 @@ body #quickLogDraftStatus[hidden]{display:none!important}
 #progressSection .phase-coverage-disclosure>summary svg{width:16px;height:16px;display:block;margin:auto}
 #progressSection .phase-coverage-disclosure[open]>summary svg{transform:rotate(180deg);color:var(--gl-primary)}
 #progressSection .phase-coverage-heading,#progressSection .phase-coverage-note{font-size:12px;line-height:1.45;color:var(--gl-muted);margin:7px 0;overflow-wrap:anywhere}
+#progressSection .phase-coverage-comparison{min-width:0}
+#progressSection .phase-coverage-detail{padding:10px 0;margin:6px 0;border-top:1px solid #30362a;border-bottom:1px solid #30362a;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;min-width:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#progressSection .phase-coverage-title{font-weight:650;min-width:0}
+#progressSection .phase-coverage-delta{color:var(--gl-primary);font-size:15px;text-align:right}
+#progressSection .phase-coverage-delta.phase-change-negative{color:#d6aea0}
+#progressSection .phase-coverage-detail small{grid-column:1/-1;color:var(--gl-muted);font-size:12px;min-width:0}
+#progressSection .phase-coverage-endpoint{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:3px 6px;min-width:0;color:var(--gl-muted);font-size:12px}
+#progressSection .phase-coverage-endpoint b{color:#e5e9dd;font-weight:650;text-align:right;min-width:0}
+#progressSection .phase-coverage-endpoint .phase-coverage-metric{text-align:right}
 #progressSection .phase-coverage-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid #30362a;min-width:0}
 #progressSection .phase-coverage-entry span{min-width:0;overflow-wrap:anywhere}
 #progressSection .phase-coverage-entry strong,#progressSection .phase-coverage-entry small{display:block;font-size:12px;line-height:1.4}
