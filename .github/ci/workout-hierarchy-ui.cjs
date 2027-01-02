@@ -58,13 +58,14 @@ async function geometry(page,tag,dialog=false){
       await settle(page);await geometry(page,tag);
       await style(page.locator('.template-run-item.next [data-template-log-id]'),'primary',tag+' next');
       for(const b of await page.locator('.template-run-item:not(.next) [data-template-log-id]').all())await style(b,'support',tag+' other logs');
-      await style(page.locator('#templateAddSwapExerciseBtn'),'support',tag+' add/swap');
+      await style(page.locator('#templateAddSwapExerciseBtn'),'edit',tag+' edit workout');
       await style(page.locator('#templateFinishBtn'),'primary',tag+' finish');
       await style(page.locator('#templateClockToggle'),'support',tag+' timer start');
       await page.locator('[data-template-log-id=a]').click();
       const dlg=page.locator('#quickLogDialog'),rows=dlg.locator('.set-row');
       await rows.first().waitFor();await settle(page);await geometry(page,tag,true);
       assert.equal(await rows.count(),3);
+      assert.equal(await dlg.locator('.set-check,#quickLogSetCount').count(),0,tag+' no set checklist');
       assert.match(await rows.first().locator('.set-reference').innerText(),/77[,.]5.*8/);
       assert.ok((await rect(rows.first().locator('.set-reference'))).font>=11.5);
       await style(dlg.locator('#quickLogSave'),'primary',tag+' quick save');
@@ -80,6 +81,11 @@ async function geometry(page,tag,dialog=false){
           for(const b of await dlg.locator('[data-rest-minutes]').all())await style(b,'ghost',tag+' timer minutes');
           await dlg.locator('[data-rest-minutes="3"]').click();assert.match(await dlg.locator('#quickLogClockTime').innerText(),/03:00/);
         }
+        // Both existing rest clocks still start/pause via their own controls.
+        const toggle=dlg.locator('#quickLogClockToggle');
+        assert.equal(await toggle.getAttribute('aria-pressed'),'false',tag+' '+mode+' ready');
+        await toggle.click();assert.equal(await toggle.getAttribute('aria-pressed'),'true',tag+' '+mode+' started');
+        await toggle.click();assert.equal(await toggle.getAttribute('aria-pressed'),'false',tag+' '+mode+' paused');
         await dlg.evaluate(e=>e.scrollTop=500);await settle(page);
         const box=await rect(dlg),clock=await rect(dlg.locator('.quick-log-clock-sticky')),footer=await rect(dlg.locator('.modal-actions'));
         assert.ok(clock.y>=box.y-1&&clock.bottom<=footer.y+1&&footer.bottom<=box.bottom+2,tag+' sticky geometry '+JSON.stringify({box,clock,footer}));
@@ -99,9 +105,9 @@ async function geometry(page,tag,dialog=false){
       await page.locator('#toastActionBtn').click();assert.equal(await rows.count(),4);
       if(await rows.last().locator('.set-options-toggle').getAttribute('aria-expanded')!=='true')await rows.last().locator('.set-options-toggle').click();
       await rows.last().locator('.remove-set-btn').click();assert.equal(await rows.count(),3);
-      await rows.first().locator('.set-check').click();
       await dlg.locator('#quickLogSave').click();
       await page.waitForFunction(()=>document.querySelector('#quickLogTitle')?.textContent.includes('Lat pulldown'));
+      assert.equal(await dlg.locator('#quickLogClockToggle').getAttribute('aria-pressed'),'false',tag+' saving does not start clock');
       await dlg.locator('#quickLogCancel').click();await page.locator('#quickLogBackdrop').waitFor({state:'hidden'});
       await style(page.locator('[data-template-log-id=a]'),'edit',tag+' draft edit');
       await style(page.locator('[data-template-log-id=b]'),'primary',tag+' next after draft');
@@ -118,8 +124,7 @@ async function geometry(page,tag,dialog=false){
       assert.equal(await rows.first().locator('.reps').inputValue(),'8');
       if(width===390){
         await rows.first().locator('.reps').fill('10');
-        await rows.first().locator('.set-check').click();
-      await dlg.locator('#quickLogSave').click();
+        await dlg.locator('#quickLogSave').click();
         await page.waitForFunction(()=>document.querySelector('#quickLogTitle')?.textContent.includes('Lat pulldown'));
         await dlg.locator('#quickLogCancel').click();
         await page.locator('#templateFinishBtn').click();await page.locator('#templatesView').waitFor();

@@ -109,7 +109,12 @@ async function runLang(browser,base,lang){
         if(name==='weight'){await click('#bodyWeightLogBtn');await capture('weight-new','#bodyWeightDialog');await click('#bodyWeightDialogClose');}
         if(name==='run'){
           await click('#templateAddSwapExerciseBtn');await capture('swap-existing','#templateSessionExerciseDialog');
-          await click('[data-template-session-mode=swap]');await click('[data-template-session-source=new]');await capture('swap-new','#templateSessionExerciseDialog');await click('#templateSessionCancel');
+          await click('[data-template-session-mode=swap]');await click('[data-template-session-source=new]');await capture('swap-new','#templateSessionExerciseDialog');
+          await click('[data-template-session-mode=remove]');await capture('remove-from-run','#templateSessionExerciseDialog');
+          assert.ok(await page.locator('#templateSessionRemoveTarget').isVisible());
+          assert.ok(!await page.locator('#templateSessionExistingWrap').isVisible()&&!await page.locator('#templateSessionNewWrap').isVisible());
+          assert.equal(await page.locator('#templateSessionSave').evaluate(e=>getComputedStyle(e).color),'rgb(255, 157, 138)');
+          await click('#templateSessionCancel');
           await click('[data-template-log-id=bench]');await capture('quicklog','#quickLogDialog');
           await click('#quickLogSets .set-options-toggle');
           await click('#quickLogSets .set-rest-details summary');

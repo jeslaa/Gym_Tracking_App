@@ -77,7 +77,6 @@ const fixture={exercises,workouts:exercises.map(e=>({id:'old-'+e.id,exerciseId:e
   await page.locator('[data-start-template-id=upper]').click();
   await page.locator('[data-template-log-id=a]').click();
   await page.locator('#quickLogSets .reps').first().fill('9');
-  await page.locator('#quickLogSets .set-check').first().click();
   await page.evaluate(()=>window.ciAbortMain=true);await page.locator('#quickLogSave').click();
   await message(/Kunde inte spara lokalt|Could not save locally/);
   assert.ok(await page.locator('#quickLogDialog').isVisible());
