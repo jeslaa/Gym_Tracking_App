@@ -54,7 +54,7 @@ async function waitFor(fn,desc,timeout=14000){
     page.on('pageerror',err=>errors.push(err.message));
     page.on('dialog',d=>d.accept());
     const stamp='2026-01-01T00:00:00.000Z';
-    const seed={exercises:[{id:'bench',name:'Bench',muscle:'Bröst',createdAt:stamp}],workouts:[{id:'w',exerciseId:'bench',date:'2026-01-02',sets:[{weight:50,reps:8}]}],templates:[{id:'upper',name:'Upper',exerciseIds:['bench'],setCounts:{bench:2},createdAt:stamp,updatedAt:stamp}],bodyWeights:[{id:'bw',date:'2026-01-02',weight:60}],trainingPhases:[{id:'bulk',name:'Bulk',startDate:'2026-01-01',createdAt:stamp,updatedAt:stamp}],cardioEntries:[{id:'c',date:'2026-01-02',activity:'bike',durationMinutes:20,createdAt:stamp,updatedAt:stamp}],cardioPlans:[{id:'p',activity:'bike',durationMinutes:25,weekdays:[1],templateIds:[],createdAt:stamp,updatedAt:stamp}]};
+    const seed={exercises:[{id:'bench',name:'Bench',muscle:'Bröst',createdAt:stamp}],workouts:[{id:'w',exerciseId:'bench',date:'2026-01-02',sets:[{weight:50,reps:8}],increaseWeightNext:true}],templates:[{id:'upper',name:'Upper',exerciseIds:['bench'],setCounts:{bench:2},createdAt:stamp,updatedAt:stamp}],bodyWeights:[{id:'bw',date:'2026-01-02',weight:60}],trainingPhases:[{id:'bulk',name:'Bulk',startDate:'2026-01-01',createdAt:stamp,updatedAt:stamp}],cardioEntries:[{id:'c',date:'2026-01-02',activity:'bike',durationMinutes:20,createdAt:stamp,updatedAt:stamp}],cardioPlans:[{id:'p',activity:'bike',durationMinutes:25,weekdays:[1],templateIds:[],createdAt:stamp,updatedAt:stamp}]};
     await context.addInitScript(({seed,session})=>{
       if(!localStorage.getItem('ci-seed')){
         localStorage.setItem('ci-seed','1');localStorage.setItem('gymlogg-language-v1','sv');localStorage.setItem('gymlogg-v1',JSON.stringify(seed));localStorage.setItem('gymlogg-account-v1',JSON.stringify(session));
@@ -98,6 +98,7 @@ async function waitFor(fn,desc,timeout=14000){
     assert.ok(old['gymlogg-db']?.meta,'main DB missing');assert.ok(old['gymlogg-metadata-db']?.records?.length>=3,'sidecar records missing');
     const cloudBefore=await h.send('/sync',{token:session.token});
     assert.equal(cloudBefore.data.data.templates[0].name,'Upper');
+    assert.equal(cloudBefore.data.data.workouts[0].increaseWeightNext,true);
     await openEditor();
     assert.equal(await page.locator('[data-template-cardio-link=p]').isChecked(),false);
     await page.locator('#templateName').fill('Should not save');
@@ -141,6 +142,7 @@ async function waitFor(fn,desc,timeout=14000){
     const cloudBeforeImport=await h.send('/sync',{token:session.token});
     const imported=structuredClone(beforeImport);
     imported.templates[0].name='Imported successfully';
+    imported.workouts[0].increaseWeightNext=false;
     imported.cardioPlans[0].templateIds=[];
     imported.cardioEntries[0].durationMinutes=39;
     const importData=()=>page.locator('#importInput').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
@@ -165,11 +167,13 @@ async function waitFor(fn,desc,timeout=14000){
     assert.equal(afterImport.templates[0].name,'Imported successfully');
     assert.deepEqual(afterImport.cardioPlans[0].templateIds,[]);
     assert.equal(afterImport.cardioEntries[0].durationMinutes,39);
+    assert.equal(afterImport.workouts[0].increaseWeightNext,false);
     await waitFor(()=>h.sqlite.prepare('SELECT revision FROM sync_data WHERE user_id=?').get(session.userId)?.revision>retryBaseline,'successful import synced');
     const cloudAfterImport=(await h.send('/sync',{token:session.token})).data.data;
     assert.equal(cloudAfterImport.templates[0].name,'Imported successfully');
     assert.deepEqual(cloudAfterImport.cardioPlans[0].templateIds,[]);
     assert.equal(cloudAfterImport.cardioEntries[0].durationMinutes,39);
+    assert.equal(cloudAfterImport.workouts[0].increaseWeightNext,false);
     await page.reload();await visible('#accountView');assert.deepEqual(await exportData(),afterImport);
     assert.deepEqual(errors,[],'browser JavaScript errors');
     assert.deepEqual(unexpected,[],'unexpected external browser requests');

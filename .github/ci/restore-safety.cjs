@@ -48,7 +48,7 @@ async function waitFor(fn,desc,timeout=14000){
         if(req.method()==='PUT'&&url.pathname==='/sync')puts++;
         if(req.method()==='GET'&&url.pathname==='/sync/backups')lists++;
         const isRestore=req.method()==='POST'&&url.pathname==='/sync/restore';
-        if(isRestore){restores++;assert.equal(JSON.parse(req.postData()).dataSchemaVersion,9,'restore must explicitly declare marker-aware schema');}
+        if(isRestore){restores++;assert.equal(JSON.parse(req.postData()).dataSchemaVersion,10,'restore must explicitly declare current metadata-aware schema');}
         const headers={...req.headers(),Origin:'https://jeslaa.github.io','CF-Connecting-IP':'192.0.2.2'};
         const pending=[];
         const result=await h.worker.fetch(new Request('https://example.invalid'+url.pathname,{method:req.method(),headers,body:req.postData()||undefined}),h.env,{waitUntil(p){pending.push(p)}});

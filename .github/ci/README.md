@@ -70,3 +70,9 @@ The strict comparison policy treats legacy missing or explicitly unknown histori
 ### Remove an exercise only from the active workout (v164)
 
 `session-remove-ui.cjs` uses synthetic session data to verify removal in Edit workout, local draft persistence, confirmation for staged/edited values, preserving templates and prior history, explicit empty session after reload, and saving only retained staged exercise logs.
+
+### User-authored next-weight reminder (schema 10)
+
+`worker-schema10.mjs` verifies optional strict boolean `workout.increaseWeightNext`, including explicit false, exact stable workout/exercise identity, old/unknown schema retention and rejection of unauthorized changes, deletion, conflict, encrypted revision and restore rules. Deploy Worker schema10 first; existing schema9 clients remain compatible. No D1 SQL migration, new tables or keys.
+
+`weight-reminder-ui.cjs` exercises the real logging surfaces and history edits, cross-template prior marker, exact current weights, freshly unchecked selection, raw/staged/final/cancel/remove/rollback paths and import/export in SV/EN at 320/360/390/430 px. `weight-reminder-storage-ui.cjs` tests IDB and localStorage fallback, legacy absence/explicit false, compact migration, duplicate records, rollback and stale tabs; `weight-reminder-sync-ui.cjs` uses real local Worker, synthetic profiles, schema9 writes retaining flags, explicit clearing, safe hydration, export and encrypted backup. The expanded metadata rollback test confirms flag retention through actual sidecar abort and retry. Never log real credentials, production training data or encryption secrets.

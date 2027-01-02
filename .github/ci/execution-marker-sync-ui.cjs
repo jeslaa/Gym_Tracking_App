@@ -83,7 +83,7 @@ async function waitFor(fn,desc,timeout=16000){
  const initial=await get();assert.equal(initial.data.exercises[0].executionMarkers,undefined);
  await open(a);await fill(a,'2026-12-19','technique','  Händerna på säkerhetsbyglarna  ');await submit(a);
  await waitFor(async()=> (await get()).data.exercises[0].executionMarkers?.length===1,'device A writes first marker');
- assert.equal(writes.at(-1).body.dataSchemaVersion,9);
+ assert.equal(writes.at(-1).body.dataSchemaVersion,10);
  let cloud=await get(),first=cloud.data.exercises[0].executionMarkers[0];
  assert.deepEqual(first,{id:first.id,date:'2026-12-19',type:'technique',note:'Händerna på säkerhetsbyglarna'});
  assert.equal(cloud.data.exercises[0].weightStepKg,1.25);

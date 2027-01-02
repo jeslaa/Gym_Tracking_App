@@ -59,7 +59,7 @@ async function waitFor(fn,desc,timeout=16000){
  const initial=await get();assert.equal(initial.data.exercises[0].weightStepKg,undefined);
  await edit(a);assert.equal(await value(a),'');await save(a,'1,25');
  await waitFor(async()=> (await get()).data.exercises[0].weightStepKg===1.25,'device A writes 1.25');
- assert.equal(writes.at(-1).body.dataSchemaVersion,9);
+ assert.equal(writes.at(-1).body.dataSchemaVersion,10);
  assert.deepEqual((await get()).data.workouts,initial.data.workouts);
  const {page:b,ctx:cb}=await make(sessionB,'en',null,'192.0.2.22');
  await b.goto(base+'/#/account');await synced(b);await edit(b);assert.equal(await value(b),'1.25');await b.locator('#editExerciseCancel').click();

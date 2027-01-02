@@ -107,3 +107,7 @@ Preserve the approved exercise progression group/row layout, graph styling and s
 ### Active workout editing and no redundant controls (v164)
 
 Reuse the existing active-workout exercise editor. The blue Edit workout action opens Add / Swap / Remove, with the destructive red action isolated inside the dialog. Removal is limited to this session draft; template and older history are never changed. Confirm before discarding a staged or edited exercise. An empty active session must remain empty after reload and accept new exercises. Do not retain duplicate actions or statistics that do not solve an actual user task.
+
+### User-authored next-weight reminder (v165)
+
+One optional checkbox below the working sets records the lifter's own intention to increase weight next time. The next log for the same stable exercise shows a small lime statement only when its latest earlier saved log was explicitly marked. The checkbox for a new log starts unchecked, and an existing log/draft displays its own saved value; the reminder is not permission to change weight automatically. No duplicated chart, PR, timer start, automatic progression calculation or extra navigation. The same-value log saving and active session draft rules remain unchanged. Preserve both languages and 44px touch targets.
