@@ -19,7 +19,7 @@ const server=createServer((req,res)=>{
  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
 
  const stamp='2026-01-01T00:00:00.000Z';
- const exercises=[['bench','Bänkpress','external'],['bw','Chins','bodyweight'],['unknown','Legacy press','unknown'],['solo','Very long exercise name – bilateral incline machine press','external'],['unlinked','Unlinked exercise','external']].map(([id,name,loadType])=>({id,name,loadType,muscle:'Bröst',createdAt:stamp}));
+ const exercises=[['bench','Bänkpress','external'],['bw','Chins','bodyweight'],['unknown','Legacy press','unknown'],['solo','Very long exercise name – bilateral incline machine press','external'],['unlinked','Unlinked exercise','external'],['flies','Flies machine','unknown']].map(([id,name,loadType])=>({id,name,loadType,muscle:'Bröst',createdAt:stamp}));
  const template=(id,name)=>({id,name,exerciseIds:exercises.map(e=>e.id),createdAt:stamp,updatedAt:stamp});
  const t=[template('upper','Upper A'),template('other','Upper B')];
  const set=(weight,reps,rir)=>({weight,reps,...(rir===undefined?{}:{rir})});
@@ -38,7 +38,8 @@ const server=createServer((req,res)=>{
  w('u2','unknown','2026-12-30',[set(30,8)],'upper','unknown',0),
  w('s1','solo','2026-12-20',[set(30,8,1)],'other'),
  w('s2','solo','2026-12-30',[set(32.5,8,1)],'upper'),
- {...w('n1','unlinked','2026-12-23',[set(20,8,1)],null),templateName:'Old stray name'},w('n2','unlinked','2026-12-27',[set(90,8,1)],'upper'),{...w('n3','unlinked','2026-12-30',[set(20,9,1)],null),templateName:'Old stray name'}];
+ {...w('n1','unlinked','2026-12-23',[set(20,8,1)],null),templateName:'Old stray name'},w('n2','unlinked','2026-12-27',[set(90,8,1)],'upper'),{...w('n3','unlinked','2026-12-30',[set(20,9,1)],null),templateName:'Old stray name'},
+ {...w('f1','flies','2026-12-29',[set(48.5,5)],null,'unknown'),templateName:undefined},w('f2','flies','2026-12-30',[set(48.5,6)],'other','unknown')];
  const data={exercises,workouts,templates:t,bodyWeights:[]};
  await context.addInitScript(data=>{if(localStorage.getItem('ci-seed'))return;localStorage.setItem('ci-seed','1');localStorage.setItem('gymlogg-guest-mode-v1','1');localStorage.setItem('gymlogg-language-v1','sv');localStorage.setItem('gymlogg-v1',JSON.stringify(data));},data);
  const page=await context.newPage();await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+01:00'));
@@ -94,9 +95,18 @@ const server=createServer((req,res)=>{
    await bounds();if(process.env.GYMLOGG_SCREENSHOT_DIR&&width===390&&lang==='sv'){await sets.scrollIntoViewIfNeeded();await sets.screenshot({path:resolve(process.env.GYMLOGG_SCREENSHOT_DIR,'v139-sets.png')});}
    assert.equal(await page.locator('#progressionChart').innerHTML(),graph);assert.equal(await page.locator('#phaseStatsBody').innerHTML(),stats);await close(records);await close(sets);await close(page.locator('#phaseStats'));
    await route('#/exercise/bw');await view('#progressContent');await open(sets);assert.match(await row(1).locator('.set-progress-delta').innerText(),/Olika belastning|Different load/);assert.match(await row(2).locator('.set-progress-delta').innerText(),/\+2 reps/);assert.equal(await row(2).locator('.set-progress-delta.positive').count(),0);await open(records);await rec('weight').waitFor();assert.equal(await rec('e1rm').count(),0);assert.equal(await rec('volume').count(),0);await bounds();
-   await route('#/exercise/unknown');await view('#progressContent');await open(sets);assert.equal(await row(1).locator('.set-progress-delta').innerText(),'–');assert.match(await sets.innerText(),/Pass-RIR|Workout RIR/);await bounds();
+   await route('#/exercise/unknown');await view('#progressContent');await open(sets);assert.match(await row(1).locator('.set-progress-delta').innerText(),/\+5\s*kg\s*\/\s*\+2\s*reps/);assert.match(await sets.innerText(),/Pass-RIR|Workout RIR/);assert.match(await sets.locator('.set-raw-comparison-label').innerText(),/Loggad skillnad|Logged difference/);assert.equal(await row(1).locator('.set-progress-delta.positive,.set-progress-delta.negative').count(),0);await bounds();
    await route('#/exercise/solo');await view('#progressContent');const long=await page.evaluate(()=>{const box=id=>document.getElementById(id).getBoundingClientRect().toJSON();const title=document.getElementById('detailTitle');return {title:box('detailTitle'),edit:box('editExerciseBtn'),remove:box('deleteExerciseBtn'),meta:box('detailMeta'),scroll:title.scrollWidth,client:title.clientWidth};});assert.ok(long.title.height>44&&long.scroll<=long.client+1&&long.title.right<=long.edit.left&&Math.abs(long.title.top-long.edit.top)<2&&long.meta.top>=Math.max(long.title.bottom,long.remove.bottom)-1,JSON.stringify(long));await bounds();if(process.env.GYMLOGG_SCREENSHOT_DIR&&width===360&&lang==='sv'){await page.locator('#exerciseView .detail-topbar').screenshot({path:resolve(process.env.GYMLOGG_SCREENSHOT_DIR,'v143-long-title.png')});}await open(sets);assert.match(await sets.innerText(),/Inget tidigare pass|No earlier workout/);assert.equal(await row(1).locator('.set-progress-delta').innerText(),'–');assert.doesNotMatch(await sets.innerText(),/30 kg × 8/);
-   await route('#/exercise/unlinked');await view('#progressContent');await open(sets);assert.match(await sets.locator('.set-progress-context').innerText(),/Utan mall|No template/);assert.doesNotMatch(await sets.innerText(),/Old stray name|90 kg/);assert.match(await row(1).locator('.set-progress-delta').innerText(),/\+1 rep/);
+   await route('#/exercise/unlinked');await view('#progressContent');await open(sets);assert.match(await sets.locator('.set-progress-context').innerText(),/Alla pass|All workouts/);assert.doesNotMatch(await sets.innerText(),/Old stray name/);assert.match(await row(1).locator('.set-progress-before').innerText(),/90 kg/);assert.match(await row(1).locator('.set-progress-delta').innerText(),/−70\s*kg\s*\/\s*\+1\s*rep/);assert.equal(await row(1).locator('.set-progress-delta.positive,.set-progress-delta.negative').count(),0);
+   await route('#/exercise/flies');await view('#progressContent');await open(sets);
+   assert.match(await row(1).locator('.set-progress-before').innerText(),/48[,.]5 kg × 5/);
+   assert.match(await row(1).locator('.set-progress-after').innerText(),/48[,.]5 kg × 6/);
+   assert.match(await row(1).locator('.set-progress-delta').innerText(),/\+1 rep/);
+   assert.equal(await row(1).locator('.set-progress-delta.positive,.set-progress-delta.negative').count(),0);
+   assert.match(await sets.locator('.set-progress-context').innerText(),/Alla pass|All workouts/);
+   assert.doesNotMatch(await sets.innerText(),/belastningstyp saknas|load type missing|unspecified load type|No earlier workout|Inget tidigare pass/i);
+   assert.equal(await sets.locator('.set-comparison-explanation').count(),0);
+   await open(row(1));await row(1).locator('.set-history-row').first().waitFor();assert.equal(await row(1).locator('.set-history-row').count(),2);assert.doesNotMatch(await row(1).innerText(),/Typ saknas|Type missing/);await bounds();
   }
  }
  assert.deepEqual(errors,[]);console.log('PASS actual PRs with compact rep records and all extra records, per-set raw delta/same context/RIR/lazy last five/older sets, original chart and Statistics unchanged, SV/EN widths 360/390/430');

@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='162';
+  const APP_VERSION='163';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2677,34 +2677,32 @@
   function renderIndividualSetProgress(exercise) {
     const section=$('setProgressComparison'),content=$('setProgressContent');
     if(!section||!content)return;
-    const all=exercise?exerciseWorkouts(exercise.id):[],latest=all[0];
+    const selectedTemplate=phaseSettings.templateId;
+    const all=(exercise?exerciseWorkouts(exercise.id):[]).filter(w=>selectedTemplate==='all'||(selectedTemplate==='none'?!w.templateId:w.templateId===selectedTemplate));
+    const latest=all[0];
     section.hidden=!latest;
     if(!latest){content.replaceChildren();return;}
     const type=analysisLoadType(latest),templateId=latest.templateId||null;
-    // Never silently substitute a different template or load type. The
-    // graph's date filter is independent: these are the latest two logs in
-    // this actual context, even when they lie outside the chart period.
+    // Keep the latest actual sets in the selected template (or all logs).
+    // Missing optional metadata is not evidence that the exercise changed.
+    // The period filter remains independent: this table shows recent logs.
+    // Two explicitly different templates/types, however, are not paired.
     const execution=globalThis.GymloggAnalysis;
     const latestSegment=execution.executionSegment(exercise,latest.date);
     const currentSegment=execution.executionSegment(exercise,localDateString());
     const changedSinceLast=latestSegment!==currentSegment;
-    const sameContext=changedSinceLast?[]:all.slice(1).filter(w=>w.date<latest.date&&(w.templateId||null)===templateId&&execution.executionSegment(exercise,w.date)===latestSegment);
-    const history=[latest,...(type==='unknown'?[]:sameContext.filter(w=>analysisLoadType(w)===type))];
-    const strictPrevious=history[1]||null;
-    // Missing historical context cannot qualify as a comparable workout.
-    // Still show its actual saved values when its template and execution
-    // match. Only a factual repetition difference at the same recorded
-    // weight is meaningful here; it does not assert strength progression.
-    const nearest=sameContext[0]||null;
-    const rawPrevious=nearest&&(type==='unknown'||analysisLoadType(nearest)==='unknown')?nearest:null;
-    const previous=strictPrevious||rawPrevious;
-    const rawOnly=!!rawPrevious&&!strictPrevious;
-    const extraRaw=!!strictPrevious&&!!rawPrevious&&rawPrevious!==strictPrevious;
-    const visibleHistory=rawOnly||extraRaw?[latest,...sameContext.filter(w=>type==='unknown'||analysisLoadType(w)===type||analysisLoadType(w)==='unknown')]:history;
-    const skipped=previous?all.slice(1,all.indexOf(previous)):all.slice(1);
-    const unknownSkipped=skipped.filter(w=>analysisLoadType(w)==='unknown');
-    const executionSkipped=skipped.filter(w=>analysisLoadType(w)!=='unknown'&&execution.executionSegment(exercise,w.date)!==latestSegment);
-    const otherSkipped=skipped.length-unknownSkipped.length-executionSkipped.length;
+    const earlier=all.slice(1).filter(w=>w.date<latest.date);
+    const matchesTemplate=w=>!templateId||!w.templateId||w.templateId===templateId;
+    const matchesType=w=>type==='unknown'||analysisLoadType(w)==='unknown'||analysisLoadType(w)===type;
+    const visibleHistory=[latest,...(changedSinceLast?[]:earlier.filter(w=>matchesTemplate(w)&&matchesType(w)&&execution.executionSegment(exercise,w.date)===latestSegment))];
+    const previous=visibleHistory[1]||null;
+    const previousType=analysisLoadType(previous);
+    // Factual differences remain useful when context is unspecified. Keep
+    // them neutral and do not infer missing saved types or template IDs.
+    const rawOnly=!!previous&&(type==='unknown'||previousType==='unknown'||(previous.templateId||null)!==templateId);
+    const skipped=previous?earlier.slice(0,earlier.indexOf(previous)):earlier;
+    const executionSkipped=skipped.some(w=>execution.executionSegment(exercise,w.date)!==latestSegment);
+    const contextSkipped=skipped.some(w=>!matchesTemplate(w)||!matchesType(w));
     const templateName=templateId?(latest.templateName||data.templates.find(x=>x.id===templateId)?.name||t('Tidigare passmall','Historical template')):t('Utan mall','No template');
     const count=Math.max(latest.sets.length,previous?.sets.length||0);
     const historyCount=visibleHistory.reduce((n,w)=>Math.max(n,w.sets.length),count);
@@ -2720,9 +2718,13 @@
     };
     const loggedDelta=(now,before)=>{
       if(!now||!before)return {text:t('Set saknas','Set missing'),tone:''};
-      if(!Number.isFinite(now.weight)||!Number.isFinite(before.weight)||now.weight!==before.weight||!Number.isInteger(now.reps)||!Number.isInteger(before.reps))return {text:'–',tone:''};
-      const reps=now.reps-before.reps;
-      return {text:reps?(reps>0?'+':'−')+Math.abs(reps)+' '+t(Math.abs(reps)===1?'rep':'reps',Math.abs(reps)===1?'rep':'reps'):t('Samma','Same'),tone:''};
+      const recordedType=type==='unknown'?previousType:type;
+      // Assistance/added load cannot be interpreted as ordinary lifted kg
+      // when the recorded type is uncertain; same numeric load is fine
+      // for a factual rep difference. Ordinary/unspecified weights can show
+      // both raw numeric changes, without claiming improved strength.
+      const detail=setProgressDelta(now,before,recordedType==='unknown'?'external':recordedType);
+      return {...detail,tone:''};
     };
     const row=(index,historicalOnly=false)=>{
       const now=latest.sets[index],before=previous?.sets[index];
@@ -2733,37 +2735,29 @@
     const legacyRir=(workout)=>workout&&workout.sets.every(set=>normalizeRir(set.rir)===null)?normalizeRir(workout.rir):null;
     const oldRir=legacyRir(previous),newRir=legacyRir(latest);
     const legacyNote=oldRir!==null||newRir!==null?'<p class="set-progress-help">'+t('Pass-RIR (inte individuell):','Workout RIR (not individual):')+' '+escapeHtml(oldRir===null?'–':String(oldRir))+' → '+escapeHtml(newRir===null?'–':String(newRir))+'</p>':'';
-    const typeLabel=({external:t('Extern vikt','External weight'),bodyweight:t('Kroppsvikt','Bodyweight'),assisted:t('Assistans','Assistance'),unknown:t('Belastningstyp saknas','Unspecified load type')})[type];
-    const context=templateName+' · '+typeLabel+' · '+t('Samma setnummer','Same set number');
-    const explanation= [
+    const typeLabel=({bodyweight:t('Kroppsvikt','Bodyweight'),assisted:t('Assistans','Assistance')})[type];
+    // Use one short context line. Unknown type is ordinary missing metadata,
+    // not a warning to repeat above every value.
+    const contextTemplate=previous&&(previous.templateId||null)!==templateId?t('Alla pass','All workouts'):templateName;
+    const context=[contextTemplate,typeLabel,rawOnly?t('Loggad skillnad','Logged difference'):null].filter(Boolean).join(' · ');
+    const explanation=[
       changedSinceLast?t('Inget pass sedan senaste förändringen. Senaste tidigare loggning visas utan jämförelse.','No workout since the latest change. Showing the most recent earlier log without comparison.'):'',
-      executionSkipped.length?executionSkipped.length+' '+t('pass med annat utförande har hoppats över.','workouts with a different execution were skipped.'):'',
-      strictPrevious?t('Jämför ','Comparing ')+formatShortDate(strictPrevious.date)+' → '+formatShortDate(latest.date)+'.':'',
-      unknownSkipped.length===1?formatShortDate(unknownSkipped[0].date)+' '+t('saknar belastningstyp och har hoppats över i jämförelsen.','has no load type and was skipped in the comparison.'):unknownSkipped.length?unknownSkipped.length+' '+t('pass utan belastningstyp har hoppats över i jämförelsen.','workouts without a load type were skipped in the comparison.'):'',
-      otherSkipped?otherSkipped+' '+t('pass med annan jämförelsekontext har hoppats över.','workouts with a different comparison context were skipped.'):'',
-      t('RIR och vila visas när de finns.','RIR and rest are shown when recorded.')
+      !changedSinceLast&&executionSkipped?t('Pass med annat utförande ingår inte.','Workouts with different execution are excluded.'):'',
+      !changedSinceLast&&contextSkipped?t('Pass med annan passmall eller belastningstyp ingår inte.','Workouts with a different template or load type are excluded.'):''
     ].filter(Boolean).join(' ');
-    const rawLabel=t('Loggad skillnad · belastningstyp saknas','Logged difference · load type missing');
-    const rawHelp=t('Endast skillnad i reps vid samma loggade vikt visas. Det är inte en säker jämförelse av prestation.','Only the difference in reps at the same recorded weight is shown. This is not a reliable performance comparison.');
-    const rawLatestNote=extraRaw?'<div class="set-raw-latest"><p class="set-progress-context">'+escapeHtml(t('Senaste loggade skillnad · belastningstyp saknas','Latest logged difference · load type missing')+' · '+formatShortDate(rawPrevious.date)+' → '+formatShortDate(latest.date))+'</p>'+Array.from({length:Math.max(latest.sets.length,rawPrevious.sets.length)},(_,i)=>{
-      const before=rawPrevious.sets[i],now=latest.sets[i],d=loggedDelta(now,before);
-      return '<p class="set-progress-help" data-raw-set="'+(i+1)+'">'+escapeHtml('Set '+(i+1)+': '+setProgressRaw(before,analysisLoadType(rawPrevious))+' → '+setProgressRaw(now,type)+' · '+d.text)+'</p>';
-    }).join('')+'<p class="set-progress-help">'+escapeHtml(rawHelp)+'</p></div>':'';
-    content.innerHTML='<p class="set-progress-context">'+escapeHtml(context)+'</p>'+
-      '<p class="set-progress-help set-comparison-explanation">'+escapeHtml(explanation)+'</p>'+
-      (rawOnly?'<p class="set-progress-context set-raw-comparison-label">'+escapeHtml(rawLabel)+'</p><p class="set-progress-help">'+escapeHtml(rawHelp)+'</p>':'')+
+    content.innerHTML='<p class="set-progress-context'+(rawOnly?' set-raw-comparison-label':'')+'">'+escapeHtml(context)+'</p>'+
+      (explanation?'<p class="set-progress-help set-comparison-explanation">'+escapeHtml(explanation)+'</p>':'')+
       '<div class="set-progress-row set-progress-head"><span>Set</span><span>'+t('Förra','Previous')+(previous?'<small>'+escapeHtml(formatDayMonth(previous.date))+'</small>':'')+'</span><span>'+t('Senast','Latest')+'<small>'+escapeHtml(formatDayMonth(latest.date))+'</small></span><span>'+t('Skillnad','Change')+'</span><span></span></div>'+
       Array.from({length:count},(_,i)=>row(i)).join('')+
-      (!strictPrevious?'<p class="set-progress-help">'+t('Inget tidigare pass med samma mall, belastningstyp och utförande.','No earlier workout with the same template, load type and execution.')+'</p>':'')+
-      (type==='unknown'&&!rawOnly?'<p class="set-progress-help">'+t('Ingen automatisk jämförelse utan angiven belastningstyp.','No automatic comparison without a specified load type.')+'</p>':'')+
-      legacyNote+rawLatestNote+
+      (!previous&&!changedSinceLast?'<p class="set-progress-help">'+t('Inget tidigare pass i samma sammanhang.','No earlier workout in the same context.')+'</p>':'')+
+      legacyNote+
       (historyCount>count?'<details class="set-older-history"'+(olderOpen?' open':'')+'><summary class="exercise-analysis-more">'+t('Äldre set','Older sets')+' ('+(historyCount-count)+')'+analysisDisclosureChevron+'</summary>'+Array.from({length:historyCount-count},(_,i)=>row(count+i,true)).join('')+'</details>':'')+
       '<p class="set-progress-help">'+t('Tryck på ett set för de senaste fem loggningarna.','Tap a set for its last five logs.')+'</p>';
     const fill=detail=>{
       const index=Number(detail.dataset.setProgressIndex)-1,list=detail.querySelector('.set-history-list');
       const points=[];for(const w of visibleHistory){if(w.sets[index])points.push(w);if(points.length===5)break;}
       list.innerHTML='<p class="set-progress-help">'+t('Senaste loggningarna · Set ','Latest logs · Set ')+(index+1)+'</p>'+
-        (points.map(w=>'<div class="set-history-row"><span>'+escapeHtml(formatDate(w.date)+(analysisLoadType(w)==='unknown'?t(' · Typ saknas',' · Type missing'):''))+'</span><strong>'+escapeHtml(setResultText(w.sets[index],w)+(normalizeRestSeconds(w.sets[index].restSeconds)!==null?' · '+t('Vila ','Rest ')+normalizeRestSeconds(w.sets[index].restSeconds)+' s':''))+'</strong></div>').join('')||t('<p class="muted">Inga loggningar.</p>','<p class="muted">No logs.</p>'));
+        (points.map(w=>'<div class="set-history-row"><span>'+escapeHtml(formatDate(w.date))+'</span><strong>'+escapeHtml(setResultText(w.sets[index],w)+(normalizeRestSeconds(w.sets[index].restSeconds)!==null?' · '+t('Vila ','Rest ')+normalizeRestSeconds(w.sets[index].restSeconds)+' s':''))+'</strong></div>').join('')||t('<p class="muted">Inga loggningar.</p>','<p class="muted">No logs.</p>'));
     };
     for(const detail of content.querySelectorAll('.set-progress-item')){
       if(detail.open)fill(detail);
@@ -2836,7 +2830,11 @@
       const charts=new Map();
       for(const row of (Array.isArray(raw.charts)?raw.charts.slice(-ANALYSIS_CHART_LIMIT):[])){
         if(!Array.isArray(row)||row.length!==2||!validRecordId(row[0])||!isPlainObject(row[1]))continue;
-        charts.delete(row[0]);charts.set(row[0],analysisChartPreference(row[1]));
+        // Earlier versions persisted the automatically inferred type even when
+        // the user had not selected it. Keep every other preference, but
+        // remove that ambiguous restriction until a new explicit selection.
+        const chart=raw.chartLoadTypeVersion===1?row[1]:{...row[1],loadType:'all'};
+        charts.delete(row[0]);charts.set(row[0],analysisChartPreference(chart));
       }
       return {overview:analysisPeriodPreference(raw.overview,true),progress:analysisProgressPreference(raw.progress),charts:[...charts]};
     } catch {return empty;}
@@ -2853,7 +2851,7 @@
   function persistAnalysisFilterMemory() {
     if(!analysisFilterOwner||analysisPreferenceOwner()!==analysisFilterOwner)return;
     try {
-      localStorage.setItem(ANALYSIS_FILTER_KEY,JSON.stringify({owner:analysisFilterOwner,...analysisFilters}));
+      localStorage.setItem(ANALYSIS_FILTER_KEY,JSON.stringify({owner:analysisFilterOwner,chartLoadTypeVersion:1,...analysisFilters}));
     } catch { /* Filters still function in memory when storage is unavailable. */ }
   }
   function resolveAnalysisTemplate(id,exerciseId=null) {
@@ -2900,7 +2898,7 @@
   const PHASE_TYPES = { external: t("Extern vikt","External weight"), bodyweight: t("Kroppsvikt","Bodyweight"), assisted: t("Assisterad","Assisted"), unknown: t("Ej angiven belastningstyp","Load type not specified") };
   const PHASE_COLORS = ['#b7ef45','#8ec6ee','#d7afee','#f7b478','#6ed5b5','#eea2b3','#e5d47c','#adb6ff'];
   let phaseSettings = { ...PHASE_DEFAULTS };
-  let phaseExerciseId = null, phaseResult = null, phaseChartModel = null, phaseRepPage = 0;
+  let phaseExerciseId = null, phaseResult = null, phaseDisplayResult = null, phaseChartModel = null, phaseRepPage = 0;
   let phaseChartSelection = null, phasePointer = null;
   let phaseRecordPages = new Map();
   let phaseSinceChange=false, exerciseMarkerPage=0, exerciseMarkerDialogContext=null, exerciseMarkerBusy=false;
@@ -3087,13 +3085,13 @@
   }
 
   function phaseInfo(result) {
-    const type = result.filters?.loadType || phaseSettings.loadType;
+    const type = result.displayLoadType || result.filters?.loadType || phaseSettings.loadType;
     const metric = phaseSettings.metric;
     const adjusted = !!result.filters?.rirAdjusted;
     const rir = adjusted ? t(" Endast individuellt registrerad RIR ingår; reps + RIR används i formeln."," Only individually recorded RIR is included; reps + RIR is used in the formula.") : t(" RIR påverkar inte beräkningen."," RIR does not affect the calculation.");
     if (metric === 'performance') {
       if (type === 'bodyweight' || type === 'assisted') return t("Jämför registrerade reps vid samma belastning. Olika extra vikter eller assistans visas som separata linjer; linjerna är inte ett styrkeindex.","Compares recorded reps at the same load. Different added weights or assistance levels are separate lines, not a strength index.") + rir;
-      return t("Prestationsindex = (vikt + 1) × (1 + reps / 30) − 1.","Performance index = (weight + 1) × (1 + reps / 30) − 1.") + rir + t(" Detta är ett jämförelsemått, inte 1RM eller faktiskt lyft vikt."," This is a comparison metric, not 1RM or actual weight lifted.");
+      return t("Prestationsindex = (vikt + 1) × (1 + reps / 30) − 1.","Performance index = (weight + 1) × (1 + reps / 30) − 1.") + rir + t(" Både högre vikt och fler repetitioner höjer indexet. Det är ett jämförelsemått, inte 1RM eller faktiskt lyft vikt. Alla pass visar övningens loggningar tillsammans; välj en passmall för att avgränsa grafen."," A higher weight or more repetitions raises the index. It is a comparison metric, not 1RM or actual weight lifted. All workouts shows logs for the exercise together; select a template to narrow the chart.");
     }
     if (metric === 'e1rm') return t("Uppskattat 1RM (Epley) = vikt × (1 + reps / 30).","Estimated 1RM (Epley) = weight × (1 + reps / 30).") + rir + t(" Endast extern vikt. Det är en uppskattning, inte ett lyftat rekord."," External weight only. This is an estimate, not a recorded lift.");
     if (metric === 'volume') return t("Volym = vikt × reps. Hela passet summerar volymen för alla set som matchar urvalet. Samtliga set visas separat, ett set per linje. Endast jämförbar extern vikt kan ge kg-volym.","Volume = weight × reps. Whole workout sums the volume of every matching set. All sets shows each set as a separate line. Only comparable external weight supports weight volume.");
@@ -3105,7 +3103,7 @@
   function phaseMetricCompat() {
     const type = $('phaseLoadType').value;
     const metric = $('phaseMetric').value;
-    const external = type === 'external';
+    const external = type === 'external' || (type==='all' && phaseDisplayResult?.options?.loadTypes?.includes('external'));
     const canAdjust = metric === 'performance' || (external && metric === 'e1rm');
     $('phaseAdjusted').disabled = !canAdjust;
     if (!canAdjust) $('phaseAdjusted').checked = false;
@@ -3118,12 +3116,12 @@
     if(bestOption)bestOption.textContent=phaseSetLabel('best',$('phaseMetric').value);
     $('phaseFilterCompat').textContent = external
       ? t("Volym och uppskattat 1RM gäller registrerad extern vikt.","Volume and estimated 1RM apply to recorded external weight.")
-      : (type === 'unknown' ? t("Loggningar utan belastningstyp kan visas som rådata men jämförs inte automatiskt. Du kan välja typ för framtida loggningar under Redigera övning.","Logs without a load type can be shown as raw data but are not compared automatically. You can choose a type for future logs under Edit exercise.") : t("1RM och kg-volym visas inte för kroppsvikts- eller assisterade övningar.","1RM and weight volume are not shown for bodyweight or assisted exercises."));
+      : t("Vikt och reps kan visas utan angiven belastningstyp. Uppskattat 1RM och kg-volym kräver registrerad extern vikt.","Weight and reps can be shown without a recorded load type. Estimated 1RM and weight volume require recorded external weight.");
   }
 
   function phaseFillFilter() {
     if (!phaseResult) return;
-    const exercise=selectedExercise(), result=phaseResult;
+    const exercise=selectedExercise(), result=phaseDisplayResult||phaseResult;
     $('phasePeriod').value=phaseSettings.period;
     const bounds=phaseBounds(phaseSettings);
     $('phaseFrom').value=phaseSettings.from || bounds.from || phaseBounds(PHASE_DEFAULTS).from;
@@ -3135,11 +3133,11 @@
     if(!templateOptions.some(([id])=>id===phaseSettings.templateId)) templateOptions.push([phaseSettings.templateId,t("Tidigare passmall (ingen data)","Previous template (no data)")]);
     phaseSelect($('phaseTemplate'),templateOptions,phaseSettings.templateId);
     phaseSelect($('phaseSet'),phaseSetOptions(result,phaseSettings.set,phaseSettings.metric),phaseSettings.set);
-    const types=(result.options?.loadTypes||[]).slice();
-    const effective=result.filters?.loadType || phaseSettings.loadType;
-    if(!types.includes(effective)) types.push(effective);
-    phaseSelect($('phaseLoadType'),types.filter(type=>PHASE_TYPES[type]).map(type=>[type,PHASE_TYPES[type]]),effective);
-    $('phaseTypeField').hidden=types.length<2;
+    const types=(result.options?.loadTypes||[]).filter(type=>PHASE_TYPES[type]);
+    const effective=phaseSettings.loadType;
+    if(effective!=='all'&&!types.includes(effective))types.push(effective);
+    phaseSelect($('phaseLoadType'),[['all',t('Alla belastningstyper','All load types')],...types.map(type=>[type,PHASE_TYPES[type]])],effective);
+    $('phaseTypeField').hidden=types.length<2&&effective==='all';
     const weights=new Set((result.options?.weights||[]).filter(Number.isFinite));
     if(Number.isFinite(phaseSettings.weight)) weights.add(phaseSettings.weight);
     phaseSelect($('phaseWeight'),[['',t("Alla vikter","All weights")],...Array.from(weights).sort((a,b)=>a-b).map(w=>[w,phaseFormat(w,' kg',true)])],phaseSettings.weight??'');
@@ -3240,11 +3238,14 @@
     if(guide){guide.setAttribute('x1',x);guide.setAttribute('x2',x);}
     if(ring){ring.setAttribute('cx',x);ring.setAttribute('cy',y);ring.setAttribute('stroke',line.color);}
     if(dot){dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('fill',line.color);}
-    const label=(model.rawMetric?[formatDate(point.date),'Set '+point.setIndex,PHASE_TYPES[point.loadType],point.templateName]:
-      [model.groups.length>1?line.label:null,formatDate(point.date),point.templateName]).filter(Boolean).join(' · ');
+    const metric=model.rawMetric||phaseSettings.metric;
+    const label=[formatDate(point.date),Number.isFinite(point.setIndex)?'Set '+point.setIndex:null,point.templateName].filter(Boolean).join(' · ');
     const raw=phasePointRaw(point);
-    const secondary=Number.isFinite(point.setCount)?t("Summerat över valda arbetsset","Sum across selected working sets"):phaseMetricValue(point,model.rawMetric||phaseSettings.metric)+(Number.isFinite(point.rir)?' · RIR '+phaseFormat(point.rir):'');
-    $('phasePointInfo').innerHTML='<small>'+escapeHtml(label)+'</small><strong>'+escapeHtml(raw)+'</strong><span>'+escapeHtml(secondary)+'</span>';
+    const secondary=Number.isFinite(point.setCount)?t("Summerat över valda arbetsset","Sum across selected working sets"):
+      [metric==='performance'&&model.axisLabel!=='reps'?model.axisLabel+' '+phaseMetricValue(point,metric):
+        ['e1rm','volume','rir'].includes(metric)?phaseMetricValue(point,metric):null,
+        metric!=='rir'&&Number.isFinite(point.rir)?'RIR '+phaseFormat(point.rir):null].filter(Boolean).join(' · ');
+    $('phasePointInfo').innerHTML='<small>'+escapeHtml(label)+'</small><strong>'+escapeHtml(raw)+'</strong>'+(secondary?'<span>'+escapeHtml(secondary)+'</span>':'');
     $('phasePointPrev').disabled=!phaseContextPoint(model,lineIndex,index,-1);
     $('phasePointNext').disabled=!phaseContextPoint(model,lineIndex,index,1);
     const list=$('phaseLegend');
@@ -3272,7 +3273,7 @@
     const markerByDate=new Map();for(const marker of markers)markerByDate.set(marker.date,marker);
     if(domain)for(const date of markerByDate.keys()){const time=Date.parse(date+'T00:00:00Z');domain.minT=Math.min(domain.minT,time);domain.maxT=Math.max(domain.maxT,time);}
     $('phasePointControls').hidden=!domain;
-    legend.replaceChildren();
+    legend.replaceChildren();legend.hidden=true;
     phaseChartModel=null; phaseChartSelection=null;
     if(!domain) {
       chart.innerHTML='<div class="phase-chart-empty">'+t('Inga mätpunkter i det valda urvalet. Prova andra filter.','No data points match your selection. Try other filters.')+
@@ -3282,7 +3283,7 @@
     const width=330,height=160,left=40,right=12,top=10,bottom=24,baseline=height-bottom,plotW=width-left-right,plotH=baseline-top;
     const x=point=>domain.minT===domain.maxT ? left+plotW/2 : left+(Date.parse(point.date+'T00:00:00Z')-domain.minT)/(domain.maxT-domain.minT)*plotW;
     const y=value=>top+(1-(value-domain.min)/(domain.max-domain.min))*plotH;
-    phaseChartModel={series,groups,groupByLine,domain,x,y,width,height,left,plotW,plotH,top,rawMetric:raw?.metric||null};
+    phaseChartModel={series,groups,groupByLine,domain,x,y,width,height,left,plotW,plotH,top,rawMetric:raw?.metric||null,axisLabel:raw?(raw.metric==='reps'?'reps':'kg'):result.axisLabel};
     const coordinate=point=>x(point).toFixed(2)+' '+y(point.value).toFixed(2);
     const path=points=>points.map((point,index)=>(index?'L':'M')+coordinate(point)).join(' ');
     const grid=domain.ticks.map(tick=>{
@@ -3318,13 +3319,11 @@
     if(groups.length>1) for(const [i,line] of groups.entries()) {
       const button=document.createElement('button');button.type='button';button.className='phase-legend-item';button.dataset.phaseLine=String(i);button.setAttribute('aria-pressed','false');
       const swatch=document.createElement('span');swatch.style.backgroundColor=line.color;swatch.className='phase-line-swatch';button.append(swatch,document.createTextNode(line.label));legend.appendChild(button);
-    } else {
-      const item=document.createElement('span');item.className='phase-legend-item';const swatch=document.createElement('span');swatch.className='phase-line-swatch';swatch.style.backgroundColor=series[0].color;
-      item.append(swatch,document.createTextNode(series[0].label||phaseSetLabel(phaseSettings.set)));legend.appendChild(item);
     }
     if(series.some(line=>line.trend?.length)) {
       const item=document.createElement('span');item.className='phase-legend-item';item.innerHTML='<span class="phase-trend-swatch"></span>'+t('Snitt','Average')+' · '+phaseSettings.trend+t(' pass',' workouts');legend.appendChild(item);
     }
+    legend.hidden=!legend.childElementCount;
     const svg=$('phaseChartSvg');
     const pickFromEvent=event=>{
       const rect=svg.getBoundingClientRect();
@@ -3381,7 +3380,7 @@
     const pr=stats.pr||{}, categories=result.records?.categories||[];
     const prRows=t("<label class=\"phase-inline-select\"><span>Rekordtyp</span><select id=\"phasePrCategory\" aria-label=\"Rekordtyp\"></select></label>","<label class=\"phase-inline-select\"><span>Record type</span><select id=\"phasePrCategory\" aria-label=\"Record type\"></select></label>")+phaseStatRow(t("Senaste PR","Latest PR"),pr.daysSince==null?'–':pr.daysSince+(pr.daysSince===1?t(" dag sedan"," day ago"):t(" dagar sedan"," days ago")),pr.lastDate?formatDate(pr.lastDate):'')+phaseStatRow(t("Snittid mellan PR","Avg. time between PRs"),phaseFormat(pr.avgDays,t(" dagar"," days")))+phaseStatRow(t("Antal nya PR i perioden","New PRs in period"),String(pr.count??0));
     $('phaseStatsBody').innerHTML=scopeNote+summary+'<p class="phase-muted phase-stats-count">'+(stats.analysisWorkouts??0)+t(' pass i analysen · RIR angiven för ',' workouts in analysis · RIR recorded for ')+(stats.rirCount??0)+t(' analyserade set.</p>',' analysed sets.</p>')+setRows+comparisons+prRows;
-    phaseSelect($('phaseStatsSet'),phaseSetOptions(result,phaseSettings.set),phaseSettings.set);
+    phaseSelect($('phaseStatsSet'),phaseSetOptions(phaseDisplayResult||result,phaseSettings.set),phaseSettings.set);
     phaseSelect($('phasePrCategory'),categories.map(c=>[c.key,c.label]),pr.category||phaseSettings.prCategory);
     if(changes.length>1) {
       let page=0;
@@ -3473,7 +3472,7 @@
     let context='';
     if(!aggregate){
       if(metric==='e1rm')context=t('Uppskattat 1RM','Estimated 1RM')+': '+phaseMetricValue(point,metric);
-      else if(metric==='performance')context=(point.loadType==='external'?result.axisLabel:result.filters.rirAdjusted?t('Reps + RIR','Reps + RIR'):t('Reps vid samma belastning','Reps at the same load'))+': '+phaseMetricValue(point,metric);
+      else if(metric==='performance')context=(result.axisLabel!=='reps'?result.axisLabel:result.filters.rirAdjusted?t('Reps + RIR','Reps + RIR'):t('Reps vid samma belastning','Reps at the same load'))+': '+phaseMetricValue(point,metric);
       else if(metric==='volume')context=phaseMetricValue(point,metric);
       else if(metric==='rir')context=formatRir(point.rir);
       if(result.filters.rirAdjusted&&normalizeRir(point.rir)!==null)context+=(context?' · ':'')+formatRir(point.rir);
@@ -3491,9 +3490,10 @@
     }
     const hasChange=primary.points.length>1;
     const workoutCount=new Set(primary.points.map(point=>point.workoutId)).size;
-    const template=primary.templateId===null?t('Utan mall','No template'):(result.options?.templates||[]).find(item=>item.id===primary.templateId)?.name||last.templateName||primary.templateId;
+    const templateFilter=result.filters.templateId;
+    const template=templateFilter==='all'?t('Alla pass','All workouts'):templateFilter==='none'?t('Utan mall','No template'):(result.options?.templates||[]).find(item=>item.id===templateFilter)?.name||last.templateName||templateFilter;
     const fullDate=first.date.slice(0,4)!==last.date.slice(0,4);
-    const title=(hasChange?t('Förändring','Change'):t('Mätpunkt','Data point'))+' · '+template;
+    const title=(hasChange?t('Förändring','Change'):t('Mätpunkt','Data point'))+(template?' · '+template:'');
     let scope=workoutCount+t(' pass',workoutCount===1?' workout':' workouts');
     if(segment)scope+=t(' sedan ',' since ')+((fullDate||segment.slice(0,4)!==first.date.slice(0,4))?formatDate(segment):formatShortDate(segment));
     if(typeof result.filters.set==='number'||result.filters.set==='all')scope+=' · Set '+first.setIndex;
@@ -3511,8 +3511,11 @@
   function phaseRenderCoverage(result,lines,primary,first,last,changeText,negative,raw=null) {
     const coverage=result.coverage||{}, excluded=coverage.excludedWorkouts||[];
     const total=coverage.totalWorkouts??0, comparable=coverage.comparableWorkouts??0;
-    $('phaseCoverage').textContent=raw?t('Rådata: '+raw.workoutCount+' pass · '+comparable+' jämförbara','Raw data: '+raw.workoutCount+' workouts · '+comparable+' comparable'):t(comparable+' av '+total+' pass i grafen',comparable+' of '+total+' workouts in chart');
-    $('phaseCoverageContext').textContent=raw?(raw.metric==='reps'?'reps':'kg'):PHASE_TYPES[phaseSettings.loadType]||PHASE_TYPES.unknown;
+    const shown=raw?raw.workoutCount:comparable;
+    $('phaseCoverage').textContent=raw?t(shown+' loggade pass i grafen',shown+(shown===1?' recorded workout':' recorded workouts')+' in chart'):
+      shown===total?t(shown+' pass i grafen',shown+(shown===1?' workout':' workouts')+' in chart'):
+      t(shown+' av '+total+' pass i grafen',shown+' of '+total+' workouts in chart');
+    $('phaseCoverageContext').textContent='';
     const host=$('phaseCoverageBody');
     const count=excluded.length, limit=15,segments=result.execution?.segmentCount||0;
     const graph=t('Graf: '+comparable+' av '+total+' pass','Chart: '+comparable+' of '+total+' workouts')+(segments>1?t(' · '+segments+' utföranden',' · '+segments+' executions'):'');
@@ -3526,6 +3529,7 @@
       (raw.unknownCount?'<p class="phase-coverage-note">'+escapeHtml(t(raw.unknownCount+' pass saknar registrerad belastningstyp.',raw.unknownCount+(raw.unknownCount===1?' workout has':' workouts have')+' no recorded load type.'))+'</p>':'')+
       '<p class="phase-coverage-note">'+escapeHtml(t('Jämförelseunderlag: '+comparable+' av '+total+' pass. Rågrafen beräknar inte förändring, statistik eller rekord.','Comparison data: '+comparable+' of '+total+' workouts. The raw chart does not calculate change, statistics or records.'))+'</p></div>':
       '<div class="phase-coverage-comparison"><p class="phase-coverage-note phase-coverage-graph">'+escapeHtml(graph)+'</p>'+
+      (phaseResult?.coverage?.comparableWorkouts!==comparable?'<p class="phase-coverage-note">'+t('Statistik och rekord har ett striktare jämförelseunderlag än grafen.','Statistics and records use stricter comparison criteria than the chart.')+'</p>':'')+
       (selection?'<p class="phase-coverage-note phase-coverage-selection">'+escapeHtml(selection+' ('+phaseSetLabel(result.filters.set,result.filters.metric)+')')+'</p>':'')+
       phaseCoverageComparison(result,lines,primary,first,last,changeText,negative)+'</div>';
     const renderRows=(visible=limit)=>{
@@ -3551,16 +3555,14 @@
 
   function phaseRawView(result,exercise,workouts,now) {
     const lines=(result.series||[]).filter(line=>line.points?.length);
-    const raw=(!lines.length||result.coverage?.excludedUnknown)&&globalThis.GymloggAnalysis.rawObservationChart
-      ?globalThis.GymloggAnalysis.rawObservationChart({exercise,workouts,filters:result.filters,now}):null;
-    const available=!!raw?.totalPoints;
-    // Explicit advanced metrics and RIR adjustment are never silently
-    // replaced with a different measurement. Raw observations remain a
-    // separate, optional view when their requested analysis lacks points.
-    const automatic=available&&!lines.length&&['performance','weight','reps'].includes(result.filters.metric)&&!result.filters.rirAdjusted;
-    const canToggle=available&&!automatic&&(!lines.length||raw.unknownCount>0);
+    const metric=result.filters.metric==='reps'?'reps':'weight';
+    const observations=!lines.length?globalThis.GymloggAnalysis.progressionChart({exercise,workouts,filters:{...result.filters,metric,rirAdjusted:false,trend:0},now}):null;
+    const raw=observations?{...observations,metric}:null;
+    // Only an explicit alternative view may substitute another metric;
+    // default performance already includes logs without optional metadata.
+    const canToggle=!!raw?.totalPoints;
     if(!canToggle)phaseRawRequested=false;
-    const chosen=automatic||canToggle&&phaseRawRequested?raw:null;
+    const chosen=canToggle&&phaseRawRequested?raw:null;
     const toggle=$('phaseRawToggle');
     toggle.hidden=!canToggle;
     toggle.setAttribute('aria-pressed',String(!!chosen&&canToggle));
@@ -3574,13 +3576,11 @@
     },null);
     $('phaseMetricLabel').textContent=raw.metric==='reps'?t('Loggade reps · rådata','Logged reps · raw data'):t('Loggad vikt · rådata','Logged weight · raw data');
     $('phaseAxisLabel').textContent=raw.metric==='reps'?'reps':'kg';
-    $('phaseSetLabel').textContent=phaseSettings.set==='best'
-      ?raw.unknownCount===raw.workoutCount?t('Första matchande setet','First matching set'):t('Valda set','Selected sets')
-      :phaseSetLabel(phaseSettings.set,raw.metric);
+    $('phaseSetLabel').textContent=phaseSetLabel(phaseSettings.set,raw.metric);
     $('phaseLatest').textContent=latest?phasePointRaw(latest):'–';
     $('phaseCompare').textContent=latest?t('Senast loggat ','Last recorded ')+formatShortDate(latest.date)+' · Set '+latest.setIndex:'';
     $('phaseChange').textContent='';$('phaseChange').className='';
-    $('phaseFormula').textContent=t('Visar registrerade värden utan att beräkna progression. Belastningstyp, passmall och utförande hålls åtskilda. Utan angiven belastningstyp visas första matchande setet vid Bästa set. Statistik och rekord bygger fortsatt enbart på jämförbara loggningar.','Shows recorded values without calculating progression. Load type, workout template and execution stay separate. With no recorded load type, Best set shows the first matching set. Statistics and records still use only comparable logs.');
+    $('phaseFormula').textContent=t('Visar registrerade värden när det valda mätvärdet saknas, utan att beräkna förändring. Passmallar avgränsas med filtret; registrerade utförandeändringar hålls åtskilda.','Shows recorded values when the selected metric is unavailable, without calculating change. The template filter narrows the chart; recorded execution changes stay separate.');
   }
 
   function phaseRenderAnalysis() {
@@ -3590,19 +3590,17 @@
     const now=localDateString(), bounds=phaseBounds(phaseSettings,now);analysisFilterDate=now;
     phaseRenderMarkerControls(exercise);
     const executionSince=phaseSinceChange?newestExecutionMarker(exercise,now)?.date||null:null;
-    const calculate=()=>globalThis.GymloggAnalysis.buildAnalysis({exercise,workouts,filters:{...bounds,executionSince,templateId:phaseSettings.templateId,set:phaseSettings.set,metric:phaseSettings.metric,weight:phaseSettings.weight,trend:phaseSettings.trend,rirAdjusted:phaseSettings.rirAdjusted,loadType:phaseSettings.loadType,prCategory:phaseSettings.prCategory},now});
-    let result=calculate();
-    if (!result.options?.loadTypes?.includes(result.filters.loadType)) {
-      phaseSettings.loadType='all';
-      result=calculate();
-    }
-    if(result.filters.loadType!=='external' && ['e1rm','volume'].includes(phaseSettings.metric)) {
-      phaseSettings.metric='performance';
-      result=calculate();
-    }
-    phaseResult=result;
-    if(result.filters?.loadType)phaseSettings.loadType=result.filters.loadType;
-    if(result.stats?.pr?.category)phaseSettings.prCategory=result.stats.pr.category;
+    const input=()=>({exercise,workouts,filters:{...bounds,executionSince,templateId:phaseSettings.templateId,set:phaseSettings.set,metric:phaseSettings.metric,weight:phaseSettings.weight,trend:phaseSettings.trend,rirAdjusted:phaseSettings.rirAdjusted,loadType:phaseSettings.loadType,prCategory:phaseSettings.prCategory},now});
+    // The chart follows the selected exercise, with optional metadata only
+    // restricting it by explicit filter or actual incompatible load context.
+    // Statistics and records continue to use their existing stricter engine.
+    const result=globalThis.GymloggAnalysis.progressionChart(input());
+    phaseDisplayResult=result;
+    const strictInput=input();
+    if(phaseSettings.loadType==='all')strictInput.filters.loadType=result.displayLoadType;
+    phaseResult=globalThis.GymloggAnalysis.buildAnalysis(strictInput);
+    if(phaseResult.stats?.pr?.category)phaseSettings.prCategory=phaseResult.stats.pr.category;
+    renderIndividualSetProgress(exercise);
     $('phaseMetricLabel').textContent=result.metricLabel||t("Vikt + reps","Weight + reps");
     $('phaseSetLabel').textContent=phaseSetLabel(phaseSettings.set);
     $('phaseAxisLabel').textContent=result.axisLabel||t("Prestationsindex","Performance index");
@@ -3622,11 +3620,11 @@
     if(display.raw)phaseRenderRawHeading(display.raw);
     phaseRenderCoverage(result,lines,primary,first,last,$('phaseChange').textContent,change!==null&&change<0,display.raw);
     $('phasePeriodTabs').querySelectorAll('[data-phase-period]').forEach(btn=>{btn.hidden=btn.dataset.phasePeriod==='custom'&&phaseSettings.period!=='custom';btn.setAttribute('aria-pressed',String(btn.dataset.phasePeriod===phaseSettings.period));});
-    const filters=[phaseSettings.templateId!=='all',phaseSettings.set!=='best',phaseSettings.metric!=='performance',phaseSettings.weight!==null,phaseSettings.trend>0,phaseSettings.rirAdjusted].filter(Boolean).length;
+    const filters=[phaseSettings.templateId!=='all',phaseSettings.set!=='best',phaseSettings.metric!=='performance',phaseSettings.weight!==null,phaseSettings.trend>0,phaseSettings.rirAdjusted,phaseSettings.loadType!=='all'].filter(Boolean).length;
     $('phaseFilterCount').hidden=!filters;$('phaseFilterCount').textContent=filters;
     phaseRenderChart(result,display.raw,display.showReset);
-    phaseRenderStats(result);
-    phaseRenderRecords(result);
+    phaseRenderStats(phaseResult);
+    phaseRenderRecords(phaseResult);
   }
 
   function renderProgression() {
@@ -3636,7 +3634,7 @@
     if(phaseExerciseId!==exercise?.id) {
       exerciseMarkerClose(false,true);phaseSinceChange=false;phaseRawRequested=false;exerciseMarkerPage=0;$('exerciseMarkersDisclosure').open=false;
       phaseExerciseId=exercise?.id||null;
-      phaseSettings=chartPreference(phaseExerciseId); phaseResult=null;phaseRepPage=0;phaseRecordPages=new Map();
+      phaseSettings=chartPreference(phaseExerciseId); phaseResult=null;phaseDisplayResult=null;phaseRepPage=0;phaseRecordPages=new Map();
       $('phaseStats').open=false;$('phaseRecords').open=false;$('phaseFormula').hidden=true;$('phaseFormulaButton').setAttribute('aria-expanded','false');
       $('phaseRecordsBody').dataset.moreReps='false';$('phaseCoverageDisclosure').open=false;
       $('phaseStatsBody').replaceChildren();$('phaseRecordsBody').replaceChildren();
@@ -3644,9 +3642,8 @@
     els.progressEmpty.hidden=hasData;
     els.progressContent.hidden=!hasData;
     renderExecutionMarkers(exercise,hasData);
-    renderIndividualSetProgress(exercise);
     if(hasData) phaseRenderAnalysis();
-    else phaseResult=null;
+    else {phaseResult=null;phaseDisplayResult=null;renderIndividualSetProgress(exercise);}
   }
 
   $('phaseFilterOpen')?.addEventListener('click',phaseOpenFilter);
@@ -3657,7 +3654,7 @@
   $('phaseMetric')?.addEventListener('change',phaseMetricCompat);
   $('phaseLoadType')?.addEventListener('change',()=>{
     const exercise=selectedExercise(), type=$('phaseLoadType').value;
-    const workouts=exerciseWorkouts(exercise.id).filter(w=>globalThis.GymloggAnalysis.effectiveLoadType(w,exercise)===type);
+    const workouts=exerciseWorkouts(exercise.id).filter(w=>type==='all'||globalThis.GymloggAnalysis.effectiveLoadType(w,exercise)===type);
     const weights=new Set();let setCount=0;
     for(const workout of workouts)for(const [i,set] of workout.sets.entries()){if(Number.isFinite(set.weight))weights.add(set.weight);setCount=Math.max(setCount,i+1);}
     const selectedWeight=$('phaseWeight').value, selectedSet=$('phaseSet').value;
@@ -3667,7 +3664,7 @@
     phaseMetricCompat();
   });
   $('phaseFilterReset')?.addEventListener('click',()=>{
-    const initial=phaseSettings;phaseSettings={...PHASE_DEFAULTS,loadType:phaseResult?.filters?.loadType||'all'};
+    const initial=phaseSettings;phaseSettings={...PHASE_DEFAULTS};
     phaseFillFilter();phaseSettings=initial;
   });
   $('phaseFilterForm')?.addEventListener('submit',event=>{
@@ -3890,7 +3887,7 @@
 
   // Senaste framsteg först: nyaste passet, vid samma datum störst ökning.
   function topProgressionEntries(limit) {
-    const rows=globalThis.GymloggPhase2.progressionRows({data,sameTemplate:true,set:'best',sort:'latest'});
+    const rows=globalThis.GymloggPhase2.progressionRows({data,sameTemplate:true,set:'best',sort:'latest',includeDisplayPlot:false});
     const entries=rows.filter(row=>row.latest).map(row=>({
       exercise:renderExerciseIndex?.get(row.exerciseId)||data.exercises.find(item=>item.id===row.exerciseId),
       latest:row.latest,previous:row.previous,sameTemplate:!!row.previous&&!!row.latest.templateId,

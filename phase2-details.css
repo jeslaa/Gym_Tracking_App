@@ -70,7 +70,6 @@
 .p2d .p2d-progress-change{align-items:flex-end;text-align:right;max-width:126px;color:#a3a99b}
 .p2d .p2d-progress-change>strong{font-size:.74rem;line-height:1.25;overflow-wrap:anywhere}
 .p2d .p2d-progress-change .p2d-mini{height:20px;width:62px;min-width:0;color:#b7ef45}
-.p2d .p2d-progress-change .p2d-raw-label{font-size:.72rem;line-height:1.2;color:#a3a99b;overflow-wrap:anywhere}
 .p2d :is(.p2d-progress-change,.p2d-delta).positive{color:#b7ef45}.p2d :is(.p2d-progress-change,.p2d-delta).negative{color:#ff9d8a}
 .p2d .p2d-progress-chevron{display:grid;place-items:center;justify-self:end;width:18px;height:18px;color:#a3a99b}
 .p2d .p2d-progress-toggle[aria-expanded=true] .p2d-progress-chevron{color:#b7ef45;transform:rotate(180deg)}
@@ -86,7 +85,7 @@
 .p2d .p2d-trend-detail{min-width:0;border-top:1px solid #343a2e;padding-top:10px;display:grid;gap:7px}
 .p2d .p2d-trend-heading{display:flex;justify-content:space-between;gap:8px;align-items:start;font-size:.77rem}
 .p2d .p2d-trend-heading span{color:#a3a99b;text-align:right;font-size:.74rem}
-.p2d .p2d-trend-content{display:grid;grid-template-columns:minmax(0,1fr) 65px;gap:8px;align-items:center}
+.p2d .p2d-trend-content{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center}
 .p2d .p2d-trend-content>div{display:grid;gap:4px;min-width:0}
 .p2d .p2d-trend-content strong{font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}
 .p2d .p2d-trend-content small{font-size:.75rem;line-height:1.4}
