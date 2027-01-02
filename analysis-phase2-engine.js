@@ -120,7 +120,7 @@
     const loadType=A.effectiveLoadType(workout,exercise),value=A.rawPerformance(raw,loadType);
     return {date:workout.date,exerciseId:workout.exerciseId,weight:raw.weight,reps:raw.reps,rir:validRir(raw.rir),restSeconds:validRest(raw.restSeconds),setIndex:index,exerciseIndex:Number.isInteger(workout.exerciseIndex)&&workout.exerciseIndex>=0?workout.exerciseIndex:null,workoutId:workout.id,templateId:workout.templateId||null,templateName:workout.templateName||null,loadType,executionSegment:A.executionSegment(exercise,workout.date),value,score:value};
   }
-  function progressionRows({data={},from,to,templateId='all',group='all',query='',sort='progress',set='best',sameTemplate=false}={}){
+  function progressionRows({data={},from,to,now=localToday(),templateId='all',group='all',query='',sort='progress',set='best',sameTemplate=false}={}){
     const d=dataArrays(data),{byExercise}=indexed(d), rows=[];
     const inTemplate=new Set(array(d.templates.find(x=>x?.id===templateId)?.exerciseIds));
     for(const exercise of d.exercises){
@@ -167,9 +167,18 @@
       }
       const previousReason=previous?null:executionPending?'different-execution':latest?.loadType==='unknown'?'unknown-load-type':previousRawReason||'missing';
       const first=points[0]||null;
+      // Display-only fallback: keep the strict comparison contract above
+      // intact. Use *this exercise's* already-scoped history, never a scan of
+      // every workout for each row. Raw load observations are not a trend or
+      // evidence of progression, and remain split by their recorded context.
+      let rawDisplay=null;
+      if(points.length<2&&latest&&typeof A.rawObservationChart==='function'){
+        const raw=A.rawObservationChart({exercise,workouts:scoped,filters:{from,to,templateId,set,metric:'weight',loadType:'all'},now});
+        if(raw.totalPoints>0&&(points.length===0||raw.workoutCount>1))rawDisplay=raw;
+      }
       rows.push({exerciseId:exercise.id,name:exercise.name,muscle:exercise.muscle,muscleRegion:exercise.muscleRegion||null,loadType,latest,first,previous,previousRaw,previousRawReason,previousReason,executionPending,
         previousInRange:!!previous&&dateIn(previous.date,from,to),loggedCount:scoped.length,
-        changePct:points.length>1?pctChange(first,latest):null,trend:downsample(points),observationCount:points.length,metricLabel:metricLabel(loadType)});
+        changePct:points.length>1?pctChange(first,latest):null,trend:downsample(points),observationCount:points.length,metricLabel:metricLabel(loadType),rawDisplay});
     }
     const byName=(a,b)=>collator.compare(a.name,b.name)||collator.compare(a.exerciseId,b.exerciseId);
     rows.sort((a,b)=>{

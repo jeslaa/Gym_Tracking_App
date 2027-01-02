@@ -387,6 +387,77 @@
     return {series,stats,coverage,records,options,execution,...labelMetric(f.metric,f.loadType,f.rirAdjusted,f),filters:f};
   }
 
+  // Raw observations are a separate display-only path. In particular a
+  // legacy or intentionally unspecified load type is not evidence of
+  // comparable strength, but the recorded weight/reps can still be plotted.
+  // Never feed these series into buildAnalysis, PRs, progress or statistics.
+  function rawObservationChart({exercise=null,workouts=[],filters={},now: _now=localToday()}={}) {
+    const f=normalizeFilters(filters);
+    // Raw charts have only real logged units; no derived e1RM, volume,
+    // performance index or RIR is ever substituted for the observations.
+    const metric=f.metric==='reps'?'reps':'weight';
+    const rankFilter={...f,rirAdjusted:false};
+    const normalizedAll=(Array.isArray(workouts)?workouts:[]).map((w,i)=>normalizeWorkout(w,exercise,i)).filter(Boolean)
+      .sort((a,b)=>a.date.localeCompare(b.date)||a.index-b.index);
+    const exerciseId=exercise?.id||normalizedAll.at(-1)?.exerciseId;
+    const normalized=normalizedAll.filter(w=>w.exerciseId===exerciseId);
+    // Match buildAnalysis' historical context bounds, but do not infer a type
+    // from today's exercise setting. "All" can show distinct recorded types;
+    // a specific recorded type keeps unknown logs as a distinct raw series.
+    const scope=normalized.filter(w=>templateMatches(w,f.templateId)&&dateMatches(w.date,f)
+      &&(f.loadType==='all'||w.loadType===f.loadType||w.loadType==='unknown'));
+    const templateLabels=new Map();
+    for(const w of normalized)if(w.templateId)templateLabels.set(w.templateId,w.templateName||templateLabels.get(w.templateId)||w.templateId);
+    const separateTemplates=new Set(scope.map(w=>w.templateId)).size>1;
+    const seriesMap=new Map(),workoutIds=new Set(),unknownIds=new Set();
+    let totalPoints=0;
+    for(const workout of scope){
+      const candidates=matchingSets(workout,f);
+      if(!candidates.length)continue;
+      let chosen=candidates;
+      if(f.set==='best'){
+        // Unspecified load type has no reliable best-set ranking. Preserve
+        // the first valid matching logged set rather than invent a score.
+        if(workout.loadType==='unknown')chosen=[candidates[0]];
+        else if(isRepType(workout.loadType)){
+          // Existing best-set policy compares repetitions within a fixed
+          // extra/assist load; the displayed value remains raw, not adjusted.
+          const byWeight=new Map();
+          for(const set of candidates){
+            if(!byWeight.has(set.weight))byWeight.set(set.weight,[]);
+            byWeight.get(set.weight).push(set);
+          }
+          chosen=[...byWeight.values()].map(sets=>bestSet(sets,rankFilter));
+        }else chosen=[bestSet(candidates,rankFilter)];
+      }
+      for(const set of chosen){
+        const type=set.loadType,context=templateIdentity(set);
+        const ordinal=f.set==='all'?set.setIndex:f.set;
+        // A raw rep trace for bodyweight/assistance must not join different
+        // recorded extra/assist loads. A raw weight trace displays the
+        // recorded loads themselves, so varying weight is a truthful point.
+        const fixed=metric==='reps'&&isRepType(type)?set.weight:null;
+        const segment=set.executionSegment||'';
+        const contextKey=JSON.stringify(['raw',set.exerciseId,type,context,ordinal,fixed]);
+        const key=segment?JSON.stringify([contextKey,segment]):contextKey;
+        if(!seriesMap.has(key)){
+          let label=ordinal==='best'?(type==='unknown'?t('Första loggade setet','First logged set'):
+            isRepType(type)&&metric==='weight'?t('Bästa set per belastning','Best set per load'):t('Bästa set','Best set')):'Set '+ordinal;
+          label+=' · '+TYPE_NAMES[type];
+          if(fixed!==null)label+=' · '+NUMBER_FORMAT.format(fixed)+' kg';
+          if(separateTemplates)label+=' · '+(context===null?t('Utan mall','No template'):templateLabels.get(context)||context);
+          seriesMap.set(key,{key,label,contextKey,executionSegment:segment,templateId:context,loadType:type,points:[],trend:[]});
+        }
+        seriesMap.get(key).points.push({...set,value:set[metric]});
+        workoutIds.add(set.workoutId);
+        if(type==='unknown')unknownIds.add(set.workoutId);
+        totalPoints++;
+      }
+    }
+    const series=[...seriesMap.values()].sort((a,b)=>a.label.localeCompare(b.label,LOCALE,{numeric:true}));
+    return {series,metric,workoutCount:workoutIds.size,totalPoints,unknownCount:unknownIds.size};
+  }
+
   function rawPerformance(set, loadType) {
     if (!KNOWN_TYPES.includes(loadType) || !set || !finite(set.reps) || set.reps<=0 || !finite(set.weight) || set.weight<0) return null;
     return loadType==='assisted'||loadType==='bodyweight' ? set.reps : performanceIndex(set.weight,set.reps);
@@ -424,5 +495,5 @@
     }
     return result;
   }
-  return Object.freeze({buildAnalysis,performanceIndex,estimatedOneRm,rollingAverage,effectiveLoadType,comparisonReason,areComparable,executionMarker,executionSegment,rawPerformance,bestSetForWorkout,summaryPoints,recordEventsByWorkout,TYPE_NAMES});
+  return Object.freeze({buildAnalysis,rawObservationChart,performanceIndex,estimatedOneRm,rollingAverage,effectiveLoadType,comparisonReason,areComparable,executionMarker,executionSegment,rawPerformance,bestSetForWorkout,summaryPoints,recordEventsByWorkout,TYPE_NAMES});
 });
