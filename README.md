@@ -63,3 +63,7 @@ Data uppdateras efter att klockan synkat till Garmin Connect. Gymlogg cachar sen
 ## Designsystem
 
 Se [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) för de gemensamma designvariablerna, semantiska knappklasserna och mobilkraven. Bevara den mörka visuella identiteten och använd gemensamma komponenter för nya UI-ändringar.
+
+## Progressionsanalys
+
+Se [ANALYSIS.md](ANALYSIS.md) för hur grafens urval, jämförbarhet, mätvärden och förändringsunderlag beräknas.

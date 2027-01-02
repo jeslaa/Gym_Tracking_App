@@ -41,7 +41,8 @@ assert.equal(await q('#phaseMarkerToggle').getAttribute('aria-pressed'),'false')
 assert.match(await q('#phaseMarkerLatest').innerText(),/Ändrad teknik|Changed technique/);
 assert.match(await q('#phaseLatest').innerText(),/220\s*kg\s*×\s*8/);assert.match(await q('#phaseCompare').innerText(),/210\s*kg\s*×\s*8/);
 assert.match(await q('#phaseChange').innerText(),/^\+4[,.]8\s*%$/);
-assert.match(await q('#phaseCoverage').innerText(),/6\s*(pass|workouts).*2\s*(utföranden|executions)/);
+assert.match(await q('#phaseCoverage').innerText(),/6\s*(av|of)\s*6/);
+await q('#phaseCoverageDisclosure > summary').click();assert.match(await q('#phaseCoverageBody .phase-coverage-graph').innerText(),/2\s*(utföranden|executions)/);await q('#phaseCoverageDisclosure > summary').click();
 const segments=await plot.evaluateAll(paths=>paths.map(p=>({seg:p.dataset.executionSegment,cmd:p.getAttribute('d'),stroke:p.getAttribute('stroke')})));
 assert.deepEqual(segments.map(s=>s.seg).sort(),['','2026-12-19']);
 assert.ok(segments.every(s=>(s.cmd.match(/L/g)||[]).length===2));assert.equal(segments[0].stroke,segments[1].stroke);
