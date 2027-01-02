@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='160';
+  const APP_VERSION='161';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -2752,6 +2752,126 @@
   // Phase 1 exercise analysis: calculations live in analysis-engine.js, this
   // controller owns only interaction, presentation, and bounded DOM drawing.
   const PHASE_DEFAULTS = { period: '3', from: '', to: '', templateId: 'all', set: 'best', metric: 'performance', weight: null, trend: 0, rirAdjusted: false, loadType: 'all', prCategory: 'weight' };
+  // Analysis preferences are convenience-only, profile-scoped, and never
+  // included in training data, exports, backups or cloud sync.
+  const ANALYSIS_FILTER_KEY=profileKey('gymlogg-analysis-filters-v1');
+  const ANALYSIS_PERIOD_DEFAULT={period:'3',from:'',to:''};
+  const ANALYSIS_PROGRESS_DEFAULT={templateId:'all',set:'best'};
+  const ANALYSIS_CHART_LIMIT=50, ANALYSIS_SETTINGS_LIMIT=64000;
+  let analysisFilterOwner, analysisFilters={overview:{...ANALYSIS_PERIOD_DEFAULT},progress:{...ANALYSIS_PROGRESS_DEFAULT},charts:[]};
+  let analysisFilterDate='';
+  function analysisPreferenceOwner() {
+    // initData finishes before the account gate unlocks. Never restore or
+    // persist filters from another profile while switching/locked.
+    if(!accountGateReady||accountSwitching||document.body.classList.contains('account-required')
+        ||(!accountSession?.token&&!guestMode)||profileFor(accountSession,guestMode)!==DATA_PROFILE)return null;
+    const owner=loadDataOwner();
+    if(accountSession?.token){
+      if(owner&&!ownerMatchesSession(owner,accountSession))return null;
+      const id=String(accountSession.userId||owner?.id||'');
+      const email=normalizeAccountEmail(accountSession.email);
+      return id?'account:'+id:email?'account-email:'+email:null;
+    }
+    return owner?.id?.startsWith('local-retained-')?'retained:'+owner.id:'guest';
+  }
+  function analysisPeriodPreference(raw,overview=false) {
+    const periods=overview?['week','1','3','6','12','all','custom']:['1','3','6','12','all','custom'];
+    const period=periods.includes(raw?.period)?raw.period:ANALYSIS_PERIOD_DEFAULT.period;
+    if(period==='custom')return validRecordDate(raw.from)&&validRecordDate(raw.to)&&raw.from<=raw.to
+      ?{period,from:raw.from,to:raw.to}:{...ANALYSIS_PERIOD_DEFAULT};
+    // Relative periods must be recomputed against the current day.
+    return {period,from:'',to:''};
+  }
+  function analysisPreferenceSet(value,all=false) {
+    return value==='best'||(all&&value==='all')?value:Number.isSafeInteger(value)&&value>=1&&value<=100?value:'best';
+  }
+  function analysisPreferenceTemplate(value) {return validRecordId(value)?value:'all';}
+  function analysisProgressPreference(raw) {
+    return {templateId:analysisPreferenceTemplate(raw?.templateId),set:analysisPreferenceSet(raw?.set)};
+  }
+  function analysisChartPreference(raw) {
+    const loadType=['all','external','bodyweight','assisted','unknown'].includes(raw?.loadType)?raw.loadType:'all';
+    let metric=['performance','weight','reps','e1rm','volume','rir'].includes(raw?.metric)?raw.metric:'performance';
+    if(loadType!=='all'&&loadType!=='external'&&['e1rm','volume'].includes(metric))metric='performance';
+    const prCategory=(typeof raw?.prCategory==='string'&&(['weight','repsAtWeight','volume','e1rm'].includes(raw.prCategory)
+      || /^rep:[1-9]\d{0,3}$/.test(raw.prCategory)))?raw.prCategory:'weight';
+    return {...analysisPeriodPreference(raw),templateId:analysisPreferenceTemplate(raw?.templateId),
+      set:analysisPreferenceSet(raw?.set,true),metric,weight:typeof raw?.weight==='number'&&Number.isFinite(raw.weight)&&raw.weight>=0?raw.weight:null,
+      trend:[0,3,5,10].includes(raw?.trend)?raw.trend:0,rirAdjusted:raw?.rirAdjusted===true&&['performance','e1rm'].includes(metric),
+      loadType,prCategory};
+  }
+  function readAnalysisFilters(owner) {
+    const empty={overview:{...ANALYSIS_PERIOD_DEFAULT},progress:{...ANALYSIS_PROGRESS_DEFAULT},charts:[]};
+    if(!owner)return empty;
+    try {
+      const serialized=localStorage.getItem(ANALYSIS_FILTER_KEY);
+      if(!serialized||serialized.length>ANALYSIS_SETTINGS_LIMIT)return empty;
+      const raw=JSON.parse(serialized);
+      if(!isPlainObject(raw)||raw.owner!==owner)return empty;
+      const charts=new Map();
+      for(const row of (Array.isArray(raw.charts)?raw.charts.slice(-ANALYSIS_CHART_LIMIT):[])){
+        if(!Array.isArray(row)||row.length!==2||!validRecordId(row[0])||!isPlainObject(row[1]))continue;
+        charts.delete(row[0]);charts.set(row[0],analysisChartPreference(row[1]));
+      }
+      return {overview:analysisPeriodPreference(raw.overview,true),progress:analysisProgressPreference(raw.progress),charts:[...charts]};
+    } catch {return empty;}
+  }
+  function ensureAnalysisFilterMemory() {
+    const owner=analysisPreferenceOwner();
+    if(owner!==analysisFilterOwner){
+      analysisFilters=readAnalysisFilters(owner);analysisFilterOwner=owner;
+      Object.assign(phase2State,analysisFilters.overview);
+      phaseExerciseId=null;
+    }
+    return analysisFilters;
+  }
+  function persistAnalysisFilterMemory() {
+    if(!analysisFilterOwner||analysisPreferenceOwner()!==analysisFilterOwner)return;
+    try {
+      localStorage.setItem(ANALYSIS_FILTER_KEY,JSON.stringify({owner:analysisFilterOwner,...analysisFilters}));
+    } catch { /* Filters still function in memory when storage is unavailable. */ }
+  }
+  function resolveAnalysisTemplate(id,exerciseId=null) {
+    if(id==='all'||id==='none')return id;
+    // Keep historical/deleted templates when a log still names the stable ID.
+    // Membership/data can be sparse in a selected date period, which is not
+    // a reason to clear this otherwise valid filter.
+    if(data.templates.some(template=>template.id===id))return id;
+    const history=exerciseId?exerciseWorkouts(exerciseId):data.workouts;
+    return history.some(workout=>workout.templateId===id)?id:'all';
+  }
+  function chartPreference(exerciseId) {
+    const filters=ensureAnalysisFilterMemory();
+    const settings=analysisChartPreference(filters.charts.find(row=>row[0]===exerciseId)?.[1]);
+    settings.templateId=resolveAnalysisTemplate(settings.templateId,exerciseId);
+    return settings;
+  }
+  function rememberChartPreference() {
+    if(!analysisFilterOwner||analysisPreferenceOwner()!==analysisFilterOwner||!validRecordId(phaseExerciseId)||phaseExerciseId!==selectedExercise()?.id)return;
+    // Bound the list by last explicit filter change, not by opening/rendering.
+    const entries=analysisFilters.charts.filter(row=>row[0]!==phaseExerciseId);
+    entries.push([phaseExerciseId,analysisChartPreference(phaseSettings)]);
+    analysisFilters.charts=entries.slice(-ANALYSIS_CHART_LIMIT);
+    persistAnalysisFilterMemory();
+  }
+  function rememberAnalysisPeriod() {
+    if(!analysisFilterOwner||analysisPreferenceOwner()!==analysisFilterOwner)return;
+    analysisFilters.overview=analysisPeriodPreference(phase2State,true);
+    persistAnalysisFilterMemory();
+  }
+  function currentProgressPreference() {
+    const stored=ensureAnalysisFilterMemory().progress;
+    return {...stored,templateId:resolveAnalysisTemplate(stored.templateId)};
+  }
+  function rememberProgressPreference(raw) {
+    const next=analysisProgressPreference(raw);
+    next.templateId=resolveAnalysisTemplate(next.templateId);
+    if(analysisFilterOwner&&analysisPreferenceOwner()===analysisFilterOwner){
+      analysisFilters.progress=next;
+      persistAnalysisFilterMemory();
+    }
+    return next;
+  }
   const PHASE_TYPES = { external: t("Extern vikt","External weight"), bodyweight: t("Kroppsvikt","Bodyweight"), assisted: t("Assisterad","Assisted"), unknown: t("Ej angiven belastningstyp","Load type not specified") };
   const PHASE_COLORS = ['#b7ef45','#8ec6ee','#d7afee','#f7b478','#6ed5b5','#eea2b3','#e5d47c','#adb6ff'];
   let phaseSettings = { ...PHASE_DEFAULTS };
@@ -3401,7 +3521,7 @@
     const exercise=selectedExercise();
     if(!exercise||!globalThis.GymloggAnalysis)return;
     const workouts=exerciseWorkouts(exercise.id);
-    const now=localDateString(), bounds=phaseBounds(phaseSettings,now);
+    const now=localDateString(), bounds=phaseBounds(phaseSettings,now);analysisFilterDate=now;
     phaseRenderMarkerControls(exercise);
     const executionSince=phaseSinceChange?newestExecutionMarker(exercise,now)?.date||null:null;
     const calculate=()=>globalThis.GymloggAnalysis.buildAnalysis({exercise,workouts,filters:{...bounds,executionSince,templateId:phaseSettings.templateId,set:phaseSettings.set,metric:phaseSettings.metric,weight:phaseSettings.weight,trend:phaseSettings.trend,rirAdjusted:phaseSettings.rirAdjusted,loadType:phaseSettings.loadType,prCategory:phaseSettings.prCategory},now});
@@ -3443,11 +3563,12 @@
 
   function renderProgression() {
     if(currentView!=='exercise' && !window.location.hash.startsWith('#/exercise/'))return;
+    ensureAnalysisFilterMemory();
     const exercise=selectedExercise(), hasData=!!(exercise&&latestWorkout(exercise.id));
     if(phaseExerciseId!==exercise?.id) {
       exerciseMarkerClose(false,true);phaseSinceChange=false;exerciseMarkerPage=0;$('exerciseMarkersDisclosure').open=false;
       phaseExerciseId=exercise?.id||null;
-      phaseSettings={...PHASE_DEFAULTS}; phaseResult=null;phaseRepPage=0;phaseRecordPages=new Map();
+      phaseSettings=chartPreference(phaseExerciseId); phaseResult=null;phaseRepPage=0;phaseRecordPages=new Map();
       $('phaseStats').open=false;$('phaseRecords').open=false;$('phaseFormula').hidden=true;$('phaseFormulaButton').setAttribute('aria-expanded','false');
       $('phaseRecordsBody').dataset.moreReps='false';$('phaseCoverageDisclosure').open=false;
       $('phaseStatsBody').replaceChildren();$('phaseRecordsBody').replaceChildren();
@@ -3484,16 +3605,16 @@
   $('phaseFilterForm')?.addEventListener('submit',event=>{
     event.preventDefault();
     const period=$('phasePeriod').value,from=$('phaseFrom').value,to=$('phaseTo').value;
-    if(period==='custom'&&(!from||!to||from>to)) {$('phaseFilterError').textContent=t("Ange ett giltigt datumintervall (från och till).","Enter a valid date range (from and to).");return;}
+    if(period==='custom'&&(!validRecordDate(from)||!validRecordDate(to)||from>to)) {$('phaseFilterError').textContent=t("Ange ett giltigt datumintervall (från och till).","Enter a valid date range (from and to).");return;}
     const set=$('phaseSet').value;
-    phaseSettings={...phaseSettings,period,from,to,templateId:$('phaseTemplate').value,loadType:$('phaseLoadType').value,set:set==='best'||set==='all'?set:Number(set),metric:$('phaseMetric').value,weight:$('phaseWeight').value===''?null:Number($('phaseWeight').value),trend:Number($('phaseTrend').value),rirAdjusted:$('phaseAdjusted').checked};
-    phaseRepPage=0;phaseRecordPages.clear();phaseCloseFilter();phaseRenderAnalysis();
+    phaseSettings=analysisChartPreference({...phaseSettings,period,from,to,templateId:$('phaseTemplate').value,loadType:$('phaseLoadType').value,set:set==='best'||set==='all'?set:Number(set),metric:$('phaseMetric').value,weight:$('phaseWeight').value===''?null:Number($('phaseWeight').value),trend:Number($('phaseTrend').value),rirAdjusted:$('phaseAdjusted').checked});
+    phaseRepPage=0;phaseRecordPages.clear();phaseCloseFilter();phaseRenderAnalysis();rememberChartPreference();
   });
   $('phasePeriodTabs')?.addEventListener('click',event=>{
     const button=event.target.closest('[data-phase-period]');
     if(!button)return;
     if(button.dataset.phasePeriod==='custom'){phaseOpenFilter();return;}
-    phaseSettings.period=button.dataset.phasePeriod;phaseRepPage=0;phaseRecordPages.clear();phaseRenderAnalysis();
+    phaseSettings=analysisChartPreference({...phaseSettings,period:button.dataset.phasePeriod});phaseRepPage=0;phaseRecordPages.clear();phaseRenderAnalysis();rememberChartPreference();
   });
   $('phaseFormulaButton')?.addEventListener('click',()=>{
     const note=$('phaseFormula');note.hidden=!note.hidden;$('phaseFormulaButton').setAttribute('aria-expanded',String(!note.hidden));
@@ -3511,8 +3632,8 @@
   $('phaseStats')?.addEventListener('toggle',()=>{if(phaseResult && $('phaseStats').open)phaseRenderStats(phaseResult);});
   $('phaseRecords')?.addEventListener('toggle',()=>{if(phaseResult && $('phaseRecords').open)phaseRenderRecords(phaseResult);});
   $('phaseStatsBody')?.addEventListener('change',event=>{
-    if(event.target.id==='phaseStatsSet') {const v=event.target.value;phaseSettings.set=v==='best'||v==='all'?v:Number(v);phaseRenderAnalysis();}
-    else if(event.target.id==='phasePrCategory') {phaseSettings.prCategory=event.target.value;phaseRenderAnalysis();}
+    if(event.target.id==='phaseStatsSet') {const v=event.target.value;phaseSettings.set=analysisPreferenceSet(v==='best'||v==='all'?v:Number(v),true);phaseRenderAnalysis();rememberChartPreference();}
+    else if(event.target.id==='phasePrCategory') {phaseSettings.prCategory=event.target.value;phaseRenderAnalysis();rememberChartPreference();}
   });
 
   // Högst 15 datum i DOM, även när användaren bläddrar till allra
@@ -3726,8 +3847,9 @@
 
   // Fas 2: dashboard byggs en gång. Endast Översikt beräknas omedelbart;
   // övriga moduler renderas vid öppning, med gemensamt periodfilter.
-  const phase2State = {period:'3',from:'',to:''};
+  const phase2State = {...ANALYSIS_PERIOD_DEFAULT};
   let analysisPeriodReturnScroll = 0;
+  let analysisShortcutReturn = null; // Same-session dashboard shortcut origin.
   const analysisDetailKeys = ['progress','volume','sets'];
   let analysisDetailKey = 'progress', analysisDetailScroll = 0;
   const phase2Sections = [
@@ -3741,7 +3863,8 @@
     ['recovery','Återhämtning','Recovery','Registrerade Garmin-värden','Recorded Garmin snapshots','<path d="M2 12h5l3-7 4 14 3-7h5"/>'],
   ];
   function phase2Range() {
-    const today=localDateString();
+    ensureAnalysisFilterMemory();
+    const today=localDateString();analysisFilterDate=today;
     if (phase2State.period==='week') {
       const monday=mondayOf(new Date()); const sunday=new Date(monday); sunday.setDate(sunday.getDate()+6);
       return {from:localDateString(monday),to:today,mode:'week',weekEnd:localDateString(sunday)};
@@ -3771,6 +3894,9 @@
         const icon=`<span class="phase2-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${path}</svg></span>`;
         const title=`<span class="phase2-section-title"><strong>${t(sv,en)}</strong><small class="phase2-quick" data-phase2-quick="${key}">${t(descriptionSv,descriptionEn)}</small></span>`;
         const chevron=direction=>`<span class="phase2-section-chevron" aria-hidden="true"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${direction}"/></svg></span>`;
+        // Replace the single progress preview with direct shortcuts; the full
+        // muscle-group view remains available through the existing route.
+        if(key==='progress')return `<section class="phase2-section phase2-quick-progression" aria-labelledby="phase2ProgressHeading"><header class="phase2-progression-heading"><div><h3 id="phase2ProgressHeading">${t(sv,en)}</h3><small class="phase2-progression-mode"></small></div><a class="ghost phase2-section-link phase2-all-exercises" href="#/analysis/progress" data-phase2-key="progress">${t('Alla övningar','All exercises')}${chevron('M9 6 15 12 9 18')}</a></header><div class="phase2-progression-rows"></div></section>`;
         if(key==='compare'||analysisDetailKeys.includes(key))return `<a class="phase2-section phase2-section-link" href="#/analysis/${key==='compare'?'period':key}" data-phase2-key="${key}">${icon}${title}${chevron('M9 6 15 12 9 18')}</a>`;
         return `<details class="phase2-section" data-phase2-key="${key}"><summary>${icon}${title}${chevron('M6 9 12 15 18 9')}</summary><div class="phase2-section-body" data-phase2-body="${key}"></div></details>`;
       }).join('')}`;
@@ -3780,6 +3906,8 @@
       else if(!section.open)host.replaceChildren();
     }));
     root.addEventListener('click',event=>{
+      const exerciseButton=event.target.closest('[data-analysis-exercise-id]');
+      if(exerciseButton){openExercise(exerciseButton.dataset.analysisExerciseId,{analysisShortcut:true});return;}
       const button=event.target.closest('[data-phase2-period]');
       if(!button)return;
       const period=button.dataset.phase2Period;
@@ -3788,12 +3916,12 @@
         $('phase2CustomRange').hidden=!$('phase2CustomRange').hidden;
         return;
       }
-      phase2State.period=period;$('phase2CustomRange').hidden=true;$('phase2RangeError').textContent='';renderPhase2Dashboard();
+      Object.assign(phase2State,analysisPeriodPreference({period},true));rememberAnalysisPeriod();$('phase2CustomRange').hidden=true;$('phase2RangeError').textContent='';renderPhase2Dashboard();
     });
     $('phase2CustomRange').addEventListener('submit',event=>{
       event.preventDefault();const from=$('phase2From').value,to=$('phase2To').value;
-      if(!from||!to||from>to){$('phase2RangeError').textContent=t('Ange ett giltigt datumintervall.','Choose a valid date range.');return;}
-      phase2State.period='custom';phase2State.from=from;phase2State.to=to;$('phase2CustomRange').hidden=true;$('phase2RangeError').textContent='';renderPhase2Dashboard();
+      if(!validRecordDate(from)||!validRecordDate(to)||from>to){$('phase2RangeError').textContent=t('Ange ett giltigt datumintervall.','Choose a valid date range.');return;}
+      Object.assign(phase2State,{period:'custom',from,to});rememberAnalysisPeriod();$('phase2CustomRange').hidden=true;$('phase2RangeError').textContent='';renderPhase2Dashboard();
     });
     return root;
   }
@@ -3848,9 +3976,12 @@
     const ctx=phase2Context(),range=ctx.range;
     if(analysisDetailKey==='progress'){
       ctx.progressPeriod=phase2State.period;
+      ctx.progressFilters=currentProgressPreference();
+      ctx.progressFilterOwner=analysisFilterOwner;
+      ctx.rememberProgressFilters=rememberProgressPreference;
       ctx.changeProgressPeriod=period=>{
         if(!['week','1','3','6','12','all'].includes(period))return;
-        phase2State.period=period;renderAnalysisDetailPage();
+        Object.assign(phase2State,analysisPeriodPreference({period},true));rememberAnalysisPeriod();renderAnalysisDetailPage();
       };
     }
     $('analysisDetailRange').textContent=analysisRangeLabel(range);
@@ -3867,7 +3998,7 @@
   }
   function renderAnalysisQuick(root,result){
     const cards={
-      progress:[],volume:[],sets:[],pr:[],compare:[],weight:[],cardio:[],recovery:[]
+      volume:[],sets:[],pr:[],compare:[],weight:[],cardio:[],recovery:[]
     };
     const number=(n,suffix='')=>phase2Value(n,suffix);
     const raw=p=>{
@@ -3878,12 +4009,28 @@
       return `${formatKg(p.weight)} × ${p.reps}`;
     };
     const signed=(n,suffix='')=>Number.isFinite(n)?`${n>0?'+':''}${(suffix===' kg'?weightFormat:numberFormat).format(n)}${suffix}`:'–';
-    const progression=result?.progression?.items?.[0];
-    if(progression){
-      cards.progress.push(progression.exerciseName+' · '+formatShortDate(progression.latest.date));
-      const change=progression.unit==='kg'&&Number.isFinite(progression.changeWeight)?signed(progression.changeWeight,' kg'):progression.unit==='reps'&&Number.isFinite(progression.changeReps)?signed(progression.changeReps,' reps'):'';
-      const previousDate=progression.previous&&!progression.previousInRange?' · '+t('jmf','vs')+' '+formatShortDate(progression.previous.date):'';
-      cards.progress.push(raw(progression.latest)+(change?' · '+change:'')+previousDate);
+    const progression=result?.progression;
+    const items=(progression?.items||[]).slice(0,3);
+    const mode=root.querySelector('.phase2-progression-mode'),rows=root.querySelector('.phase2-progression-rows');
+    if(mode&&rows){
+      mode.textContent=progression?.mode==='favorites'
+        ? t('Favoriter','Favorites')+(progression.favoriteCount>items.length?t(' · '+items.length+' av '+progression.favoriteCount,' · '+items.length+' of '+progression.favoriteCount):'')
+        : t('Senast loggat','Recently logged');
+      const focusedId=document.activeElement?.dataset.analysisExerciseId;
+      rows.innerHTML=items.map(item=>{
+        const latest=item.latest,previous=item.previous;
+        const actual=latest?raw(latest)+' · '+formatShortDate(latest.date):t('Ingen loggning i perioden','No logs in period');
+        // The overview engine already applies matching template, recorded load
+        // type and execution segment. Render only its actual-match deltas.
+        const hasWeight=previous&&item.unit==='kg'&&Number.isFinite(item.changeWeight);
+        const hasReps=previous&&item.unit==='reps'&&Number.isFinite(item.changeReps);
+        const delta=hasWeight?signed(item.changeWeight,' kg'):hasReps?signed(item.changeReps,Math.abs(item.changeReps)===1?' rep':' reps'):latest?t('Ingen jämförelse','No comparison'):'–';
+        const scope=previous&&!item.previousInRange?t('Jämfört med ','Compared with ')+formatShortDate(previous.date)+t(' (utanför perioden)',' (outside period)'):'';
+        const basis=hasWeight?t('Samma repsantal','Same rep count'):hasReps?t('Samma loggade belastning','Same recorded load'):item.executionPending?t('Ändrat utförande','Changed execution'):latest?.loadType==='unknown'?t('Belastningstyp saknas','Load type missing'):'';
+        const aria=[t('Öppna övningsanalys: ','Open exercise analysis: ')+item.exerciseName,actual,delta,scope,basis].filter(Boolean).join(' · ');
+        return `<button type="button" class="phase2-progression-row" data-analysis-exercise-id="${escapeHtml(item.exerciseId)}" aria-label="${escapeHtml(aria)}"><span class="phase2-progression-main"><strong>${escapeHtml(item.exerciseName)}</strong><small>${escapeHtml(actual)}</small>${scope?`<small class="phase2-progression-scope">${escapeHtml(scope)}</small>`:''}</span><span class="phase2-progression-change" title="${escapeHtml(basis)}">${escapeHtml(delta)}</span><span class="phase2-section-chevron" aria-hidden="true"><svg class="phase2-chevron-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6 15 12 9 18"/></svg></span></button>`;
+      }).join('')||`<p class="phase2-progression-empty">${progression?t('Inga loggningar i perioden','No logs in period'):t('Analysen kunde inte laddas.','Analysis could not load.')}</p>`;
+      if(focusedId)rows.querySelector('[data-analysis-exercise-id="'+CSS.escape(focusedId)+'"]')?.focus({preventScroll:true});
     }
     const weekLabel=week=>t('Denna vecka','This week')+(week?.from&&week?.to?' ('+formatShortDate(week.from)+'–'+formatShortDate(week.to)+')':'');
     const volume=result?.volume;
@@ -5094,12 +5241,18 @@
     }
     if (window.location.hash === '#/analysis') {
       const returningFromCompare=currentView==='periodCompare'||currentView==='analysisDetail';
+      const shortcut=currentView==='exercise'&&returnView==='analysis'?analysisShortcutReturn:null;
       const returnKey=currentView==='analysisDetail'?analysisDetailKey:'compare';
       showView('analysis'); render();
       window.requestAnimationFrame(() => {
-        window.scrollTo({ left: 0, top: returningFromCompare?analysisPeriodReturnScroll:0, behavior: 'instant' });
-        if(returningFromCompare)$('analysisContent')?.querySelector('.phase2-section-link[data-phase2-key="'+returnKey+'"]')?.focus({preventScroll:true});
-        else (els.analysisView || $('analysisView'))?.querySelector('h1, h2, [tabindex="-1"]')?.focus?.({ preventScroll: true });
+        if(currentView!=='analysis'||window.location.hash!=='#/analysis')return;
+        window.scrollTo({ left: 0, top: shortcut?shortcut.scrollY:returningFromCompare?analysisPeriodReturnScroll:0, behavior: 'instant' });
+        const heading=(els.analysisView || $('analysisView'))?.querySelector('h1, h2, [tabindex="-1"]');
+        if(shortcut){
+          const trigger=[...($('analysisContent')?.querySelectorAll('[data-analysis-exercise-id]')||[])].find(el=>el.dataset.analysisExerciseId===shortcut.id);
+          (trigger||heading)?.focus({preventScroll:true});
+        }else if(returningFromCompare)$('analysisContent')?.querySelector('.phase2-section-link[data-phase2-key="'+returnKey+'"]')?.focus({preventScroll:true});
+        else heading?.focus({ preventScroll: true });
       });
       return;
     }
@@ -5164,8 +5317,12 @@
     window.requestAnimationFrame(() => window.scrollTo({ left: 0, top: Math.max(0, overviewScrollY), behavior: 'instant' }));
   }
 
-  async function openExercise(id, { focus = 'heading' } = {}) {
+  async function openExercise(id, { focus = 'heading', analysisShortcut = false } = {}) {
     if (!data.exercises.some((exercise) => exercise.id === id)) return false;
+    // Keep the dashboard origin distinct from the existing analysis detail
+    // and period-comparison return positions. Touch activation need not focus
+    // the clicked button, so the caller explicitly identifies the shortcut.
+    const shortcut=analysisShortcut&&currentView==='analysis'?{id,scrollY:window.scrollY}:null;
     if (['overview', 'categories', 'templates', 'templateRun', 'analysis', 'analysisDetail', 'periodCompare'].includes(currentView)) {
       returnView = currentView;
       if (currentView === 'overview') overviewScrollY = window.scrollY;
@@ -5177,6 +5334,7 @@
     historyExpanded = false; historyVisibleCount = EXERCISE_HISTORY_PAGE_SIZE;
     pendingDetailFocus = focus;
     if (!await saveData()) return false;
+    analysisShortcutReturn=shortcut;
     const target = `#/exercise/${encodeURIComponent(id)}`;
     if (window.location.hash === target) handleRoute();
     else window.location.hash = target;
@@ -7913,6 +8071,12 @@
       renderStopwatch();
       refreshRestCountdown();
       if ((currentView === 'overview' || currentView === 'week' || currentView==='cardio' || currentView==='trainingPhases') && homeDate !== localDateString()) render();
+      if(!document.body.classList.contains('account-required')&&analysisFilterDate!==localDateString()){
+        if(currentView==='analysis')renderPhase2Dashboard();
+        else if(currentView==='analysisDetail')renderAnalysisDetailPage();
+        else if(currentView==='periodCompare')renderPeriodComparePage();
+        else if(currentView==='exercise'&&phaseResult&&!$('phaseFilterDialog')?.open)phaseRenderAnalysis();
+      }
     }
   });
   ensureInlineStopwatches();
@@ -10135,7 +10299,8 @@
       syncRestCountdown();
       const scheduleKeys = [...Array(localStorage.length)].map((_,i)=>localStorage.key(i))
         .filter(key => key?.startsWith(BACKUP_RESTORE_PREFIX)||key?.startsWith('gymlogg-days-') && (DATA_PROFILE === 'primary' ? !key.includes('@') : key.endsWith('@'+DATA_PROFILE)));
-      for (const key of [...scheduleKeys, QUICKLOG_DRAFT_KEY, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, GARMIN_HISTORY_KEY, profileKey('gymlogg-stopwatch-v1'), REST_CLOCK_KEY, HOME_PASS_SETTING]) localStorage.removeItem(key);
+      for (const key of [...scheduleKeys, QUICKLOG_DRAFT_KEY, GARMIN_SETTINGS_KEY, GARMIN_CACHE_KEY, GARMIN_HISTORY_KEY, profileKey('gymlogg-stopwatch-v1'), REST_CLOCK_KEY, HOME_PASS_SETTING, ANALYSIS_FILTER_KEY]) localStorage.removeItem(key);
+      analysisFilterOwner=undefined;analysisFilters=readAnalysisFilters(null);Object.assign(phase2State,analysisFilters.overview);phaseExerciseId=null;
       const retained = JSON.parse(localStorage.getItem(RETAINED_PROFILE_KEY) || 'null');
       if (retained?.profile === DATA_PROFILE) localStorage.removeItem(RETAINED_PROFILE_KEY);
       // Anonymize owner marker; leave other profiles isolated.

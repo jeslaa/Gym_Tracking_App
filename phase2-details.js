@@ -260,6 +260,13 @@
     if(key==='compare'&&host&&root.GymloggPeriodCompare){root.GymloggPeriodCompare.render(host,ctx);return;}
     if(!host||!builders[key])return;
     let s=states.get(host);if(!s||s.key!==key){s={key,page:0,template:'all',group:'all',query:'',sort:'progress',exerciseId:'',weight:'',setIndex:'2',prType:'all',compareSet:'best',point:null};states.set(host,s);}
+    if(key==='progress'&&ctx.progressFilters){
+      if(s.progressFilterOwner!==ctx.progressFilterOwner){
+        s.query='';s.openGroups?.clear();s.groupPages?.clear();s.expandedProgress=null;s.autoSignature=undefined;
+      }
+      s.progressFilterOwner=ctx.progressFilterOwner;
+      s.template=ctx.progressFilters.templateId;s.progressSet=ctx.progressFilters.set;
+    }
     if(key==='sets'&&s.ctx&&(s.ctx.range?.from!==ctx.range?.from||s.ctx.range?.to!==ctx.range?.to))s.point=null;
     s.ctx=ctx;
     if(key==='progress')s.progressCache=null;
@@ -270,7 +277,12 @@
       if(field){const fresh=[...host.querySelectorAll('[data-p2-field]')].find(x=>x.dataset.p2Field===field);if(fresh&&active?.type==='search'){fresh.focus({preventScroll:true});try{fresh.setSelectionRange(ss,se);}catch(_){}}}
     };
     if(!s.bound){s.bound=true;
-      host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;if(f==='progressPeriod'){state.expandedProgress=null;state.groupPages?.clear();state.ctx.changeProgressPeriod?.(el.value);return;}state[f]=el.value;state.page=0;if(state.key==='progress'){state.groupPages?.clear();state.expandedProgress=null;}if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
+      host.addEventListener('change',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(!f||f==='query'||f==='point')return;if(f==='progressPeriod'){state.expandedProgress=null;state.groupPages?.clear();state.ctx.changeProgressPeriod?.(el.value);return;}state[f]=el.value;state.page=0;if(state.key==='progress'){state.groupPages?.clear();state.expandedProgress=null;
+        if(f==='template'||f==='progressSet'){
+          const prefs=state.ctx.rememberProgressFilters?.({templateId:state.template,set:state.progressSet==='best'?'best':Number(state.progressSet)});
+          if(prefs){state.template=prefs.templateId;state.progressSet=prefs.set;}
+        }
+      }if(f==='exerciseId'){state.weight='';state.setIndex='2';state.compareSet='best';}state.point=null;state.rerender();});
       host.addEventListener('input',ev=>{const state=states.get(host),el=ev.target,f=el.dataset?.p2Field;if(f==='query'){state.query=el.value;state.page=0;clearTimeout(state.timer);state.timer=setTimeout(()=>{if(host.isConnected&&host.getClientRects().length)state.rerender();},150);}if(f==='point'){state.point=Number(el.value);const p=host.querySelector('.p2d-point');if(p)p.innerHTML=pointText(state.ctx,state.chartPoints[state.point]);}});
       host.addEventListener('click',ev=>{const state=states.get(host),group=ev.target.closest?.('[data-p2-group]'),groupPage=ev.target.closest?.('[data-p2-group-page]');
         if(state.key==='sets'){

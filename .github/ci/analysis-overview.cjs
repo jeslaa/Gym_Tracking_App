@@ -30,6 +30,7 @@ assert.equal(r.range.currentWeek,true);assert.equal(r.range.from,'2026-12-28');a
 assert.equal(r.overview.workouts,3);assert.equal(r.overview.sets,8);assert.equal(r.overview.workoutsPerWeek,3);assert.equal(r.overview.setsPerWeek,8);close(r.overview.normalizedWorkoutsPerWeek,7);close(r.overview.normalizedSetsPerWeek,56/3);assert.equal(r.overview.rirCount,6);close(r.overview.avgRir,.5);close(r.overview.rirCoverage,.75);
 assert.equal(r.volume.currentWeek.from,'2026-12-28');assert.equal(r.volume.currentWeek.to,'2027-01-03');assert.equal(r.volume.currentWeek.actualThrough,'2026-12-30');assert.equal(r.volume.currentWeek.direct,8);assert.equal(r.volume.currentWeek.scheduledPasses,2);assert.equal(r.volume.currentWeek.plannedDirect,10); // 3 explicit ×2, 2 latest autos ×2; future log does not count
 assert.equal(r.volume.periodSets,8);assert.equal(r.volume.setsPerWeek,8);
+assert.equal(r.progression.mode,'recent');assert.equal(r.progression.favoriteCount,0);assert.deepEqual(r.progression.items.map(item=>item.exerciseId),['bench','lat','curl']);assert.ok(r.progression.items.every(item=>item.favorite===false));
 let [bench,lat]=r.progression.items;assert.equal(bench.exerciseId,'bench');assert.equal(bench.latest.date,'2026-12-30');assert.equal(bench.latest.weight,90);assert.equal(bench.latest.reps,8);assert.equal(bench.previous.date,'2026-12-28');assert.equal(bench.changeWeight,5);assert.equal(bench.changeReps,null);assert.equal(bench.unit,'kg');assert.equal(bench.previousInRange,true);close(bench.changePct,5/85*100);
 assert.equal(lat.exerciseId,'lat');assert.equal(lat.latest.weight,30);assert.equal(lat.latest.reps,10);assert.equal(lat.previous.date,'2026-12-24');assert.equal(lat.previous.reps,8);assert.equal(lat.changeWeight,null);assert.equal(lat.changeReps,2);assert.equal(lat.unit,'reps');assert.equal(lat.previousInRange,false);close(lat.changePct,25);
 assert.equal(r.setAnalysis.latest.exerciseId,'bench');assert.equal(r.setAnalysis.latest.date,'2026-12-30');assert.equal(r.setAnalysis.latest.first.reps,8);assert.equal(r.setAnalysis.latest.second.reps,7);assert.equal(r.setAnalysis.latest.second.restSeconds,180);assert.equal(r.setAnalysis.latest.first.restSeconds,null);assert.equal(r.setAnalysis.latest.second.rir,0);assert.equal(r.setAnalysis.latest.changeReps,-1);close(r.setAnalysis.latest.changePct,-12.5);
@@ -53,6 +54,44 @@ const strict={exercises:[{id:'x',name:'Strict',muscle:'Rygg',loadType:'external'
 ]};r=calc({data:strict});assert.equal(r.progression.items[0].previous.workoutId,'confirmed');assert.equal(r.progression.items[0].changeWeight,2.5);
 const noConfirmed={...strict,workouts:strict.workouts.slice(1)};r=calc({data:noConfirmed});assert.equal(r.progression.items[0].previous,null);assert.equal(r.progression.items[0].latest.weight,42.5);
 const latestUnknown={...strict,workouts:[...strict.workouts,W('unknown-last','x','2026-12-30',[S(110,8)],{templateId:'a'})]};r=calc({data:latestUnknown});assert.equal(r.progression.items[0].latest.loadType,'unknown');assert.equal(r.progression.items[0].latest.weight,110);assert.equal(r.progression.items[0].previous,null);
+// 4.1: existing favorite flag controls a bounded selection, independent of
+// newer non-favorites, with latest actual rows and no invented observations.
+const fe=(id,name,favorite=true,extra={})=>({id,name,muscle:'Bröst',loadType:'external',favorite,...extra});
+const favWorkout=(id,exerciseId,date,weight,extra={})=>W(id,exerciseId,date,[S(weight,8,0)],{loadType:'external',templateId:'a',...extra});
+const favoriteData={exercises:[
+ fe('bench-fav','Bench'),fe('unknown-fav','Unknown'),fe('marker-fav','Technique',true,{executionMarkers:[{id:'m',date:'2026-12-27',type:'technique'}]}),
+ fe('empty-z','Zeta'),fe('empty-a','Alpha'),fe('not-fav','Unstarred',false),fe('not-bool','Not canonical','true')
+],workouts:[
+ favWorkout('f1','bench-fav','2026-12-10',80),favWorkout('f2','bench-fav','2026-12-20',82.5),
+ favWorkout('u1','unknown-fav','2026-12-15',30),favWorkout('u2','unknown-fav','2026-12-23',35,{loadType:'unknown'}),
+ favWorkout('m1','marker-fav','2026-12-19',70),favWorkout('m2','marker-fav','2026-12-25',72.5),
+ favWorkout('n1','not-fav','2026-12-30',100),favWorkout('n2','not-bool','2026-12-30',110),
+ favWorkout('future','empty-a','2027-01-03',50)
+]};
+const favoriteBefore=JSON.stringify(favoriteData),wide={from:'2026-12-01',to:'2026-12-30'};
+r=calc({data:favoriteData,range:wide});
+assert.equal(r.progression.mode,'favorites');assert.equal(r.progression.favoriteCount,5);assert.deepEqual(r.progression.items.map(x=>x.exerciseId),['marker-fav','unknown-fav','bench-fav']);assert.ok(r.progression.items.every(x=>x.favorite===true));
+const [markerFav,unknownFav,benchFav]=r.progression.items;
+assert.equal(markerFav.latest.weight,72.5);assert.equal(markerFav.previous,null);assert.equal(markerFav.change,null);assert.equal(markerFav.changePct,null);assert.equal(markerFav.executionPending,true);
+assert.equal(unknownFav.latest.weight,35);assert.equal(unknownFav.latest.loadType,'unknown');assert.equal(unknownFav.previous,null);assert.equal(unknownFav.change,null);
+assert.equal(benchFav.latest.weight,82.5);assert.equal(benchFav.previous.weight,80);assert.equal(benchFav.changeWeight,2.5);
+// If selected period has few actual favorite logs, fill only with favorite
+// empty states; do not silently reuse older/future observations or unstarred logs.
+r=calc({data:favoriteData,range:{from:'2026-12-21',to:'2026-12-30'}});
+assert.deepEqual(r.progression.items.map(x=>x.exerciseId),['marker-fav','unknown-fav','empty-a']);
+const emptyFav=r.progression.items[2];assert.equal(emptyFav.latest,null);assert.equal(emptyFav.previous,null);assert.equal(emptyFav.previousInRange,false);assert.equal(emptyFav.changeWeight,null);assert.equal(emptyFav.changeReps,null);assert.equal(emptyFav.changePct,null);assert.equal(emptyFav.unit,null);
+r=calc({data:favoriteData,range:{from:'2027-01-02',to:'2027-01-05'}});assert.equal(r.range.days,0);assert.equal(r.progression.favoriteCount,5);assert.equal(r.progression.items.length,3);assert.ok(r.progression.items.every(x=>x.latest===null&&x.previous===null&&x.change===null));
+// Backward-looking comparison can be before the displayed period, but must
+// not choose another template or untyped log. Favorite selection is not a new formula.
+r=calc({data:{...strict,exercises:strict.exercises.map(x=>({...x,favorite:true}))},range:{from:'2026-12-29',to:'2026-12-30'}});
+assert.equal(r.progression.items[0].previous.workoutId,'confirmed');assert.equal(r.progression.items[0].previousInRange,false);assert.equal(r.progression.items[0].changeWeight,2.5);
+// Deterministic equal-date selection, even with input arrays reordered and
+// identical captions. IDs stay independent; no duplicate row per exercise.
+const ties={exercises:[fe('z','Same'),fe('b','Same'),fe('a','Same'),fe('first','A')],workouts:['z','b','a','first'].map(id=>favWorkout('tie-'+id,id,'2026-12-20',80))};
+const both=calc({data:ties,range:wide}).progression;
+const reversed=calc({data:{exercises:[...ties.exercises].reverse(),workouts:[...ties.workouts].reverse()},range:wide}).progression;
+assert.equal(both.favoriteCount,4);assert.deepEqual(both.items.map(x=>x.exerciseId),['first','a','b']);assert.deepEqual(both,reversed);
+assert.equal(JSON.stringify(favoriteData),favoriteBefore);
 assert.equal(JSON.stringify({data,recoveryHistory}),before);
 assert.deepEqual(Q.weekOf('2027-01-01'),{from:'2026-12-28',to:'2027-01-03',actualThrough:'2027-01-01',days:5});
 assert.deepEqual(Q.weekOf('2026-03-29'),{from:'2026-03-23',to:'2026-03-29',actualThrough:'2026-03-29',days:7});
@@ -63,5 +102,10 @@ for(let i=0;i<3650;i++){
  big.bodyWeights.push({date,weight:60+i/1000});big.cardioEntries.push({id:'c'+i,date,activity:'bike',durationMinutes:20});
 }
 const start=performance.now();r=Q.calculate({data:big,range:{from:'2016-01-01',to:'2026-01-01',period:'all'},now:'2026-01-01'});const elapsed=performance.now()-start;
-assert.equal(r.overview.workouts,3650);assert.equal(r.overview.sets,54750);assert.equal(r.progression.items.length,2);assert.ok(r.pr.latest);assert.equal(r.cardio.minutes,73000);assert.ok(elapsed<10000,`Slow ${elapsed}ms`);
+assert.equal(r.overview.workouts,3650);assert.equal(r.overview.sets,54750);assert.equal(r.progression.items.length,3);assert.ok(r.pr.latest);assert.equal(r.cardio.minutes,73000);assert.ok(elapsed<10000,`Slow ${elapsed}ms`);
 console.log(`PASS dashboard: actual current week, future clipping, normalized alternate ranges, current plan, compatible progress and prior date, same-weight set 1/2, actual PR, actual weight/cardio/local recovery, missing values; 10y 18,250 exercise entries/54,750 sets ${elapsed.toFixed(1)}ms, no mutation`);
+
+const bigFavorites={...big,exercises:big.exercises.map(e=>({...e,favorite:true}))};
+const favoriteStart=performance.now();r=Q.calculate({data:bigFavorites,range:{from:'2016-01-01',to:'2026-01-01',period:'all'},now:'2026-01-01'});const favoriteElapsed=performance.now()-favoriteStart;
+assert.equal(r.progression.mode,'favorites');assert.equal(r.progression.favoriteCount,80);assert.equal(r.progression.items.length,3);assert.equal(new Set(r.progression.items.map(x=>x.exerciseId)).size,3);assert.ok(r.progression.items.every(x=>x.favorite&&x.latest));assert.ok(favoriteElapsed<10000,`Slow favorites ${favoriteElapsed}ms`);
+console.log(`PASS dashboard favorites: priority, no selected-period data, missing load/changed execution, deterministic ties, real comparison, 80 favorites and 18,250 entries ${favoriteElapsed.toFixed(1)}ms, no mutation`);
