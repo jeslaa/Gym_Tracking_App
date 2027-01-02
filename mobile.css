@@ -1005,3 +1005,29 @@ body #exerciseMarkerDialog #exerciseMarkerDialogTitle{font-size:21px!important;l
 #exerciseMarkerDialog .phase-marker-dialog-actions button{min-height:48px!important;border-radius:10px!important;font-size:13px!important;font-weight:650;box-shadow:none!important}
 #exerciseMarkerDialog button:focus-visible,#exerciseMarkerDialog input:focus-visible,#exerciseMarkerDialog select:focus-visible,#exerciseMarkerDialog textarea:focus-visible{outline:2px solid var(--gl-primary);outline-offset:2px}
 @media(min-width:640px){#exerciseMarkerDialog{margin:auto;border-radius:18px}}
+
+/* Per-exercise, opt-in manual reminder. The complete label is tappable
+   while the native checkbox stays compact; no change to set inputs. */
+body .weight-next-control{
+  display:flex;align-items:center;gap:10px;min-height:var(--gl-touch);min-width:0;
+  width:100%;margin:0;padding:8px 11px;box-sizing:border-box;
+  background:var(--gl-panel);border:1px solid var(--gl-line);border-radius:12px;
+  color:var(--gl-text);font-size:13px;font-weight:600;line-height:1.4;
+  cursor:pointer;white-space:normal;overflow-wrap:anywhere
+}
+body .weight-next-control input[type=checkbox]{
+  width:19px!important;height:19px!important;min-width:19px!important;min-height:19px!important;
+  flex:0 0 19px;margin:0;accent-color:var(--gl-primary)
+}
+body .weight-next-control:has(input:checked){
+  background:color-mix(in srgb,var(--gl-primary) 5%,var(--gl-panel));
+  border-color:color-mix(in srgb,var(--gl-primary) 33%,transparent);
+  color:var(--gl-primary)
+}
+body .weight-next-control:has(input:focus-visible){outline:2px solid var(--gl-primary);outline-offset:2px}
+body .weight-next-control:has(input:disabled){opacity:.7;cursor:default}
+body .weight-next-reminder{
+  min-width:0;margin:1px 0 8px;line-height:1.35;color:var(--gl-primary);
+  font-size:12px;font-weight:600;overflow-wrap:anywhere;white-space:normal
+}
+body .weight-next-reminder[hidden]{display:none!important}

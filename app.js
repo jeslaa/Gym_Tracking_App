@@ -10,7 +10,7 @@
   const PRIMARY_OWNER_KEY = 'gymlogg-data-owner-v1';
   const GUEST_MODE_KEY = 'gymlogg-guest-mode-v1';
   const RETAINED_PROFILE_KEY = 'gymlogg-retained-local-profile-v1';
-  const APP_VERSION='164';
+  const APP_VERSION='165';
   let accountSession = loadAccountSession();
   let guestMode = !accountSession?.token && readGuestMode();
 
@@ -62,10 +62,11 @@
   function sessionWriteConflict() { const error = new Error('Active workout changed in another tab'); error.sessionConflict = true; return error; }
   function rememberDurableSession(session, revision) { durableSessionFingerprint = sessionFingerprint(session); durableSessionRevision = Number.isSafeInteger(revision) ? revision : 0; }
   function assertDurableSession(session, revision) { if (sessionFingerprint(session) !== durableSessionFingerprint || (Number.isSafeInteger(revision) ? revision : 0) !== durableSessionRevision) throw sessionWriteConflict(); }
-  // Marker writes must not replace another tab's newer local snapshot;
-  // other saves must not erase a marker just saved in another tab. The
-  // counters are local meta records, not cloud data or an IndexedDB upgrade.
-  let durableMarkerGuard={writeRevision:0,markerRevision:0}, durableMarkerFingerprint='[]';
+  // Marker and workout intent changes must not replace another tab's newer
+  // local snapshot; ordinary saves must not erase that metadata. Keep the
+  // existing local marker revision counter, also understood by open older
+  // tabs. These counters are not cloud data or an IndexedDB upgrade.
+  let durableMarkerGuard={writeRevision:0,markerRevision:0}, durableMarkerFingerprint='[]', durableWorkoutIntentFingerprint='[]';
   function markerGuard(value) {
     return {writeRevision:Number.isSafeInteger(value?.writeRevision)&&value.writeRevision>=0?value.writeRevision:0,
       markerRevision:Number.isSafeInteger(value?.markerRevision)&&value.markerRevision>=0?value.markerRevision:0};
@@ -76,19 +77,26 @@
       return markers===undefined?[]:[[String(compact?exercise.i:exercise.id),markers]];
     }).sort(([a],[b])=>a<b?-1:a>b?1:0));
   }
-  function rememberMarkerGuard(value,exercises,compact=false) {
+  function workoutIntentFingerprint(workouts,compact=false) {
+    return JSON.stringify((workouts||[]).flatMap(workout=>{
+      const intent=normalizeIncreaseWeightNext(compact?workout.wn:workout.increaseWeightNext);
+      return intent===undefined?[]:[[String(compact?workout.i:workout.id),String(compact?workout.x:workout.exerciseId),intent]];
+    }).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:a[1]<b[1]?-1:a[1]>b[1]?1:Number(a[2])-Number(b[2])));
+  }
+  function rememberMarkerGuard(value,exercises,workouts,compact=false) {
     durableMarkerGuard=markerGuard(value);
     durableMarkerFingerprint=markerModelFingerprint(exercises,compact);
+    durableWorkoutIntentFingerprint=workoutIntentFingerprint(workouts,compact);
   }
   function assertMarkerGuard(raw,requireWriteRevision=false) {
     const value=markerGuard(raw);
     if(value.markerRevision!==durableMarkerGuard.markerRevision || (requireWriteRevision && value.writeRevision!==durableMarkerGuard.writeRevision)) {
-      const error=new Error('Execution marker data changed in another tab');error.markerConflict=true;throw error;
+      const error=new Error('Training metadata changed in another tab');error.markerConflict=true;throw error;
     }
   }
-  function nextMarkerGuard(fingerprint,observedGuard) {
+  function nextMarkerGuard(fingerprint,intentFingerprint,observedGuard) {
     return {writeRevision:markerGuard(observedGuard).writeRevision+1,
-      markerRevision:durableMarkerGuard.markerRevision+Number(fingerprint!==durableMarkerFingerprint)};
+      markerRevision:durableMarkerGuard.markerRevision+Number(fingerprint!==durableMarkerFingerprint||intentFingerprint!==durableWorkoutIntentFingerprint)};
   }
   const DATA_OWNER_KEY = profileKey(PRIMARY_OWNER_KEY);
   const HISTORY_BATCH_SIZE = 20;
@@ -728,6 +736,7 @@
         // A single historical snapshot cannot describe contradictory partial logs.
         delete existing.primaryMuscle; delete existing.primaryMuscleRegion; delete existing.secondaryMuscles;
       }
+      Object.assign(existing,increaseWeightNextContext(workout)); // latest explicitly authored value wins; legacy absence is not a clear
       if (normalizeNote(workout.note)) existing.note = normalizeNote(workout.note);
       if (normalizeRir(workout.rir) !== null) existing.rir = normalizeRir(workout.rir);
     }
@@ -766,6 +775,14 @@
   // stay absent; zero is a genuine first exercise position.
   function normalizeExerciseIndex(value) {
     return Number.isInteger(value) && value >= 0 && value < 500 ? value : null;
+  }
+
+  // A reminder is an authored boolean on a workout. Missing legacy metadata
+  // is different from explicitly leaving the checkbox unchecked.
+  function normalizeIncreaseWeightNext(value) { return typeof value==='boolean'?value:undefined; }
+  function increaseWeightNextContext(workout) {
+    const value=normalizeIncreaseWeightNext(workout?.increaseWeightNext);
+    return value===undefined?{}:{increaseWeightNext:value};
   }
 
   function workoutLoadContext(value) {
@@ -1050,7 +1067,7 @@
         .map(sanitizeSet)
         .filter((set) => Number.isInteger(set.reps) && set.reps > 0 && Number.isFinite(set.weight) && set.weight >= 0);
       if (!sets.length) continue;
-      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets, ...workoutTemplateContext(item), ...workoutLoadContext(item), ...workoutMuscleContext(item) };
+      const workout = { id: String(item.id || uid()), exerciseId: String(item.exerciseId), date, sets, ...workoutTemplateContext(item), ...workoutLoadContext(item), ...workoutMuscleContext(item), ...increaseWeightNextContext(item) };
       const note = normalizeNote(item.note);
       if (note) workout.note = note;
       const rir = normalizeRir(item.rir);
@@ -1105,7 +1122,7 @@
         draftSeen.add(String(item.exerciseId));
         const exerciseIndex = normalizeExerciseIndex(item.exerciseIndex);
         draftWorkouts.push({ exerciseId: String(item.exerciseId), sets, note: normalizeNote(item.note),
-          rir: normalizeRir(item.rir), exerciseNote: normalizeNote(item.exerciseNote), ...workoutLoadContext(item), ...workoutMuscleContext(item),
+          rir: normalizeRir(item.rir), exerciseNote: normalizeNote(item.exerciseNote), ...workoutLoadContext(item), ...workoutMuscleContext(item), ...increaseWeightNextContext(item),
           ...(exerciseIndex !== null ? { exerciseIndex } : {}) });
       }
       const sessionExerciseIds = (Array.isArray(raw.activeTemplateSession.exerciseIds)
@@ -1227,6 +1244,8 @@
     if (note) record.n = note;
     const rir = normalizeRir(workout.rir);
     if (rir !== null) record.r = rir;
+    const increase=normalizeIncreaseWeightNext(workout.increaseWeightNext);
+    if(increase!==undefined)record.wn=increase;
     if (workout.templateId) record.t = workout.templateId;
     if (workout.templateName) record.q = workout.templateName;
     const loadType = normalizeLoadType(workout.loadType);
@@ -1273,7 +1292,7 @@
         note: item.n,
         rir: item.r,
         templateId: item.t, templateName: item.q,
-        loadType: item.l, exerciseIndex: item.z, primaryMuscle: item.m, primaryMuscleRegion: item.g, secondaryMuscles: item.h,
+        loadType: item.l, exerciseIndex: item.z, primaryMuscle: item.m, primaryMuscleRegion: item.g, secondaryMuscles: item.h, increaseWeightNext:item.wn,
         sets: Array.isArray(item.s)
           ? item.s.map((set) => Array.isArray(set)
             ? { reps: set[0], weight: set[1], rir: set[2], restSeconds: set[3] }
@@ -1593,7 +1612,7 @@
           });
         } catch(error) { failed=error; try{tx.abort();}catch{} }
       };
-      tx.oncomplete=()=>{rememberDurableSession(records[2].find(row=>row.k==='activeTemplateSession')?.v,records[2].find(row=>row.k==='activeSessionRevision')?.v);rememberMarkerGuard(records[2].find(row=>row.k==='executionMarkerGuard')?.v,records[0],true);resolve();};
+      tx.oncomplete=()=>{rememberDurableSession(records[2].find(row=>row.k==='activeTemplateSession')?.v,records[2].find(row=>row.k==='activeSessionRevision')?.v);rememberMarkerGuard(records[2].find(row=>row.k==='executionMarkerGuard')?.v,records[0],records[1],true);resolve();};
       tx.onerror=tx.onabort=()=>reject(failed || tx.error || new Error('Local rollback failed'));
     });
   }
@@ -1629,6 +1648,7 @@
     const exercisesSnapshot = data.exercises.map(compactExercise);
     const workoutsSnapshot = data.workouts.map(compactWorkout);
     const sessionSnapshot = JSON.parse(sessionFingerprint(data.activeTemplateSession));
+    const intentFingerprint=workoutIntentFingerprint(workoutsSnapshot,true);
     const metaSnapshot = [
       {k:'selected',v:data.selectedExerciseId}, {k:'templates',v:(data.templates||[]).map(compactTemplate)},
       {k:'activeTemplateSession',v:sessionSnapshot}, {k:'bodyWeights',v:(data.bodyWeights||[]).map(compactBodyWeight)},
@@ -1645,11 +1665,11 @@
       (priorRequest||guardRequest).onsuccess = () => {
         try {
           assertDurableSession(active.result?.v, revisionRequest.result?.v);
-          assertMarkerGuard(guardRequest.result?.v,requireMarkerSnapshot);
+          assertMarkerGuard(guardRequest.result?.v,requireMarkerSnapshot||intentFingerprint!==durableWorkoutIntentFingerprint);
           if (expectedMarker && (!priorRequest.result || executionMarkersFingerprint(priorRequest.result.em)!==expectedMarker.prior)) {
             const error=new Error('Execution marker snapshot changed');error.markerConflict=true;throw error;
           }
-          markerGuardNext=nextMarkerGuard(markerModelFingerprint(exercisesSnapshot,true),guardRequest.result?.v);
+          markerGuardNext=nextMarkerGuard(markerModelFingerprint(exercisesSnapshot,true),intentFingerprint,guardRequest.result?.v);
           assertQuickDraftRaw(expectedDraftRaw);
           revision = durableSessionRevision + Number(sessionFingerprint(sessionSnapshot) !== durableSessionFingerprint);
           exercises.clear(); workouts.clear(); meta.clear();
@@ -1660,7 +1680,7 @@
           meta.put({k:'executionMarkerGuard',v:markerGuardNext});
         } catch (error) { failed=error; try { tx.abort(); } catch { /* already aborted */ } }
       };
-      tx.oncomplete = () => { rememberDurableSession(sessionSnapshot, revision); rememberMarkerGuard(markerGuardNext,exercisesSnapshot,true); resolve(true); };
+      tx.oncomplete = () => { rememberDurableSession(sessionSnapshot, revision); rememberMarkerGuard(markerGuardNext,exercisesSnapshot,workoutsSnapshot,true); resolve(true); };
       tx.onerror = () => reject(failed || tx.error || new Error(t('IndexedDB-fel', 'IndexedDB error')));
       tx.onabort = () => reject(failed || tx.error || new Error(t('IndexedDB avbruten', 'IndexedDB aborted')));
     });
@@ -1714,7 +1734,9 @@
       else {
         const previous = JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
         assertDurableSession(previous?.activeTemplateSession,previous?.activeSessionRevision);
-        assertMarkerGuard(previous?.executionMarkerGuard,requireMarkerSnapshot);
+        const normalized = sanitizeData(data);
+        const intentFingerprint=workoutIntentFingerprint(normalized.workouts);
+        assertMarkerGuard(previous?.executionMarkerGuard,requireMarkerSnapshot||intentFingerprint!==durableWorkoutIntentFingerprint);
         if(expectedMarker) {
           const prior=previous?.exercises?.find(exercise=>exercise.id===expectedMarker.exerciseId);
           if(!prior||executionMarkersFingerprint(prior.executionMarkers)!==expectedMarker.prior){
@@ -1722,12 +1744,11 @@
           }
         }
         assertQuickDraftRaw(expectedDraftRaw);
-        const normalized = sanitizeData(data);
         const revision = durableSessionRevision + Number(sessionFingerprint(normalized.activeTemplateSession)!==durableSessionFingerprint);
-        const guard=nextMarkerGuard(markerModelFingerprint(normalized.exercises),previous?.executionMarkerGuard);
+        const guard=nextMarkerGuard(markerModelFingerprint(normalized.exercises),intentFingerprint,previous?.executionMarkerGuard);
         localStorage.setItem(STORAGE_KEY,JSON.stringify({...normalized,executionMarkerGuard:guard,activeSessionRevision:revision,metadataRevision:next.revision,planningRevision:next.planningRevision,daysRevision:next.daysRevision}));
         rememberDurableSession(normalized.activeTemplateSession,revision);
-        rememberMarkerGuard(guard,normalized.exercises);
+        rememberMarkerGuard(guard,normalized.exercises,normalized.workouts);
       }
       if (changed) {
         try { await writeMetadataRecord(next); }
@@ -1737,7 +1758,7 @@
             const previous=JSON.parse(backup||'null');
             if (backup===null) localStorage.removeItem(STORAGE_KEY); else localStorage.setItem(STORAGE_KEY,backup);
             rememberDurableSession(previous?.activeTemplateSession,previous?.activeSessionRevision);
-            rememberMarkerGuard(previous?.executionMarkerGuard,previous?.exercises);
+            rememberMarkerGuard(previous?.executionMarkerGuard,previous?.exercises,previous?.workouts);
           }
           throw error;
         }
@@ -1764,7 +1785,7 @@
       usingIndexedDb = true;
       const stored = await readDatabase();
       rememberDurableSession(stored.activeTemplateSession, stored.activeSessionRevision);
-      rememberMarkerGuard(stored.executionMarkerGuard,stored.exercises,true);
+      rememberMarkerGuard(stored.executionMarkerGuard,stored.exercises,stored.workouts,true);
       if (stored.exercises.length || stored.workouts.length || stored.selectedExerciseId
           || stored.templates?.length || stored.activeTemplateSession || stored.bodyWeights?.length || stored.metadataPresent) {
         data = expandData(stored.exercises,stored.workouts,stored.selectedExerciseId,
@@ -1792,6 +1813,7 @@
         await writeDatabase(metadataState);
         const verified=await readDatabase();
         if (verified.exercises.length !== data.exercises.length || verified.workouts.length !== data.workouts.length
+            || workoutIntentFingerprint(verified.workouts,true)!==workoutIntentFingerprint(data.workouts)
             || verified.trainingPhases.length !== data.trainingPhases.length || verified.cardioEntries.length !== data.cardioEntries.length || verified.cardioPlans.length!==data.cardioPlans.length) {
           throw new Error(t('Migreringen kunde inte verifieras','Could not verify migration'));
         }
@@ -1802,8 +1824,8 @@
       }
     }
     if (!usingIndexedDb) {
-      try { const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'); rememberDurableSession(raw?.activeTemplateSession,raw?.activeSessionRevision); rememberMarkerGuard(raw?.executionMarkerGuard,raw?.exercises); }
-      catch { rememberDurableSession(null,0); rememberMarkerGuard(null,[]); }
+      try { const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'); rememberDurableSession(raw?.activeTemplateSession,raw?.activeSessionRevision); rememberMarkerGuard(raw?.executionMarkerGuard,raw?.exercises,raw?.workouts); }
+      catch { rememberDurableSession(null,0); rememberMarkerGuard(null,[],[]); }
     }
     updateStorageInfo();
   }
@@ -1985,6 +2007,27 @@
   function latestWorkout(exerciseId) {
     return exerciseWorkouts(exerciseId)[0] || null;
   }
+  // The user's last saved exercise, not the last flagged exercise or a
+  // template-specific performance reference, controls this manual reminder.
+  function renderWeightNextReminder(element, exerciseId, date) {
+    if (!element) return;
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '');
+    const previous = exerciseId && validDate
+      ? exerciseWorkouts(exerciseId).find(workout => workout.date < date)
+      : null;
+    const marked = previous?.increaseWeightNext === true;
+    element.hidden = !marked;
+    element.textContent = marked
+      ? t("Du markerade förra passet: Öka vikten", "You marked last workout: Increase weight")
+      : '';
+  }
+  function resetWeightNextInput(checkbox, reminder, exerciseId, date, currentWorkout = null) {
+    // A previous mark never pre-checks the next session. Reopening the exact
+    // saved record (or an existing session draft) retains its own selection.
+    if (checkbox) checkbox.checked = currentWorkout?.increaseWeightNext === true;
+    renderWeightNextReminder(reminder, exerciseId, date);
+  }
+
   function analysisLoadType(workout) {
     // Historical records require their own recorded snapshot; the current
     // exercise setting is only a default for a future workout.
@@ -2580,6 +2623,7 @@
     if (els.logForm) els.logForm.hidden = !exercise;
     if (els.selectedExerciseName) { els.selectedExerciseName.textContent = exercise ? exercise.name : ''; els.selectedExerciseName.classList.remove('truncate'); }
     if (els.workoutDate && !els.workoutDate.value) els.workoutDate.value = localDateString();
+    renderWeightNextReminder($('logWeightReminder'), exercise?.id, els.workoutDate?.value || localDateString());
 
     if (els.previousResult) {
       const latest = exercise ? latestWorkout(exercise.id) : null;
@@ -5067,6 +5111,7 @@
       els.workoutDate.value = today;
       els.workoutDate.removeAttribute('aria-invalid');
     }
+    resetWeightNextInput($('logIncreaseWeightNext'), $('logWeightReminder'), exercise?.id, today, todaysWorkout);
     if (els.workoutNote) els.workoutNote.value = todaysWorkout?.note || '';
     if (els.workoutRir) {
       els.workoutRir.value = normalizeRir(todaysWorkout?.rir) === null
@@ -5950,7 +5995,7 @@
   els.quickAddSetBtn?.addEventListener('click', () => addSetTo(els.quickLogSets));
   els.editWorkoutAddSetBtn?.addEventListener('click', () => addSetTo(els.editWorkoutSets));
 
-  async function saveWorkout(exercise, date, sets, note = '', rir = null) {
+  async function saveWorkout(exercise, date, sets, note = '', rir = null, increaseWeightNext = undefined) {
     // Upsert: same exercise + date is always the same single pass, so
     // going in/out of logging during a pass never adds extra passes.
     const existing = workoutForDate(exercise.id, date);
@@ -5962,6 +6007,7 @@
     const loadType = knownLoadType(exercise.loadType);
     const workout = existing || { id: uid(), exerciseId: exercise.id, date, sets, ...(loadType ? { loadType } : {}), ...snapshotExerciseMuscles(exercise) };
     workout.sets = sets.map((set) => ({ ...set }));
+    if (typeof increaseWeightNext === 'boolean') workout.increaseWeightNext = increaseWeightNext;
     const normalizedNote = normalizeNote(note);
     if (normalizedNote) workout.note = normalizedNote;
     else delete workout.note;
@@ -5970,7 +6016,11 @@
     else delete workout.rir;
     if (!existing) data.workouts.push(workout);
     if (!await saveData()) {
-      if (existing) Object.assign(existing, previous);
+      if (existing) {
+        Object.assign(existing, previous);
+        // Object.assign alone cannot roll back a newly introduced optional field.
+        if (!Object.hasOwn(previous,'increaseWeightNext')) delete existing.increaseWeightNext;
+      }
       else data.workouts = data.workouts.filter((item) => item.id !== workout.id);
       render();
       return false;
@@ -5998,6 +6048,11 @@
     persistExerciseNote(exercise, els.quickLogExerciseNote.value);
   });
 
+  els.workoutDate?.addEventListener('change', () => {
+    const exercise = selectedExercise(), date = els.workoutDate.value;
+    resetWeightNextInput($('logIncreaseWeightNext'), $('logWeightReminder'), exercise?.id,
+      date, exercise && date ? workoutForDate(exercise.id, date) : null);
+  });
   els.logForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const exercise = selectedExercise();
@@ -6010,14 +6065,22 @@
     els.workoutDate.removeAttribute('aria-invalid');
     const sets = parseSets(els.setsContainer);
     if (!sets || setSavingContainers.has(els.setsContainer)) return;
+    const checkbox = $('logIncreaseWeightNext');
+    const increaseWeightNext = checkbox.checked;
     beginSetSave(els.setsContainer);
+    checkbox.disabled = true;
     try {
       if (!await persistExerciseNote(exercise, els.exerciseNote?.value ?? exercise.note)) return;
-      if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null)) {
+      if (await saveWorkout(exercise, date, sets, els.workoutNote?.value || '', els.workoutRir?.value ?? null, increaseWeightNext)) {
         els.workoutDate.value = date;
-        resetSets(sets,els.setsContainer,comparableWorkout(exercise.id,date,workoutForDate(exercise.id,date)?.templateId).workout);
+        const savedWorkout = workoutForDate(exercise.id, date);
+        resetSets(sets,els.setsContainer,comparableWorkout(exercise.id,date,savedWorkout?.templateId).workout);
+        resetWeightNextInput(checkbox, $('logWeightReminder'), exercise.id, date, savedWorkout);
       }
-    } finally { endSetSave(els.setsContainer); }
+    } finally {
+      checkbox.disabled = false;
+      endSetSave(els.setsContainer);
+    }
   });
 
   function openModal(backdrop, dialog) {
@@ -6067,7 +6130,8 @@
   function validQuickDraft(item, session, id) {
     return item?.exerciseId===id && item.basis===quickDraftBasis(session,id) && Array.isArray(item.form?.rows)
       && item.form.rows.length>0 && item.form.rows.every(row=>['weight','reps','rir','rest'].every(key=>typeof row[key]==='string'))
-      && ['rir','note','exerciseNote'].every(key=>typeof item.form[key]==='string');
+      && ['rir','note','exerciseNote'].every(key=>typeof item.form[key]==='string')
+      && (!Object.hasOwn(item.form,'increaseWeightNext') || typeof item.form.increaseWeightNext==='boolean');
   }
   function pendingQuickDrafts(session=data.activeTemplateSession) {
     if (!session) return [];
@@ -6082,10 +6146,10 @@
       reps:row.querySelector('.reps').value, weight:row.querySelector('.weight').value, rir:row.querySelector('.set-rir').value,
       rest:row.querySelector('.set-rest-seconds').value,
       options:!row.querySelector('.set-options-panel').hidden, restOpen:row.querySelector('.set-rest-details').open
-    })),rir:els.quickLogRir.value,note:els.quickLogNote.value,exerciseNote:els.quickLogExerciseNote.value,advanced:$('quickLogAdvanced').open};
+    })),rir:els.quickLogRir.value,note:els.quickLogNote.value,exerciseNote:els.quickLogExerciseNote.value,increaseWeightNext:$('quickLogIncreaseWeightNext').checked,advanced:$('quickLogAdvanced').open};
   }
   function quickDraftContent(form) {
-    return JSON.stringify({...form,advanced:false,rows:form.rows.map(row=>({...row,options:false,restOpen:false}))});
+    return JSON.stringify({...form,increaseWeightNext:form.increaseWeightNext===true,advanced:false,rows:form.rows.map(row=>({...row,options:false,restOpen:false}))});
   }
   function restoreQuickDraft(form,latest) {
     resetSets(form.rows.map(()=>({})),els.quickLogSets,latest);
@@ -6100,6 +6164,8 @@
       row.querySelector('.set-rest-details').open=Boolean(value.restOpen);
     });
     els.quickLogRir.value=form.rir;els.quickLogNote.value=form.note;els.quickLogExerciseNote.value=form.exerciseNote;
+    // A legacy recovered form did not contain this optional control.
+    $('quickLogIncreaseWeightNext').checked=form.increaseWeightNext===true;
     $('quickLogAdvanced').open=Boolean(form.advanced);
     els.quickLogExerciseNote.oninput?.();
   }
@@ -6124,7 +6190,13 @@
     try {
       const store=readQuickDrafts();context.expected=store.raw;
       const item=store.scope===context.scope && store.drafts.find(entry=>validQuickDraft(entry,session,id));
-      if(item){restoreQuickDraft(item.form,latest);quickDraftStatus('restored');}
+      if(item){
+        // Rest input restoration emits synthetic input events. Do not write a
+        // half-restored form back over the durable raw draft during hydration.
+        quickLogDraftContext=null;
+        try {restoreQuickDraft(item.form,latest);} finally {quickLogDraftContext=context;}
+        quickDraftStatus('restored');
+      }
     } catch { context.failed=true;quickDraftStatus('failed'); }
   }
   function persistQuickLogDraft() {
@@ -6241,6 +6313,7 @@
     } else if (prefillWorkout && prefillWorkout!==latest) {
       resetSets(prefillWorkout.sets.map(set=>({reps:set.reps,weight:set.weight})),els.quickLogSets,latest);
     } else prefillSetsFromLatest(exercise, els.quickLogSets, latest);
+    resetWeightNextInput($('quickLogIncreaseWeightNext'), $('quickLogWeightReminder'), exercise.id, logDate, sameDateWorkout);
     initQuickDraft(session,exercise.id,latest);
     const context = $('sessionContext');
     context.textContent = '';
@@ -6294,6 +6367,8 @@
       rir: exerciseLogPanel.querySelector('[data-exercise-log-rir]'),
       note: exerciseLogPanel.querySelector('[data-exercise-log-note]'),
       exerciseNote: exerciseLogPanel.querySelector('[data-exercise-log-exercise-note]'),
+      increaseWeightNext: exerciseLogPanel.querySelector('[data-exercise-log-increase-weight-next]'),
+      weightReminder: exerciseLogPanel.querySelector('[data-exercise-log-weight-reminder]'),
       save: exerciseLogPanel.querySelector('[data-exercise-log-save]'),
     };
   }
@@ -6305,7 +6380,37 @@
     if (!panel) return null;
     exerciseLogPanel = panel.cloneNode(true);
     exerciseLogPanel.hidden = true;
+    // The current design routes category logs to the dedicated exercise
+    // view; if the optional inline template is used, match the same controls.
+    const inlineForm = exerciseLogPanel.querySelector('[data-exercise-log-form]');
+    const inlineMeta = exerciseLogPanel.querySelector('[data-exercise-log-meta]');
+    const inlineSets = exerciseLogPanel.querySelector('[data-exercise-log-sets]');
+    if (inlineForm && inlineMeta && inlineSets) {
+      if (!exerciseLogPanel.querySelector('[data-exercise-log-increase-weight-next]')) {
+        const label = document.createElement('label');
+        label.className = 'weight-next-control';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.dataset.exerciseLogIncreaseWeightNext = '';
+        const title = document.createElement('span');
+        title.textContent = t('Öka vikten nästa gång', 'Increase weight next time');
+        label.append(checkbox, title);
+        inlineSets.after(label);
+      }
+      if (!exerciseLogPanel.querySelector('[data-exercise-log-weight-reminder]')) {
+        const message = document.createElement('p');
+        message.className = 'weight-next-reminder';
+        message.dataset.exerciseLogWeightReminder = '';
+        message.hidden = true;
+        inlineMeta.after(message);
+      }
+    }
     const refs = exerciseLogRefs();
+    refs.date?.addEventListener('change', () => {
+      const exerciseId = openExerciseLogId, date = refs.date.value;
+      resetWeightNextInput(refs.increaseWeightNext, refs.weightReminder, exerciseId,
+        date, exerciseId && date ? workoutForDate(exerciseId,date) : null);
+    });
     attachSetContainer(refs.sets);
     exerciseLogPanel.querySelector('[data-exercise-log-add-set]')
       ?.addEventListener('click', () => addSetTo(exerciseLogRefs().sets));
@@ -6334,6 +6439,7 @@
           : `${uiMuscle(normalizeMuscle(exercise.muscle, exercise.name))}${t(" · Inga pass ännu", " · No workouts yet")}`;
     }
     if (refs.date) { refs.date.value = today; refs.date.removeAttribute('aria-invalid'); }
+    resetWeightNextInput(refs.increaseWeightNext, refs.weightReminder, exercise.id, today, sameDateWorkout);
     if (refs.note) refs.note.value = sameDateWorkout?.note || '';
     if (refs.rir) {
       refs.rir.value = normalizeRir(sameDateWorkout?.rir) === null
@@ -6424,22 +6530,31 @@
     refs.date?.removeAttribute('aria-invalid');
     const sets = parseSets(refs.sets);
     if (!sets) return;
+    const increaseWeightNext = refs.increaseWeightNext?.checked;
     beginSetSave(refs.sets);
     exerciseLogSaving = true;
     if (refs.save) refs.save.disabled = true;
+    if (refs.increaseWeightNext) refs.increaseWeightNext.disabled = true;
     try {
       if (!await persistExerciseNote(exercise, refs.exerciseNote?.value ?? exercise.note)) return;
-      if (await saveWorkout(exercise, date, sets, refs.note?.value || '', refs.rir?.value ?? null)) {
+      if (await saveWorkout(exercise, date, sets, refs.note?.value || '', refs.rir?.value ?? null, increaseWeightNext)) {
         closeExerciseLog({ focusButton: true });
       }
     } finally {
       endSetSave(refs.sets);
       exerciseLogSaving = false;
+      if (refs.increaseWeightNext) refs.increaseWeightNext.disabled = false;
       const save = exerciseLogRefs().save;
       if (save) save.disabled = false;
     }
   }
 
+  els.quickLogDate?.addEventListener('change', () => {
+    if (quickLogOnSaved || !quickLogExerciseId || quickLogSaving) return;
+    const date = els.quickLogDate.value;
+    resetWeightNextInput($('quickLogIncreaseWeightNext'), $('quickLogWeightReminder'), quickLogExerciseId,
+      date, date ? workoutForDate(quickLogExerciseId, date) : null);
+  });
   els.quickLogCancel?.addEventListener('click', (event) => {
     event.preventDefault();
     closeQuickLog({discard:true});
@@ -6450,7 +6565,7 @@
   els.quickLogBackdrop?.addEventListener('click', (event) => {
     if (event.target === els.quickLogBackdrop) closeQuickLog();
   });
-  async function stageTemplateWorkout(exercise, sets, note, rir, exerciseNote) {
+  async function stageTemplateWorkout(exercise, sets, note, rir, exerciseNote, increaseWeightNext = undefined) {
     const session = data.activeTemplateSession;
     if (!session || templateSessionSaving || !sessionExerciseIds(session).includes(exercise.id)) return false;
     if (sets.length > 100 || sets.some(set => set.reps > 1000 || set.weight > 2000)) {
@@ -6459,12 +6574,14 @@
     }
     const previous = snapshotData();
     const previousDraft = draftWorkout(exercise.id, session);
+    const authoredWeightReminder = typeof increaseWeightNext === 'boolean' ? increaseWeightNext : previousDraft?.increaseWeightNext;
     const exerciseIndex = normalizeExerciseIndex(previousDraft?.exerciseIndex)
       ?? normalizeExerciseIndex(sessionExerciseIds(session).indexOf(exercise.id));
     const loadType = previousDraft ? normalizeLoadType(previousDraft.loadType) : knownLoadType(exercise.loadType);
     session.draftWorkouts = (session.draftWorkouts || []).filter(item => item.exerciseId !== exercise.id);
     session.draftWorkouts.push({ exerciseId: exercise.id, sets: sets.map(set => ({...set})),
       note: normalizeNote(note), rir: normalizeRir(rir), exerciseNote: normalizeNote(exerciseNote),
+      ...(typeof authoredWeightReminder === 'boolean' ? { increaseWeightNext: authoredWeightReminder } : {}),
       ...(loadType ? { loadType } : {}),
       ...(previousDraft ? workoutMuscleContext(previousDraft) : snapshotExerciseMuscles(exercise)),
       ...(exerciseIndex !== null ? { exerciseIndex } : {}) });
@@ -6514,10 +6631,11 @@
     try {
       const onSaved = quickLogOnSaved;
       const exerciseNote = els.quickLogExerciseNote?.value ?? exercise.note;
+      const increaseWeightNext = $('quickLogIncreaseWeightNext').checked;
       const saved = onSaved
-        ? await stageTemplateWorkout(exercise, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null, exerciseNote)
+        ? await stageTemplateWorkout(exercise, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null, exerciseNote, increaseWeightNext)
         : await persistExerciseNote(exercise, exerciseNote)
-          && await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null);
+          && await saveWorkout(exercise, date, sets, els.quickLogNote?.value || '', els.quickLogRir?.value ?? null, increaseWeightNext);
       if (saved) {
         if(onSaved)discardQuickLogDraft({durable:true});
         closeQuickLog({saved:true});
@@ -7285,6 +7403,7 @@
             data.workouts.push(workout);
           }
           workout.sets = draft.sets.map(set => ({...set}));
+          if (typeof draft.increaseWeightNext === 'boolean') workout.increaseWeightNext = draft.increaseWeightNext;
           workout.templateId = session.templateId;
           const templateName = session.templateName || templateById(session.templateId)?.name;
           if (templateName) workout.templateName = templateName; else delete workout.templateName;
@@ -7739,6 +7858,7 @@
       els.editWorkoutDate.value = workout.date;
       els.editWorkoutDate.removeAttribute('aria-invalid');
     }
+    $('editWorkoutIncreaseWeightNext').checked = workout.increaseWeightNext === true;
     if (els.editWorkoutNote) els.editWorkoutNote.value = workout.note || '';
     if (els.editWorkoutRir) els.editWorkoutRir.value = normalizeRir(workout.rir) === null ? '' : String(normalizeRir(workout.rir));
     resetSets(workout.sets, els.editWorkoutSets, comparableWorkout(workout.exerciseId,workout.date,workout.templateId,analysisLoadType(workout)).workout);
@@ -7780,11 +7900,19 @@
     els.editWorkoutDate?.removeAttribute('aria-invalid');
     const sets = parseSets(els.editWorkoutSets);
     if (!sets || setSavingContainers.has(els.editWorkoutSets)) return;
+    const checkbox = $('editWorkoutIncreaseWeightNext');
+    const increaseWeightNext = checkbox.checked;
     beginSetSave(els.editWorkoutSets);
+    checkbox.disabled = true;
     try {
       const previousWorkouts = JSON.parse(JSON.stringify(data.workouts));
       workout.date = date;
       workout.sets = sets;
+      // Preserve absent legacy metadata unless the actual user marks it; an
+      // existing true can be explicitly cleared, and false remains explicit.
+      if (increaseWeightNext || Object.prototype.hasOwnProperty.call(workout,'increaseWeightNext')) {
+        workout.increaseWeightNext = increaseWeightNext;
+      }
       const note = normalizeNote(els.editWorkoutNote?.value || '');
       if (note) workout.note = note;
       else delete workout.note;
@@ -7801,7 +7929,10 @@
       prefillSetsForSelected();
       closeEditWorkout();
       showToast(t("Passet uppdaterades.", "Workout updated."));
-    } finally { endSetSave(els.editWorkoutSets); }
+    } finally {
+      checkbox.disabled = false;
+      endSetSave(els.editWorkoutSets);
+    }
   });
 
   document.addEventListener('keydown', (event) => {
@@ -9236,7 +9367,7 @@
       accountSyncResult(session).confirmed=false;updateAccountSyncState();
       status.textContent=t('Återställer molndata…','Restoring cloud data…');
       attempted=true;
-      const result=await accountFetch('/sync/restore',{method:'POST',body:{sourceRevision:state.sourceRevision,baseRevision:state.baseRevision,currentPassword,confirm:true,dataSchemaVersion:9},session});
+      const result=await accountFetch('/sync/restore',{method:'POST',body:{sourceRevision:state.sourceRevision,baseRevision:state.baseRevision,currentPassword,confirm:true,dataSchemaVersion:10},session});
       currentPassword='';
       assertSessionCurrent(session);
       if(result?.ok!==true||!Number.isSafeInteger(result.revision)||result.revision<=state.baseRevision)throw new Error('Unconfirmed restore response');
@@ -9984,7 +10115,7 @@
     try {
       const payload = await accountFetch('/sync', {
         method: 'PUT',
-        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 9 },
+        body: { data: syncPayload(), baseRevision, dataSchemaVersion: 10 },
         session,
       });
       let { revision } = parseServerSync(payload);
@@ -10024,35 +10155,64 @@
     return missing;
   }
 
-  function equalWithMissingExerciseMetadata(local, cloud) {
-    const missing=missingExerciseMetadata(local,cloud);
-    if (!missing.size) return false;
+  // Stable workout identity, never an exercise/date match. In older client
+  // snapshots, missing optional workout metadata is an omission; false is
+  // a deliberate clear. Ambiguous duplicated IDs are not hydrated.
+  function missingWorkoutMetadata(local,cloud) {
+    const key=workout=>validRecordId(workout?.id)&&validRecordId(workout?.exerciseId)
+      ?JSON.stringify([workout.id,workout.exerciseId]):null;
+    const unique=rows=>{
+      const byId=new Map();
+      for(const row of rows||[]){const id=key(row);if(id!==null)byId.set(id,byId.has(id)?null:row);}
+      return byId;
+    };
+    const remoteById=unique(cloud.workouts),localById=unique(local.workouts),missing=new Map();
+    for(const [id,workout] of localById){
+      if(!workout||normalizeIncreaseWeightNext(workout.increaseWeightNext)!==undefined)continue;
+      const value=normalizeIncreaseWeightNext(remoteById.get(id)?.increaseWeightNext);
+      if(value!==undefined)missing.set(workout,value);
+    }
+    return missing;
+  }
+
+  function equalWithMissingTrainingMetadata(local, cloud) {
+    const missing=missingExerciseMetadata(local,cloud),workouts=missingWorkoutMetadata(local,cloud);
+    if (!missing.size&&!workouts.size) return false;
     const hydrated={...local,exercises:local.exercises.map(exercise=>
-      missing.has(exercise.id)?{...exercise,...missing.get(exercise.id)}:exercise)};
+      missing.has(exercise.id)?{...exercise,...missing.get(exercise.id)}:exercise),
+      workouts:local.workouts.map(workout=>workouts.has(workout)?{...workout,increaseWeightNext:workouts.get(workout)}:workout)};
     return canonicalSync(hydrated)===canonicalSync(cloud);
   }
 
-  async function hydrateMissingExerciseMetadata(cloud, session) {
+  async function hydrateMissingTrainingMetadata(cloud, session) {
     assertSessionCurrent(session);
     if (pendingBackupRestores(session).length) throw new Error(backupPendingMessage());
     if (localDataOwnerMismatch(session)) throw new Error(ownerMismatchMessage(session));
-    const missing=missingExerciseMetadata(data,cloud);
-    if (!missing.size) return;
+    const missing=missingExerciseMetadata(data,cloud), missingWorkouts=missingWorkoutMetadata(data,cloud);
+    if (!missing.size&&!missingWorkouts.size) return;
     if (pendingLocalWrites) throw new Error(t('Vänta tills lokal sparning är klar och synka igen.', 'Wait for local saving to finish and sync again.'));
     const model=data;
     const changed=model.exercises.filter(exercise=>missing.has(exercise.id));
     const markerRepair=Array.from(missing.values()).some(patch=>Object.hasOwn(patch,'executionMarkers'));
     for (const exercise of changed) Object.assign(exercise,missing.get(exercise.id));
+    for (const [workout,value] of missingWorkouts) workout.increaseWeightNext=value;
     // Persist the narrow change without scheduling an upload. A failed
     // transaction must not upload the rest of the snapshot or advance revision.
-    if (!await saveData({sync:false,requireMarkerSnapshot:markerRepair})) {
-      if (data===model) for (const exercise of changed) {
-        if (!model.exercises.includes(exercise)) continue;
-        for(const [key,value] of Object.entries(missing.get(exercise.id))) {
-          if (exercise[key]===value) delete exercise[key];
+    if (!await saveData({sync:false,requireMarkerSnapshot:markerRepair||missingWorkouts.size>0})) {
+      if (data===model) {
+        for (const exercise of changed) {
+          if (!model.exercises.includes(exercise)) continue;
+          for(const [key,value] of Object.entries(missing.get(exercise.id))) {
+            if (exercise[key]===value) delete exercise[key];
+          }
+        }
+        for(const [workout,value] of missingWorkouts){
+          if(model.workouts.includes(workout)&&workout.increaseWeightNext===value)delete workout.increaseWeightNext;
         }
       }
-      throw new Error(markerRepair
+      throw new Error(missingWorkouts.size
+        ? t('Viktpåminnelserna kunde inte sparas lokalt. Synka igen.', 'Weight reminders could not be saved locally. Sync again.')
+        : markerRepair
         ? t('Förändringarna kunde inte sparas lokalt. Synka igen.', 'Execution changes could not be saved locally. Sync again.')
         : t('Viktstegen kunde inte sparas lokalt. Synka igen.', 'Weight steps could not be saved locally. Sync again.'));
     }
@@ -10073,7 +10233,6 @@
       else if (currentView==='periodCompare') renderPeriodComparePage();
     }
   }
-
   // 409 / olika data: användaren väljer alltid själv, inget skrivs över tyst.
   async function resolveSyncConflict(session = accountSession) {
     const server = parseServerSync(await accountFetch('/sync', { session }));
@@ -10083,8 +10242,8 @@
       return putLocalData(server.revision ?? 0, false, session);
     }
     const serverSanitized = sanitizeData(server.data);
-    if (equalWithMissingExerciseMetadata(syncPayload(),serverSanitized)) {
-      await hydrateMissingExerciseMetadata(serverSanitized,session);
+    if (equalWithMissingTrainingMetadata(syncPayload(),serverSanitized)) {
+      await hydrateMissingTrainingMetadata(serverSanitized,session);
     }
     if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
@@ -10098,7 +10257,7 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
-      await hydrateMissingExerciseMetadata(serverSanitized,session);
+      await hydrateMissingTrainingMetadata(serverSanitized,session);
       await putLocalData(server.revision ?? 0, false, session);
       setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
@@ -10180,8 +10339,8 @@
       return;
     }
     const sameRevision = Number.isFinite(session.revision) && server.revision === session.revision;
-    if (sameRevision || equalWithMissingExerciseMetadata(local,serverSanitized)) {
-      await hydrateMissingExerciseMetadata(serverSanitized,session);
+    if (sameRevision || equalWithMissingTrainingMetadata(local,serverSanitized)) {
+      await hydrateMissingTrainingMetadata(serverSanitized,session);
     }
     if (canonicalSync(serverSanitized) === canonicalSync(syncPayload())) {
       bindDataOwnerToSession(session);
@@ -10201,7 +10360,7 @@
       setAccountStatus(t('Molnets data hämtades till den här enheten.', "Cloud data was downloaded to this device."));
     } else {
       assertSessionCurrent(session);
-      await hydrateMissingExerciseMetadata(serverSanitized,session);
+      await hydrateMissingTrainingMetadata(serverSanitized,session);
       await putLocalData(server.revision ?? 0, false, session);
       setAccountStatus(t('Den här enhetens data sparades till molnet.', "This device’s data was saved to the cloud."));
     }
@@ -10953,6 +11112,8 @@
           && Object.hasOwn(exercise,'executionMarkers')&&normalizeExecutionMarkers(exercise.executionMarkers)===undefined)){
         throw new Error('Invalid execution markers');
       }
+      const badIntent=rows=>Array.isArray(rows)&&rows.some(workout=>isPlainObject(workout)&&Object.hasOwn(workout,'increaseWeightNext')&&normalizeIncreaseWeightNext(workout.increaseWeightNext)===undefined);
+      if(badIntent(raw?.workouts)||badIntent(raw?.activeTemplateSession?.draftWorkouts))throw new Error('Invalid workout weight reminder');
       const imported = sanitizeData(raw);
       if (!window.confirm(t('Ersätta all nuvarande Gymlogg-data med den importerade filen?', "Replace all current Gymlogg data with the imported file?"))) return;
       const previousData = data;
