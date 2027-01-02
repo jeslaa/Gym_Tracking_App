@@ -417,7 +417,10 @@ body #historyCollapseBtn.exercise-history-collapse{width:100%;margin-top:7px;min
 #progressSection .phase-info-button{width:36px;min-width:36px;min-height:36px!important;border:1px solid #454e3d!important;background:#1b2017!important;border-radius:50%!important;padding:0!important;color:#cbd2c2!important;font-size:14px!important;font-weight:600;box-shadow:none!important}
 #progressSection .phase-note{padding:10px;margin:6px 0!important;border-radius:7px;background:#20261b;color:#b8c1ad;font-size:11px;line-height:1.5}
 body #exerciseView #progressSection #progressionChart.phase-chart{background:transparent!important;border:none!important;padding:0!important;margin:0!important;min-width:0;min-height:0!important}
-#progressSection .phase-chart-empty{display:flex;align-items:center;justify-content:center;min-height:126px;text-align:center;color:#a6ae9c;font-size:13px;line-height:1.5;margin:0!important;padding:12px}
+#progressSection .phase-chart-empty{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;min-height:126px;text-align:center;color:#a6ae9c;font-size:13px;line-height:1.5;margin:0!important;padding:12px}
+#progressSection :is(.phase-raw-toggle,.phase-raw-reset){min-height:44px!important;max-width:100%;font-size:12px!important;padding:7px 10px!important;white-space:normal;overflow-wrap:anywhere}
+#progressSection .phase-raw-toggle{display:flex;width:max-content;margin:6px 0 0 auto}
+#progressSection .phase-raw-toggle[hidden]{display:none!important}
 #progressSection .phase-graph{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;cursor:crosshair;outline:none}
 #progressSection .phase-graph text{font:11px inherit;font-family:inherit;font-size:11px;fill:#a3aa98}
 #progressSection .phase-legend{display:flex;flex-wrap:wrap;gap:5px;max-height:106px;overflow:auto;align-items:center;margin:2px 0 7px}
