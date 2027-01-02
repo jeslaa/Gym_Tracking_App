@@ -8,7 +8,7 @@ const email=randomUUID()+'@example.invalid',password=randomPassword();
 assert.equal((await post('/auth/register',{email,password})).status,202);
 assert.equal((await post('/auth/verify/confirm',{token:messages[0].textContent.match(/token=([\w-]+)/)[1]})).status,200);
 const reg=await post('/auth/login',{email,password});assert.equal(reg.status,200);const token=reg.data.token;
-assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'9');
+assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'10');
 const stamp='2026-01-01T00:00:00.000Z';
 const value={exercises:[
 {id:'a',name:'Bänkpress',muscle:'Bröst',muscleRegion:'Övre bröst',loadType:'external',createdAt:stamp},

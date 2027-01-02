@@ -12,7 +12,7 @@ try{
  const login=await post('/auth/login',{email,password});
  assert.equal(login.status,200);
  const {token}=login.data;
- assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'9');
+ assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'10');
  const timestamp='2026-12-30T00:00:00.000Z';
  const ex=(id,markers)=>({id,name:'Exercise '+id,muscle:'Ben',muscleRegion:'Framsida lår',loadType:'external',secondaryMuscles:[],weightStepKg:1.25,createdAt:timestamp,...(markers!==undefined?{executionMarkers:markers}:{})});
  const note='PRIVATE_TEST_'+randomUUID();
@@ -60,7 +60,7 @@ try{
  }
  update=structuredClone(cloud);update.workouts[0].executionMarkers=[m1];assert.equal((await put(update,rev)).status,400);
  assert.deepEqual(await get(),cloud);
- for(const version of [8,7,6,5,4,3,2,1,null,10]){
+ for(const version of [8,7,6,5,4,3,2,1,null,11]){
    update=structuredClone(cloud);
    delete find(update,'a').executionMarkers;
    find(update,'b').executionMarkers=[]; // pass-through clear attempt must not erase

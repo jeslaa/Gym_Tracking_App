@@ -90,7 +90,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Cache-Control': 'no-store',
-  'X-Gymlogg-Data-Schema': '9',
+  'X-Gymlogg-Data-Schema': '10',
 };
 
 function corsHeaders(request) {
@@ -606,13 +606,14 @@ function validateSyncData(data) {
   const workoutIds = new Set();
   for (const item of data.workouts) {
     if (!isPlainObject(item)
-      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName', 'loadType', 'exerciseIndex', 'primaryMuscle', 'primaryMuscleRegion', 'secondaryMuscles'])
+      || !hasOnlyKeys(item, ['id', 'exerciseId', 'date', 'sets', 'note', 'rir', 'templateId', 'templateName', 'loadType', 'exerciseIndex', 'primaryMuscle', 'primaryMuscleRegion', 'secondaryMuscles', 'increaseWeightNext'])
       || !validId(item.id) || workoutIds.has(item.id)
       || !validId(item.exerciseId)
       || !validDateString(item.date)
       || (item.templateId !== undefined && !validId(item.templateId))
       || (item.templateName !== undefined && (!item.templateId || typeof item.templateName !== 'string' || !item.templateName.trim() || item.templateName.length > LIMITS.templateNameLength))
       || (item.loadType !== undefined && !validLoadType(item.loadType))
+      || (item.increaseWeightNext !== undefined && typeof item.increaseWeightNext !== 'boolean')
       || (item.primaryMuscle !== undefined && (!validPrimaryMuscle(item.primaryMuscle) || !validSecondaryMuscles(item.secondaryMuscles, item.primaryMuscle)))
       || (item.secondaryMuscles !== undefined && item.primaryMuscle === undefined)
       || (item.primaryMuscleRegion !== undefined && !validMuscleRegion(item.primaryMuscle, item.primaryMuscleRegion))
@@ -642,6 +643,7 @@ function validateSyncData(data) {
     if (item.templateId) workout.templateId = item.templateId;
     if (item.templateName) workout.templateName = item.templateName;
     if (item.loadType) workout.loadType = item.loadType;
+    if (item.increaseWeightNext !== undefined) workout.increaseWeightNext = item.increaseWeightNext;
     if (item.exerciseIndex !== undefined) workout.exerciseIndex = item.exerciseIndex;
     if (item.primaryMuscle !== undefined) {
       workout.primaryMuscle = item.primaryMuscle;
@@ -1296,16 +1298,16 @@ async function commitProtectedSync(request,env,auth,current,prior,serialized,new
 // and only for still-present records with the same stable identity.
 // v2 can deliberately clear v2 fields; v3 can deliberately clear v3 fields.
 function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
-  const knowsV2 = [2,3,4,5,6,7,8,9].includes(dataSchemaVersion);
-  const knowsV3 = [3,4,5,6,7,8,9].includes(dataSchemaVersion);
-  const knowsV4 = [4,5,6,7,8,9].includes(dataSchemaVersion);
+  const knowsV2 = [2,3,4,5,6,7,8,9,10].includes(dataSchemaVersion);
+  const knowsV3 = [3,4,5,6,7,8,9,10].includes(dataSchemaVersion);
+  const knowsV4 = [4,5,6,7,8,9,10].includes(dataSchemaVersion);
   // Whole collections are unknown to legacy clients. An older client can
   // update its strength/bodyweight data, but cannot delete these arrays.
-  if (![5,6,7,8,9].includes(dataSchemaVersion)) {
+  if (![5,6,7,8,9,10].includes(dataSchemaVersion)) {
     incoming.trainingPhases = previous.trainingPhases ?? [];
     incoming.cardioEntries = previous.cardioEntries ?? [];
   }
-  if (![6,7,8,9].includes(dataSchemaVersion)) {
+  if (![6,7,8,9,10].includes(dataSchemaVersion)) {
     incoming.cardioPlans = previous.cardioPlans ?? [];
     if (dataSchemaVersion === 5) {
       // v5 may edit or delete cardio entries, but it does not know links.
@@ -1329,13 +1331,15 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
   const priorExercises = new Map((previous.exercises || []).map(item=>[item.id,item]));
   for (const exercise of incoming.exercises) {
     const old = priorExercises.get(exercise.id);
-    // Only v8/v9 may change/reset weightStepKg; absence still preserves it.
+    // Only v8 and later supported clients may change/reset weightStepKg;
+    // absence still preserves it.
     // An older installed client may have rewritten its local DB.
     // Match stable IDs only, never resurrect deleted exercises.
     if (exercise.weightStepKg === undefined && old?.weightStepKg !== undefined)
       exercise.weightStepKg = old.weightStepKg;
-    // v9 can explicitly replace or clear markers. Earlier/unknown versions
-    // are stripped before this merge; omission is preserved even in v9.
+    // v9 and later supported clients can explicitly replace or clear markers.
+    // Earlier/unknown versions are stripped before this merge; omission
+    // is preserved even in v9/v10.
     if (exercise.executionMarkers === undefined && old?.executionMarkers !== undefined)
       exercise.executionMarkers = old.executionMarkers;
     if (!knowsV2 && !exercise.muscleRegion && old?.muscle === exercise.muscle && old.muscleRegion) exercise.muscleRegion = old.muscleRegion;
@@ -1343,8 +1347,16 @@ function retainNewFieldsOnLegacyWrite(incoming, previous, dataSchemaVersion) {
       exercise.secondaryMuscles = old.secondaryMuscles.filter(group => group !== exercise.muscle);
     if (!knowsV3 && exercise.loadType === undefined && old?.loadType !== undefined) exercise.loadType = old.loadType;
   }
-  if (knowsV4) return incoming; // newer clients know all workout metadata
   const priorWorkouts = new Map((previous.workouts || []).map(item=>[item.id,item]));
+  // The optional reminder belongs to a specific saved exercise log. Only
+  // schema10 can author it; omitted values (including old local rewrites)
+  // preserve a prior explicit boolean on that same stable identity.
+  for (const workout of incoming.workouts) {
+    const old = priorWorkouts.get(workout.id);
+    if (old?.exerciseId === workout.exerciseId && workout.increaseWeightNext === undefined
+      && old.increaseWeightNext !== undefined) workout.increaseWeightNext = old.increaseWeightNext;
+  }
+  if (knowsV4) return incoming; // supported v4+ clients know the older workout metadata
   for (const workout of incoming.workouts) {
     const old = priorWorkouts.get(workout.id);
     if (!old || old.exerciseId !== workout.exerciseId) continue;
@@ -1404,9 +1416,10 @@ async function handlePutSync(request,env,auth) {
   // authoritative change to new fields. Strip pass-through values, then
   // retain existing preferences/history for still-present stable IDs.
   for (const exercise of validated.exercises) {
-    if (![8,9].includes(dataSchemaVersion)) delete exercise.weightStepKg;
-    if (dataSchemaVersion !== 9) delete exercise.executionMarkers;
+    if (![8,9,10].includes(dataSchemaVersion)) delete exercise.weightStepKg;
+    if (![9,10].includes(dataSchemaVersion)) delete exercise.executionMarkers;
   }
+  if (dataSchemaVersion !== 10) for (const workout of validated.workouts) delete workout.increaseWeightNext;
   const current=await readCurrentSync(db,userId);
   if ((current?.revision??0)!==baseRevision) return conflictResponse(request,env,userId);
   // A missing primary with surviving history is recoverable only explicitly,
@@ -1457,18 +1470,30 @@ async function handleRestoreSync(request,env,auth) {
   if (!source) return error(request,404,'backup_not_found');
   const key=await verifiedSyncKey(env), prior=current?await protectedCurrent(current,env,userId,key):null;
   const snapshot=validatedStoredSync(await decryptSync(source.data,userId,source.revision,key));
-  // Restoring is an explicit, authenticated snapshot operation. A v9
+  // Restoring is an explicit, authenticated snapshot operation. A v9/v10
   // client knows about marker history and can restore it exactly, even to
   // a pre-v9 snapshot. A legacy client cannot silently replace or erase
   // marker history on still-present exercise IDs. Restoring/deleting
   // whole exercises remains unchanged (including restoring an absent ID).
-  if (dataSchemaVersion !== 9 && prior) {
+  if (![9,10].includes(dataSchemaVersion) && prior) {
     const currentById=new Map(prior.data.exercises.map(exercise=>[exercise.id,exercise]));
     for (const exercise of snapshot.exercises) {
       const old=currentById.get(exercise.id);
       if (!old) continue;
       if (old.executionMarkers === undefined) delete exercise.executionMarkers;
       else exercise.executionMarkers=old.executionMarkers;
+    }
+  }
+  // A v10 restore deliberately restores the reminder exactly (including
+  // its absence in an older snapshot). Legacy clients cannot replace or
+  // clear the current reminder on a still-present workout identity.
+  if (dataSchemaVersion !== 10 && prior) {
+    const currentById=new Map(prior.data.workouts.map(workout=>[workout.id,workout]));
+    for (const workout of snapshot.workouts) {
+      const old=currentById.get(workout.id);
+      if (!old || old.exerciseId !== workout.exerciseId) continue;
+      if (old.increaseWeightNext === undefined) delete workout.increaseWeightNext;
+      else workout.increaseWeightNext=old.increaseWeightNext;
     }
   }
   const serialized=JSON.stringify(snapshot);

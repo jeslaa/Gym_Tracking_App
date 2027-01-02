@@ -9,7 +9,7 @@ try{
  assert.equal((await post('/auth/register',{email,password})).status,202);
  assert.equal((await post('/auth/verify/confirm',{token:messages[0].textContent.match(/token=([\w-]+)/)[1]})).status,200);
  const token=(await post('/auth/login',{email,password})).data.token;
- assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'9');
+ assert.equal((await send('/me',{token})).headers['x-gymlogg-data-schema'],'10');
  const now='2026-12-30T00:00:00.000Z';
  const ex=(id,step)=>({id,name:'Exercise '+id,muscle:'Bröst',muscleRegion:'Övre bröst',loadType:'external',secondaryMuscles:['Triceps'],createdAt:now,...(step!==undefined?{weightStepKg:step}:{})});
  const original={exercises:[ex('a',1.25),ex('b',2.3),ex('c',0.5),ex('d',10),ex('e',undefined),ex('f',0.01),ex('g',2000)],
@@ -31,7 +31,7 @@ try{
  }
  const invalid=structuredClone(cloud);invalid.workouts[0].weightStepKg=1.25;assert.equal((await put(invalid,rev)).status,400);
  assert.deepEqual(await get(),cloud);
- for(const version of [7,6,5,4,3,2,1,null,10]){
+ for(const version of [7,6,5,4,3,2,1,null,11]){
    const v=structuredClone(cloud);
    for(const e of v.exercises)delete e.weightStepKg;
    find(v,'a').name='Renamed '+String(version);
