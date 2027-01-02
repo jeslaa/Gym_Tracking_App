@@ -79,3 +79,21 @@ body #analysisView #analysisContent.phase2-dashboard{display:grid!important;grid
 #analysisDetailView .analysis-detail-back:focus-visible{outline:2px solid #b7ef45;outline-offset:2px}
 /* Calendar-week previews must not truncate their date/scope or actual/plan label. */
 #analysisContent :is([data-phase2-quick=volume],[data-phase2-quick=cardio])>span:first-child:not(:last-child){display:block;overflow:visible}
+
+/* Direct progression shortcuts replace the former progression preview card.
+   A single list, bounded to three rows, with room for long names in both languages. */
+#analysisContent .phase2-quick-progression{padding:0 10px}
+#analysisContent .phase2-progression-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:54px;padding:4px 0}
+#analysisContent .phase2-progression-heading>div{display:grid;min-width:0;gap:3px}
+#analysisContent .phase2-progression-heading h3{margin:0!important;font-size:15px!important;color:#f3f5ef;line-height:1.28;overflow-wrap:anywhere}
+#analysisContent .phase2-progression-mode{font-size:12px;color:#a2a79c;line-height:1.3}
+#analysisContent .phase2-all-exercises{color:#b7ef45!important;display:flex!important;align-items:center;justify-content:center;gap:3px;flex:none;text-decoration:none!important;min-height:44px;padding:3px 4px!important;font-size:12px;font-weight:650;border:1px solid #394230!important;border-radius:9px!important;white-space:nowrap}
+#analysisContent .phase2-all-exercises :is(.phase2-section-chevron,.phase2-chevron-svg){width:15px!important;height:15px!important;min-width:15px!important;flex-basis:15px!important}
+#analysisContent .phase2-progression-rows{min-width:0}
+#analysisContent .phase2-progression-row{width:100%;border:0!important;border-top:1px solid #30362a!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) 18px;gap:5px;align-items:center;min-height:54px!important;padding:6px 0!important;text-align:left;color:inherit!important;min-width:0}
+#analysisContent .phase2-progression-main{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+#analysisContent .phase2-progression-main strong{color:#f3f5ef;font-size:14px;line-height:1.25}
+#analysisContent .phase2-progression-main small{display:block;color:#a2a79c;font-size:12px;line-height:1.25;font-weight:400}
+#analysisContent .phase2-progression-change{color:#dfe3d8;font-size:12px;font-weight:650;text-align:right;line-height:1.25;max-width:120px;min-width:0;overflow-wrap:anywhere}
+#analysisContent .phase2-progression-empty{font-size:12px;color:#a2a79c;margin:0!important;border-top:1px solid #30362a;padding:10px 0}
+#analysisContent :is(.phase2-progression-row,.phase2-all-exercises):focus-visible{outline-offset:-2px}

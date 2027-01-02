@@ -82,17 +82,44 @@
     return {previous:null,previousInRange:false,changeWeight:null,changeReps:null,change:null,unit:null,changePct:null,metricLabel:null};
   }
   function progression(index,scope){
-    const items=[],seen=new Set();
-    for(const {workout} of index.selected){
-      if(seen.has(workout.exerciseId))continue;seen.add(workout.exerciseId);
-      const exercise=index.exercises.get(workout.exerciseId),best=A.bestSetForWorkout(workout,exercise);
+    const limit=3,items=[];
+    const favorites=[...index.exercises.values()].filter(exercise=>exercise.favorite===true);
+    const favoriteCount=favorites.length,mode=favoriteCount?'favorites':'recent';
+    function makeItem(exercise,workout){
+      const head={exerciseId:exercise.id,exerciseName:exercise.name,muscle:exercise.muscle,favorite:exercise.favorite===true};
+      if(!workout)return {...head,latest:null,previous:null,previousInRange:false,changeWeight:null,changeReps:null,change:null,unit:null,changePct:null,metricLabel:null};
+      const best=A.bestSetForWorkout(workout,exercise);
       const actualIndex=best?best.setIndex-1:workout.sets.findIndex(validSet);
-      if(actualIndex<0)continue;
+      if(actualIndex<0)return null;
       const latest=rawPoint(workout,workout.sets[actualIndex],actualIndex,exercise);
-      items.push({exerciseId:exercise.id,exerciseName:exercise.name,muscle:exercise.muscle,latest,...nearestComparison(latest,index.history.get(exercise.id)||[],exercise,scope)});
-      if(items.length>=2)break;
+      return {...head,latest,...nearestComparison(latest,index.history.get(exercise.id)||[],exercise,scope)};
     }
-    return {items};
+    if(favoriteCount){
+      // Reuse the date-sorted selected index. A favorite's latest log must
+      // be in the actual dashboard range, not a future or out-of-period log.
+      // Do not calculate comparisons for favorites that will not be shown.
+      const latest=new Map();
+      for(const {workout} of index.selected){
+        if(index.exercises.get(workout.exerciseId).favorite!==true||latest.has(workout.exerciseId))continue;
+        latest.set(workout.exerciseId,workout);
+        if(latest.size===favoriteCount)break;
+      }
+      const compareText=(a,b)=>a<b?-1:a>b?1:0;
+      favorites.sort((a,b)=>compareText(latest.get(b.id)?.date||'',latest.get(a.id)?.date||'')
+        ||compareText(String(a.name||''),String(b.name||''))||compareText(String(a.id),String(b.id)));
+      for(const exercise of favorites.slice(0,limit)){
+        const item=makeItem(exercise,latest.get(exercise.id));if(item)items.push(item);
+      }
+    }else{
+      // With no favorites, retain the previous recency and uniqueness rules.
+      const seen=new Set();
+      for(const {workout} of index.selected){
+        if(seen.has(workout.exerciseId))continue;seen.add(workout.exerciseId);
+        const item=makeItem(index.exercises.get(workout.exerciseId),workout);if(item)items.push(item);
+        if(items.length>=limit)break;
+      }
+    }
+    return {items,mode,favoriteCount};
   }
   function setAnalysis(index){
     for(const {workout} of index.selected){

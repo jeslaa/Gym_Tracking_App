@@ -61,3 +61,11 @@ Vid många punkter kan grafen förenklas visuellt. Rubrikens start/slut och unde
 ## Regressionstester
 
 Både rena motortester och tester via verklig övningsvy behövs: vanlig extern vikt, flera set/mallar, filter och gränsdatum, en/ingen ny mätpunkt, okänd historisk typ, delvis saknad RIR och RIR = 0, summerad volym, kroppsvikt/assistans, identiska datum, datamängder som kräver visuell förenkling, svenska/engelska samt mobilbredder 320/360/390/430 px. Kontrollera att underlaget alltid förklarar exakt grafens rubriksiffra utan att ändra motor, sparade data, graf eller filter. Använd syntetiska träningsloggar; CI-rutinen finns i [.github/ci/README.md](.github/ci/README.md).
+
+## Analysöversikt och favoritgenvägar (4.1)
+
+Översikten använder befintliga favoritmarkeringar i Övningar, inte en separat lista eller ett nytt träningsfält. Kortet Övningsprogression visar högst tre favoriter, med senaste giltiga loggning i valt periodurval först; om inga favoriter finns används senast loggade övningar i urvalet. En favorit utan loggning i perioden får inte ett påhittat resultat. Alla övningar finns fortsatt på den grupperade, sökbara progressionssidan.
+
+Översiktens förändring är en faktisk jämförelse mot senaste tidigare kompatibla prestation, **inte** grafens start-till-slut-förändring eller en styrkeprognos. Extern vikt jämförs vid samma repsantal när möjligt, annars reps vid samma faktiskt registrerade vikt. Historisk belastningstyp, passmall och utförande måste matcha; tidigare loggar kan ligga utanför valt datumintervall, vilket anges. Saknas en kompatibel tidigare prestation visas ingen jämförelse. Ett tryck på raden öppnar den befintliga övningsgrafen med dess egna valda filter.
+
+Analysfilter är lokala inställningar, inte träningsdata eller nya molnsynkfält. Översiktens period och progressionens listfilter samt respektive övnings grafinställningar har egna tydligt synliga val. Relativa perioder återberäknas vid ny dag; ett giltigt anpassat intervall behåller sina datum. Inställningar som ännu inte applicerats i filterdialogen ska inte sparas.
